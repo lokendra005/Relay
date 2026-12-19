@@ -1,0 +1,67 @@
+1
+00:00:00,300 --> 00:00:03,739
+A team of AI agents is about to complete a business task.
+
+2
+00:00:03,739 --> 00:00:05,488
+Every tool call will succeed.
+
+3
+00:00:05,488 --> 00:00:07,660
+And the outcome will still be wrong.
+
+4
+00:00:08,300 --> 00:00:09,756
+All agents completed.
+
+5
+00:00:09,756 --> 00:00:11,351
+Zero failed tool calls.
+
+6
+00:00:11,351 --> 00:00:15,789
+Then Relay checks the approved register against the real system.
+
+7
+00:00:15,789 --> 00:00:17,731
+Two suppliers were expected.
+
+8
+00:00:17,731 --> 00:00:18,840
+Only one exists.
+
+9
+00:00:19,800 --> 00:00:22,674
+Now we can ask: what if the agent knew this earlier?
+
+10
+00:00:22,674 --> 00:00:28,200
+Relay replays the recorded rules with the corrected identity, without touching the business systems.
+
+11
+00:00:28,200 --> 00:00:30,908
+The missing supplier should have been registered.
+
+12
+00:00:30,908 --> 00:00:32,843
+The order needed purchase approval.
+
+13
+00:00:32,843 --> 00:00:35,440
+And the budget should never have been reserved.
+
+14
+00:00:37,800 --> 00:00:41,439
+Running the recovery again produces zero additional writes.
+
+15
+00:00:41,439 --> 00:00:43,290
+Two of two suppliers verified.
+
+16
+00:00:45,800 --> 00:00:46,319
+Relay.
+
+17
+00:00:46,319 --> 00:00:48,570
+Time travel for AI agents.

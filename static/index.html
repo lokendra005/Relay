@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay v2 — did the agent finish the job?</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/tt.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="mark" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div>
+      <div class="wordmark">Relay <span class="ver">v2</span></div>
+      <div class="tagline">Did the agent finish the job?</div>
+    </div>
+  </div>
+  <div class="context">
+    <label class="case-pick">Case <select id="casePick" aria-label="Case"></select></label>
+    <span class="chip" id="chipMode">SCRIPTED</span>
+    <span class="chip">SIMULATED DESTINATION</span>
+    <span class="chip" id="chipScan">NO SCAN</span>
+    <span class="chip" id="chipIncident">NO INCIDENT</span>
+    <select id="newScenario" class="scen" aria-label="Scenario for new case">
+      <option value="aster">Aster W1</option>
+      <option value="scale">Scale batch (100)</option>
+    </select>
+    <button class="btn ghost" id="newCase">New case</button>
+  </div>
+</header>
+
+<div class="banner">
+  <b>The problem:</b> an AI agent onboards approved suppliers and reports success, with no errors. Did the business actually get what was approved?
+  Relay checks the outcome independently, explains any gap, and repairs it only with your approval. <span class="muted">Simulated purchasing system · fictional companies · nothing leaves this machine.</span>
+</div>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" class="tab active" data-tab="batch"><i>1</i>Check</button>
+  <button role="tab" class="tab" data-tab="detail"><i>2</i>Investigate</button>
+  <button role="tab" class="tab" data-tab="impact"><i>3</i>Review the fix</button>
+  <button role="tab" class="tab" data-tab="verify"><i>4</i>Prove it</button>
+  <button role="tab" class="tab tt-tab" data-tab="travel"><i>⟲</i>Time Travel</button>
+  <div class="tabs-spacer"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</nav>
+
+<div class="guide" id="guide" aria-live="polite"></div>
+
+<main>
+  <!-- ============================================================ TIME TRAVEL -->
+  <section class="view" id="view-travel">
+    <div class="view-head">
+      <div>
+        <div class="crumb">Versioned decision dependency &amp; recovery engine</div>
+        <h1>Time Travel</h1>
+        <p class="lede">A fact the agents trusted turns out to be wrong. Relay finds every decision that consumed it, re-runs the recorded rules with the corrected evidence, and shows exactly what should have happened instead — before anything changes.</p>
+      </div>
+    </div>
+    <nav class="tt-steps" id="ttSteps" aria-label="Time Travel steps">
+      <a href="#ttA" data-s="A"><b>A</b>Evidence</a>
+      <a href="#ttB" data-s="B"><b>B</b>Simulate</a>
+      <a href="#ttC" data-s="C"><b>C</b>Impact graph</a>
+      <a href="#ttD" data-s="D"><b>D</b>Execution diff</a>
+      <a href="#ttE" data-s="E"><b>E</b>Recovery</a>
+      <a href="#ttF" data-s="F"><b>F</b>Verified outcome</a>
+    </nav>
+
+    <!-- A: evidence explorer -->
+    <div class="tt-sec" id="ttA">
+      <div class="tt-explorer">
+        <div class="panel">
+          <div class="panel-head"><h2><span class="tt-k">A</span>Evidence explorer</h2>
+            <input class="tt-search" id="ttSearch" type="search" placeholder="Search evidence" aria-label="Search evidence"></div>
+          <table class="feed tt-evtable">
+            <thead><tr><th>Evidence</th><th>Current value</th><th>Source · updated</th><th>Ver.</th><th>Dependents</th><th>Status</th><th></th></tr></thead>
+            <tbody id="ttEvBody"><tr><td colspan="7" class="empty">Run the agent first, so there are decisions that consumed evidence.</td></tr></tbody>
+          </table>
+        </div>
+        <aside class="panel tt-side" id="ttSide"><p class="muted">Select an evidence record to see its versions, the agents that consumed it, and outside evidence.</p></aside>
+      </div>
+    </div>
+
+    <!-- B: simulator -->
+    <div class="tt-sec" id="ttB">
+      <div class="panel tt-sim">
+        <div class="panel-head"><h2><span class="tt-k">B</span>What if the agent knew this earlier?</h2><span class="tt-ro" id="ttRo">READ-ONLY SIMULATION · NOTHING IS APPLIED</span></div>
+        <div id="ttSimBody"><p class="muted">Pick an evidence record above and choose <b>Simulate correction</b>.</p></div>
+      </div>
+    </div>
+
+    <!-- C: impact graph -->
+    <div class="tt-sec" id="ttC">
+      <div class="panel">
+        <div class="panel-head"><h2><span class="tt-k">C</span>Impact through the dependency graph</h2>
+          <div class="filters" id="ttGraphFilter">
+            <button class="pill on" data-f="all">All</button><button class="pill" data-f="affected">Affected</button>
+            <button class="pill" data-f="unaffected">Unaffected</button><button class="pill" data-f="uncertain">Uncertain</button>
+            <label class="toggle"><input type="checkbox" id="ttShowIntents"> intents</label>
+          </div></div>
+        <div class="tiles" id="ttImpactTiles"></div>
+        <div class="tt-graphwrap"><div id="ttGraph" class="tt-graph"><p class="muted">Simulate a correction to see the recorded dependency edges light up.</p></div>
+          <aside class="tt-drawer" id="ttDrawer"></aside></div>
+        <div class="tt-legend" id="ttLegend"></div>
+        <div id="ttImpactDetail"></div>
+      </div>
+    </div>
+
+    <!-- D: execution diff -->
+    <div class="tt-sec" id="ttD">
+      <div class="panel">
+        <div class="panel-head"><h2><span class="tt-k">D</span>Execution diff · original vs recomputed</h2>
+          <div class="filters" id="ttDiffFilter">
+            <button class="pill on" data-f="">All changes</button><button class="pill" data-f="missing">Missing actions</button>
+            <button class="pill" data-f="incorrect">Incorrect actions</button><button class="pill" data-f="financial">Financial impact</button>
+            <button class="pill" data-f="irreversible">Irreversible</button><button class="pill" data-f="uncertain">Uncertain</button>
+          </div></div>
+        <div class="tt-summary" id="ttDiffSummary"></div>
+        <div id="ttDiff"><p class="muted">The diff appears after a simulation.</p></div>
+        <div class="tt-cta"><button class="btn primary" id="ttToRecovery" disabled>Review recovery plan →</button></div>
+      </div>
+    </div>
+
+    <!-- E: recovery control center -->
+    <div class="tt-sec" id="ttE">
+      <div class="panel">
+        <div class="panel-head"><h2><span class="tt-k">E</span>Recovery control center</h2><span class="state" id="ttPlanState"></span></div>
+        <div id="ttRecovery"><p class="muted">Confirm a simulated correction to generate a recovery plan from the current state.</p></div>
+      </div>
+    </div>
+
+    <!-- F: verified outcome -->
+    <div class="tt-sec" id="ttF">
+      <div class="panel">
+        <div class="panel-head"><h2><span class="tt-k">F</span>Verified outcome</h2>
+          <div><button class="btn" id="ttVerify" disabled>Verify again</button> <button class="btn" id="ttReplay" disabled>Replay recovery</button>
+            <button class="btn ghost" id="ttReport" disabled>Download incident report</button></div></div>
+        <div id="ttOutcome"><p class="muted">After recovery, Relay reads the purchasing system again, independently, and shows what is now true.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ BATCH -->
+  <section class="view active" id="view-batch">
+    <div class="view-head">
+      <div>
+        <h1>Two suppliers were approved. Did both arrive?</h1>
+        <p class="lede">Relay reads the approved list and the purchasing system directly and compares them. It doesn't take the agent's word for it.</p>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="runBtn">Run workers</button>
+        <button class="btn" id="scanBtn">Check again</button>
+      </div>
+    </div>
+    <div class="intro" id="intro">
+      <div class="intro-q">An agent can finish with <b>no errors</b> and still skip work.</div>
+      <ol class="intro-steps">
+        <li><b>Check</b><span>Compare the approved list with what actually landed.</span></li>
+        <li><b>Investigate</b><span>See exactly why something is missing.</span></li>
+        <li><b>Review the fix</b><span>A small, exact plan. Nothing changes until you approve.</span></li>
+        <li><b>Prove it</b><span>Read every change back and check again.</span></li>
+      </ol>
+      <div class="muted">About two minutes. Use the button in the bar above, or press Enter.</div>
+    </div>
+    <div class="hero" id="hero"></div>
+    <div class="scanbar" id="scanBar"></div>
+    <div class="tiles" id="batchTiles"></div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Findings <span class="muted" id="findingsMeta"></span></h2>
+        <div class="filters" id="statusFilter">
+          <button class="pill on" data-st="">All</button>
+          <button class="pill" data-st="VERIFIED">Verified</button>
+          <button class="pill" data-st="MISSING">Missing</button>
+          <button class="pill" data-st="CONFLICT">Conflict</button>
+          <button class="pill" data-st="UNKNOWN">Unknown</button>
+        </div>
+      </div>
+      <table class="feed">
+        <thead><tr><th>Request</th><th>Expected supplier</th><th>Destination</th><th>Explanation</th><th>Status</th></tr></thead>
+        <tbody id="findingsBody"></tbody>
+      </table>
+      <div class="runline" id="runLine"></div>
+    </div>
+    <details class="more"><summary>Show the agent's receipts and the raw purchasing records</summary>
+    <div class="split">
+      <div class="panel grow">
+        <div class="panel-head"><h2>Worker receipts</h2><span class="muted">every attempted action, including no-write decisions</span></div>
+        <table class="feed">
+          <thead><tr><th>#</th><th>Role</th><th>Decision</th><th>Goal</th><th>Destination evidence</th><th>Status</th></tr></thead>
+          <tbody id="feedBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Sandbox destination</h2><span class="muted" id="destMeta"></span></div>
+      <div class="dest" id="destGrid"></div>
+      <details class="sim">
+        <summary>Simulation controls (labelled tests)</summary>
+        <p class="muted">Inject a bad destination read. The next scan must report UNKNOWN and block repair.</p>
+        <button class="btn small" data-fault="timeout">Next reads time out</button>
+        <button class="btn small" data-fault="incomplete">Next reads are partial</button>
+        <button class="btn small" data-fault="">Clear read fault</button>
+      </details>
+    </div>
+    </details>
+  </section>
+
+  <!-- ============================================================ DETAIL -->
+  <section class="view" id="view-detail">
+    <div class="view-head">
+      <div>
+        <div class="crumb" id="detailCrumb">Select a finding on Batch review</div>
+        <h1 id="detailTitle">Decision detail</h1>
+        <p class="lede" id="detailPlain">Compare what was approved with what the agent actually used.</p>
+      </div>
+    </div>
+    <div class="tiles" id="detailTiles"></div>
+    <div class="split">
+      <div class="panel grow">
+        <div class="panel-head"><h2>Evidence</h2></div>
+        <table class="feed">
+          <thead><tr><th>Evidence</th><th>Observed value</th><th>Source</th></tr></thead>
+          <tbody id="detailEvidence"></tbody>
+        </table>
+        <div class="why" id="detailWhy"></div>
+        <details class="more inner"><summary>Show the agent's full receipt</summary>
+        <div id="receiptBox" class="receipt"></div>
+        </details>
+        <details class="more inner"><summary>Optional: look up the company publicly (advisory only)</summary>
+        <div class="lookup">
+          <div class="lookup-row">
+            <select id="lookupId" aria-label="Public identifier">
+              <option value="name:Aster Services">name · Aster Services (simulated fixture)</option>
+              <option value="name:Serve Robotics">name · Serve Robotics (live example)</option>
+              <option value="domain:serverobotics.com">domain · serverobotics.com (live example)</option>
+            </select>
+            <label class="toggle"><input type="checkbox" id="lookupLive"> Live Crustdata</label>
+            <button class="btn" id="lookupBtn">Look up</button>
+          </div>
+          <div id="lookupResult" class="lookup-result"></div>
+        </div>
+        </details>
+      </div>
+      <div class="panel form-panel">
+        <div class="panel-head"><h2>Fix the agent's lookup</h2></div>
+        <p class="muted" style="margin:-4px 0 10px">Point the agent's table at the approved value. The approved register itself is never edited.</p>
+        <form id="correctForm">
+          <div class="two">
+            <label>Alias <input name="alias" id="fAlias" readonly></label>
+            <label>Expected alias rev <input name="expected_alias_rev" id="fRev" readonly></label>
+          </div>
+          <div class="two">
+            <label>Worker value <input id="fOld" readonly></label>
+            <label>Register value <input name="new_vendor" id="fNew" readonly></label>
+          </div>
+          <label>Evidence reference <input name="evidence_ref" id="fRef" readonly></label>
+          <label>Correction reason
+            <textarea name="reason" id="fReason" rows="3" required>Register R1 lists Aster Services as V02. The worker alias table still maps Services to V01.</textarea>
+          </label>
+          <div class="proposed" id="proposedNote"></div>
+          <button class="btn primary" type="submit" id="correctBtn">Confirm correction</button>
+        </form>
+        <div id="correctResult"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ IMPACT -->
+  <section class="view" id="view-impact">
+    <div class="view-head">
+      <div>
+        <h1>The wrong lookup affected more than one record.</h1>
+        <p class="lede">Relay traces everything that used the bad value and proposes a small, exact fix. Nothing has changed yet. You approve first.</p>
+      </div>
+      <div class="actions"><button class="btn" id="previewBtn">Preview impact</button></div>
+    </div>
+    <div class="tiles" id="impactTiles"></div>
+    <div class="split">
+      <div class="panel grow">
+        <div class="panel-head"><h2>What would change</h2><span class="muted">open a row for the exact path, version and safety check</span></div>
+        <div id="targetRows"></div>
+        <div class="panel-head sub"><h3>Can't be undone — goes to a person</h3></div>
+        <div id="noticeRow"></div>
+        <div class="panel-head sub"><h3>Left alone — not affected</h3></div>
+        <table class="feed"><thead><tr><th>Decision</th><th>Resource</th><th>Version</th><th>Why untouched</th></tr></thead>
+          <tbody id="controlBody"></tbody></table>
+      </div>
+      <div class="panel form-panel">
+        <div class="panel-head"><h2>Approval</h2><span class="state" id="planState"></span></div>
+        <div class="digest" id="digestBox"></div>
+        <div id="blockerBox"></div>
+        <form id="approveForm">
+          <label>Approval reason <textarea name="reason" id="aReason" rows="3" required>Reviewed the exact snapshot: pause PO-7, release H7 after the pause, register V02 without purchase approval, escalate N7. PO-8 untouched.</textarea></label>
+          <div class="row">
+            <button class="btn primary" type="submit" id="approveBtn">Approve snapshot</button>
+            <button class="btn ghost" type="button" id="rejectBtn">Reject</button>
+          </div>
+          <button class="btn wide" type="button" id="applyBtn">Apply after approval</button>
+        </form>
+        <details class="sim">
+          <summary>Simulation controls (labelled tests)</summary>
+          <button class="btn small" id="simIssue">Outside edit: mark PO-7 ISSUED</button>
+          <button class="btn small" id="simHold">Outside edit: change H7 amount</button>
+          <button class="btn small" id="simLoseAck">Drop next release acknowledgement</button>
+        </details>
+      </div>
+    </div>
+    <details class="more"><summary>Show how the bad value spread (dependency graph)</summary>
+    <div class="panel">
+      <div class="panel-head"><h2>Dependency graph</h2>
+        <div class="legend"><span class="lg hard"></span>hard edge <span class="lg poss"></span>possible
+          <span class="sw stale"></span>affected <span class="sw ctl"></span>control <span class="sw fact"></span>worker fact</div></div>
+      <div id="graph" class="graph"></div>
+      <div id="nodeInfo" class="node-info muted">Click a node to see the field and rule it consumed.</div>
+    </div>
+    </details>
+  </section>
+
+  <!-- ============================================================ VERIFY -->
+  <section class="view" id="view-verify">
+    <div class="view-head">
+      <div>
+        <h1>Fixed, and proven by a fresh check.</h1>
+        <p class="lede">Every change was read back from the purchasing system, and the original check was run again. Running the fix twice changes nothing.</p>
+      </div>
+      <div class="actions">
+        <button class="btn" id="replayBtn">Replay completed plan</button>
+        <button class="btn ghost" id="reconcileBtn">Reconcile</button>
+        <button class="btn ghost" id="exportBtn">Export sanitized report</button>
+      </div>
+    </div>
+    <div class="tiles" id="verifyTiles"></div>
+    <div class="callout" id="noticeCallout" hidden></div>
+    <div class="split">
+      <div class="panel grow">
+        <div class="panel-head"><h2>Proof · before → after</h2><span class="muted" id="scanPair"></span></div>
+        <table class="feed"><thead><tr><th>Proof</th><th>Before</th><th>After</th><th>Status</th></tr></thead>
+          <tbody id="proofBody"></tbody></table>
+        <div class="panel-head sub"><h3>Step readbacks</h3></div>
+        <table class="feed"><thead><tr><th>Step</th><th>Resource</th><th>Expected</th><th>Readback</th><th>Status</th></tr></thead>
+          <tbody id="recBody"></tbody></table>
+      </div>
+      <div class="panel form-panel">
+        <div class="panel-head"><h2>Replay check</h2></div>
+        <div id="replayLog" class="replay-log muted">Replay the completed plan. Relay counts destination keys and versions before and after.</div>
+        <div class="panel-head sub"><h3>Scorecard</h3></div>
+        <dl class="score" id="scorecard"></dl>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="foot">Relay v2 · check the outcome, explain the gap, repair with approval · ContextCon build · local, single trusted operator · <span id="health">checking…</span></footer>
+<script src="/static/app.js"></script>
+<script src="/static/tt.js"></script>
+</body>
+</html>

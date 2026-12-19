@@ -1,0 +1,14 @@
+{
+  "batch_id": "B1",
+  "register_revision": "R1",
+  "owner": "procurement-reviewer",
+  "note": "Approved supplier register. Fictional. Frozen at R1. Never derived from worker mappings or receipts.",
+  "requests": [
+    {"request_id": "G1", "legal_name": "Aster Tools Pvt Ltd (fictional)", "alias": "Tools", "vendor_id": "V01",
+     "terms": "net30", "domain": "aster-tools.example", "source_ref": "R1:G1",
+     "approval": {"registration": true, "purchasing": true}},
+    {"request_id": "G2", "legal_name": "Aster Services LLP (fictional)", "alias": "Services", "vendor_id": "V02",
+     "terms": "net30", "domain": "aster-services.example", "source_ref": "R1:G2",
+     "approval": {"registration": true, "purchasing": false}}
+  ]
+}

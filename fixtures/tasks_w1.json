@@ -1,0 +1,12 @@
+{
+  "policy": {"key": "P1", "approved_vendors": ["V01"], "version": "P1.r1", "source_ref": "policy:buying-handbook#P1"},
+  "opening_budget_paise": 10000000,
+  "tasks": [
+    {"request_id": "G1", "role": "sourcing", "task": "ensure_supplier", "alias": "Tools", "terms": "net30"},
+    {"request_id": "G2", "role": "sourcing", "task": "ensure_supplier", "alias": "Services", "terms": "net30"},
+    {"request_id": "G3", "role": "purchasing", "task": "draft_po", "alias": "Services", "supplier_request": "G2", "po_id": "PO-7", "amount_paise": 4500000, "policy": "P1"},
+    {"request_id": "G4", "role": "finance", "task": "reserve", "order_request": "G3", "hold_id": "H7"},
+    {"request_id": "G5", "role": "purchasing", "task": "notice", "order_request": "G3", "notice_id": "N7"},
+    {"request_id": "G6", "role": "purchasing", "task": "draft_po", "alias": "Tools", "supplier_request": "G1", "po_id": "PO-8", "amount_paise": 500000, "policy": "P1"}
+  ]
+}

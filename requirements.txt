@@ -1,0 +1,9 @@
+fastapi>=0.110
+uvicorn>=0.29
+pydantic>=2.6
+httpx>=0.27
+pytest>=8.0
+# Optional:
+#   anthropic   - only for the opt-in live model worker (RELAY mode=model)
+#   playwright  - only for tests/test_ui.py (skipped when absent); then: python -m playwright install chromium
+mcp>=2.3

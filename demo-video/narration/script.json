@@ -1,0 +1,56 @@
+[
+ {
+  "scene": "hook",
+  "start": 0,
+  "dur": 8.0,
+  "text": "A team of AI agents is about to complete a business task. Every tool call will succeed. And the outcome will still be wrong."
+ },
+ {
+  "scene": "company",
+  "start": 8.0,
+  "dur": 12.0,
+  "text": "This is Relay. A sourcing agent onboards suppliers, a procurement agent drafts purchase orders, and a finance agent reserves budget. Every action goes through Relay's MCP server."
+ },
+ {
+  "scene": "work",
+  "start": 20.0,
+  "dur": 20.0,
+  "text": "Scout resolves both suppliers from the company's mapping table. Aster Services maps to the same vendor as Aster Tools, so the existing supplier is reused. No write, and no error. Forge drafts a forty-five thousand rupee order, and Ledger reserves the budget. Every call is recorded as evidence or a decision."
+ },
+ {
+  "scene": "false",
+  "start": 40.0,
+  "dur": 11.5,
+  "text": "All agents completed. Zero failed tool calls. Then Relay checks the approved register against the real system. Two suppliers were expected. Only one exists."
+ },
+ {
+  "scene": "cause",
+  "start": 51.5,
+  "dur": 14.5,
+  "text": "Relay traces it back. The sourcing agent read a stale mapping, version one, and reused the wrong supplier. That single decision flowed into the purchase order, the reservation, and a notification. The unrelated order is untouched."
+ },
+ {
+  "scene": "travel",
+  "start": 66.0,
+  "dur": 18.0,
+  "text": "Now we can ask: what if the agent knew this earlier? Relay replays the recorded rules with the corrected identity, without touching the business systems. The missing supplier should have been registered. The order needed purchase approval. And the budget should never have been reserved."
+ },
+ {
+  "scene": "recover",
+  "start": 84.0,
+  "dur": 18.0,
+  "text": "After review, Relay pauses the incorrect order, releases the reservation, and registers the missing supplier. The budget returns to one lakh rupees, read back from the ledger. The sent notification cannot be undone, so it stays open for a person."
+ },
+ {
+  "scene": "proof",
+  "start": 102.0,
+  "dur": 8.0,
+  "text": "Running the recovery again produces zero additional writes. Two of two suppliers verified."
+ },
+ {
+  "scene": "close",
+  "start": 110.0,
+  "dur": 6.0,
+  "text": "Relay. Time travel for AI agents."
+ }
+]

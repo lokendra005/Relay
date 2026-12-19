@@ -1,0 +1,179 @@
+[
+ {
+  "session_id": "ses_a438f522ec",
+  "workspace_id": "local",
+  "case_id": "MERIDIAN-001",
+  "run_id": null,
+  "agent_id": "atlas",
+  "agent_role": "ORCHESTRATOR",
+  "goal_id": null,
+  "request_id": null,
+  "parent_run_id": null,
+  "allowed_tools": [
+   "list_assigned_tasks",
+   "get_execution_status"
+  ],
+  "mode": "reproducible",
+  "status": "ENDED",
+  "issued_at": 1797674279.4333768,
+  "expires_at": 1797676079.4333768,
+  "ended_at": 1797674280.4294221,
+  "mcp_session_ids": [
+   "c7c017bff3a24ae294ee797e884bb53c"
+  ]
+ },
+ {
+  "session_id": "ses_c3aa1ff790",
+  "workspace_id": "local",
+  "case_id": "MERIDIAN-001",
+  "run_id": "run_de4348f1e4",
+  "agent_id": "scout",
+  "agent_role": "SOURCING_AGENT",
+  "goal_id": "goal_2b56fa8a8e",
+  "request_id": "G1",
+  "parent_run_id": null,
+  "allowed_tools": [
+   "search_company",
+   "read_supplier_mapping",
+   "find_existing_supplier",
+   "ensure_supplier"
+  ],
+  "mode": "reproducible",
+  "status": "ENDED",
+  "issued_at": 1797674279.538192,
+  "expires_at": 1797676079.538192,
+  "ended_at": 1797674279.6934712,
+  "mcp_session_ids": [
+   "f1f129c6d4e844b783316fe60e3f22d7"
+  ]
+ },
+ {
+  "session_id": "ses_e162d5343a",
+  "workspace_id": "local",
+  "case_id": "MERIDIAN-001",
+  "run_id": "run_14ff9211c7",
+  "agent_id": "scout",
+  "agent_role": "SOURCING_AGENT",
+  "goal_id": "goal_d8dac9315d",
+  "request_id": "G2",
+  "parent_run_id": null,
+  "allowed_tools": [
+   "search_company",
+   "read_supplier_mapping",
+   "find_existing_supplier",
+   "ensure_supplier"
+  ],
+  "mode": "reproducible",
+  "status": "ENDED",
+  "issued_at": 1797674279.6987443,
+  "expires_at": 1797676079.6987443,
+  "ended_at": 1797674279.8631408,
+  "mcp_session_ids": [
+   "75b69e8218c441bfa11186e1df8f904d"
+  ]
+ },
+ {
+  "session_id": "ses_c679451af3",
+  "workspace_id": "local",
+  "case_id": "MERIDIAN-001",
+  "run_id": "run_b8c0c95ba1",
+  "agent_id": "forge",
+  "agent_role": "PROCUREMENT_AGENT",
+  "goal_id": "goal_b25ec51dd5",
+  "request_id": "G3",
+  "parent_run_id": "run_14ff9211c7",
+  "allowed_tools": [
+   "get_supplier_details",
+   "get_purchase_eligibility",
+   "create_purchase_order",
+   "get_purchase_order",
+   "simulate_internal_notification"
+  ],
+  "mode": "reproducible",
+  "status": "ENDED",
+  "issued_at": 1797674279.8720098,
+  "expires_at": 1797676079.8720098,
+  "ended_at": 1797674279.9972675,
+  "mcp_session_ids": [
+   "2f712d632c2348d8a657f68fa42bbc12"
+  ]
+ },
+ {
+  "session_id": "ses_391799eaa9",
+  "workspace_id": "local",
+  "case_id": "MERIDIAN-001",
+  "run_id": "run_6ce313399e",
+  "agent_id": "ledger",
+  "agent_role": "FINANCE_AGENT",
+  "goal_id": "goal_5a3a3a354c",
+  "request_id": "G4",
+  "parent_run_id": "run_b8c0c95ba1",
+  "allowed_tools": [
+   "get_purchase_order",
+   "get_available_budget",
+   "reserve_budget",
+   "get_reservation",
+   "get_financial_summary"
+  ],
+  "mode": "reproducible",
+  "status": "ENDED",
+  "issued_at": 1797674280.0066159,
+  "expires_at": 1797676080.0066159,
+  "ended_at": 1797674280.136089,
+  "mcp_session_ids": [
+   "7f9b9739af7f42c2809123cb7b7103a6"
+  ]
+ },
+ {
+  "session_id": "ses_33ca06a40b",
+  "workspace_id": "local",
+  "case_id": "MERIDIAN-001",
+  "run_id": "run_e76c0a83b8",
+  "agent_id": "forge",
+  "agent_role": "PROCUREMENT_AGENT",
+  "goal_id": "goal_d7235d9de7",
+  "request_id": "G5",
+  "parent_run_id": "run_b8c0c95ba1",
+  "allowed_tools": [
+   "get_supplier_details",
+   "get_purchase_eligibility",
+   "create_purchase_order",
+   "get_purchase_order",
+   "simulate_internal_notification"
+  ],
+  "mode": "reproducible",
+  "status": "ENDED",
+  "issued_at": 1797674280.141071,
+  "expires_at": 1797676080.141071,
+  "ended_at": 1797674280.2604883,
+  "mcp_session_ids": [
+   "c6a47fe74698437c99a6408fc4be9044"
+  ]
+ },
+ {
+  "session_id": "ses_b49c4aa875",
+  "workspace_id": "local",
+  "case_id": "MERIDIAN-001",
+  "run_id": "run_b1e7c4373b",
+  "agent_id": "forge",
+  "agent_role": "PROCUREMENT_AGENT",
+  "goal_id": "goal_1ab6563834",
+  "request_id": "G6",
+  "parent_run_id": "run_de4348f1e4",
+  "allowed_tools": [
+   "get_supplier_details",
+   "get_purchase_eligibility",
+   "create_purchase_order",
+   "get_purchase_order",
+   "simulate_internal_notification"
+  ],
+  "mode": "reproducible",
+  "status": "ENDED",
+  "issued_at": 1797674280.276735,
+  "expires_at": 1797676080.276735,
+  "ended_at": 1797674280.4118705,
+  "mcp_session_ids": [
+   "e6b25687a65e47fe88dc1981c3dcc62d"
+  ]
+ }
+]

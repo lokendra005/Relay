@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "relay-stdio": {
+      "command": "python",
+      "args": ["${RELAY_HOME}/mcp_server.py", "--stdio"],
+      "env": {
+        "RELAY_DATA_DIR": "${RELAY_HOME}/demo-data",
+        "RELAY_AGENT_TOKEN": "${RELAY_AGENT_TOKEN}"
+      }
+    }
+  }
+}

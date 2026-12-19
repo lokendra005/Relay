@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "relay": {
+      "type": "http",
+      "url": "${RELAY_MCP_URL:-http://127.0.0.1:8400/mcp}",
+      "headers": {
+        "Authorization": "Bearer ${RELAY_AGENT_TOKEN}"
+      }
+    }
+  }
+}

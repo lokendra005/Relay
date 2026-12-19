@@ -1,0 +1,127 @@
+1
+00:00:00,300 --> 00:00:03,739
+A team of AI agents is about to complete a business task.
+
+2
+00:00:03,739 --> 00:00:05,488
+Every tool call will succeed.
+
+3
+00:00:05,488 --> 00:00:07,660
+And the outcome will still be wrong.
+
+4
+00:00:08,300 --> 00:00:09,183
+This is Relay.
+
+5
+00:00:09,183 --> 00:00:16,562
+A sourcing agent onboards suppliers, a procurement agent drafts purchase orders, and a finance agent reserves budget.
+
+6
+00:00:16,562 --> 00:00:19,400
+Every action goes through Relay's MCP server.
+
+7
+00:00:20,300 --> 00:00:24,084
+Scout resolves both suppliers from the company's mapping table.
+
+8
+00:00:24,084 --> 00:00:29,490
+Aster Services maps to the same vendor as Aster Tools, so the existing supplier is reused.
+
+9
+00:00:29,490 --> 00:00:30,872
+No write, and no error.
+
+10
+00:00:30,872 --> 00:00:35,617
+Forge drafts a forty-five thousand rupee order, and Ledger reserves the budget.
+
+11
+00:00:35,617 --> 00:00:38,560
+Every call is recorded as evidence or a decision.
+
+12
+00:00:40,300 --> 00:00:41,756
+All agents completed.
+
+13
+00:00:41,756 --> 00:00:43,351
+Zero failed tool calls.
+
+14
+00:00:43,351 --> 00:00:47,789
+Then Relay checks the approved register against the real system.
+
+15
+00:00:47,789 --> 00:00:49,731
+Two suppliers were expected.
+
+16
+00:00:49,731 --> 00:00:50,840
+Only one exists.
+
+17
+00:00:51,800 --> 00:00:53,003
+Relay traces it back.
+
+18
+00:00:53,003 --> 00:00:57,813
+The sourcing agent read a stale mapping, version one, and reused the wrong supplier.
+
+19
+00:00:57,813 --> 00:01:02,910
+That single decision flowed into the purchase order, the reservation, and a notification.
+
+20
+00:01:02,910 --> 00:01:04,800
+The unrelated order is untouched.
+
+21
+00:01:06,300 --> 00:01:09,174
+Now we can ask: what if the agent knew this earlier?
+
+22
+00:01:09,174 --> 00:01:14,700
+Relay replays the recorded rules with the corrected identity, without touching the business systems.
+
+23
+00:01:14,700 --> 00:01:17,408
+The missing supplier should have been registered.
+
+24
+00:01:17,408 --> 00:01:19,343
+The order needed purchase approval.
+
+25
+00:01:19,343 --> 00:01:21,940
+And the budget should never have been reserved.
+
+26
+00:01:24,300 --> 00:01:30,862
+After review, Relay pauses the incorrect order, releases the reservation, and registers the missing supplier.
+
+27
+00:01:30,862 --> 00:01:34,776
+The budget returns to one lakh rupees, read back from the ledger.
+
+28
+00:01:34,776 --> 00:01:38,990
+The sent notification cannot be undone, so it stays open for a person.
+
+29
+00:01:42,300 --> 00:01:45,939
+Running the recovery again produces zero additional writes.
+
+30
+00:01:45,939 --> 00:01:47,790
+Two of two suppliers verified.
+
+31
+00:01:50,300 --> 00:01:50,819
+Relay.
+
+32
+00:01:50,819 --> 00:01:53,070
+Time travel for AI agents.

@@ -1,0 +1,158 @@
+{
+  "speed": 4.5,
+  "events": [
+    {
+      "name": "ready",
+      "t": 0.197
+    },
+    {
+      "name": "run_click",
+      "t": 2.846,
+      "box": {
+        "x": 1374,
+        "y": 162,
+        "width": 161,
+        "height": 46
+      }
+    },
+    {
+      "name": "inspector_open",
+      "t": 7.226,
+      "box": {
+        "x": 24,
+        "y": 471,
+        "width": 760,
+        "height": 593
+      }
+    },
+    {
+      "name": "inspector_close",
+      "t": 10.702
+    },
+    {
+      "name": "balance_55000",
+      "t": 18.856,
+      "box": {
+        "x": 1437,
+        "y": 844,
+        "width": 459,
+        "height": 150
+      }
+    },
+    {
+      "name": "phase:finished",
+      "t": 25.903
+    },
+    {
+      "name": "phase:discrepancy",
+      "t": 31.045
+    },
+    {
+      "name": "find_cause_click",
+      "t": 34.736,
+      "box": {
+        "x": 1679,
+        "y": 1017,
+        "width": 200,
+        "height": 34
+      }
+    },
+    {
+      "name": "trace_ready",
+      "t": 39.791,
+      "box": {
+        "x": 24,
+        "y": 268,
+        "width": 1394,
+        "height": 113
+      }
+    },
+    {
+      "name": "travel_click",
+      "t": 45.365,
+      "box": {
+        "x": 1633,
+        "y": 92,
+        "width": 263,
+        "height": 34
+      }
+    },
+    {
+      "name": "simulate_click",
+      "t": 49.266,
+      "box": {
+        "x": 1663,
+        "y": 274,
+        "width": 210,
+        "height": 34
+      }
+    },
+    {
+      "name": "phase:simulated",
+      "t": 50.621
+    },
+    {
+      "name": "confirm_click",
+      "t": 57.207,
+      "box": {
+        "x": 749,
+        "y": 823,
+        "width": 145,
+        "height": 34
+      }
+    },
+    {
+      "name": "phase:confirmed",
+      "t": 57.351
+    },
+    {
+      "name": "approve_click",
+      "t": 59.924,
+      "box": {
+        "x": 1166,
+        "y": 823,
+        "width": 138,
+        "height": 34
+      }
+    },
+    {
+      "name": "phase:approved",
+      "t": 60.002
+    },
+    {
+      "name": "execute_click",
+      "t": 62.016,
+      "box": {
+        "x": 1166,
+        "y": 823,
+        "width": 136,
+        "height": 34
+      }
+    },
+    {
+      "name": "phase:recovered",
+      "t": 69.932
+    },
+    {
+      "name": "replay_click",
+      "t": 72.999,
+      "box": {
+        "x": 1112,
+        "y": 153,
+        "width": 143,
+        "height": 31
+      }
+    },
+    {
+      "name": "phase:replayed",
+      "t": 73.095
+    },
+    {
+      "name": "end",
+      "t": 77.658
+    }
+  ],
+  "case_id": "MERIDIAN-001",
+  "errors": [],
+  "video": "page@f7bf6ae84fb44b40dba5f26acb535716.webm"
+}

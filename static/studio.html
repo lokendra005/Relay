@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay Agent Studio — Meridian Industries</title>
+<link rel="stylesheet" href="/static/studio.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div><div class="wm">Relay <b>Agent Studio</b></div><div class="tag">Meridian Industries · isolated sandbox</div></div></div>
+  <nav class="views" aria-label="Studio views">
+    <button data-view="floor" class="on">Operations floor</button>
+    <button data-view="investigate">Investigation</button>
+    <button data-view="travel">Time travel</button>
+  </nav>
+  <div class="ctx">
+    <span class="modechip" id="modeChip" data-testid="mode-chip">REPRODUCIBLE SCENARIO</span>
+    <span class="chip" id="caseChip" data-testid="case-chip">NO RUN</span>
+    <span class="chip mcpchip" id="mcpChip">MCP …</span>
+    <div class="dev">
+      <select id="runPick" aria-label="Recorded runs"><option value="">Recorded runs…</option></select>
+      <button class="btn ghost" id="playRec" data-testid="play-recorded">Play</button>
+      <button class="btn ghost" id="inspectorBtn" data-testid="inspector-toggle">MCP inspector</button><a class="btn ghost" href="/" target="_blank" rel="noopener">Console</a>
+      
+    </div>
+  </div>
+</header>
+
+<main id="stage">
+  <!-- ======================================================== OPERATIONS FLOOR -->
+  <section class="view on" id="v-floor" data-testid="floor">
+    <div class="instr">
+      <div class="ilbl">Business owner instruction</div>
+      <textarea id="instruction" rows="2" aria-label="Business instruction" data-testid="instruction"></textarea>
+      <div class="irow">
+        <div class="modes" role="radiogroup" aria-label="Execution mode">
+          <label class="mode on"><input type="radio" name="mode" value="reproducible" checked><b>Reproducible scenario</b><span>deterministic workers · real MCP calls</span></label>
+          <label class="mode" id="liveMode"><input type="radio" name="mode" value="live"><b>Live agents</b><span id="liveNote">model-driven tool selection</span></label>
+        </div>
+        <button class="run" id="runBtn" data-testid="run-company">Run Company</button>
+      </div>
+    </div>
+
+    <div class="outcome" id="outcomeCard" hidden data-testid="outcome-card"></div>
+    <div class="floor" id="floor">
+      <div class="atlas agent" id="ag-atlas" data-agent="atlas">
+        <div class="av"><svg viewBox="0 0 60 60"><polygon class="s1" points="30,4 53,17 53,43 30,56 7,43 7,17"/><polygon class="s2" points="30,15 43,22.5 43,37.5 30,45 17,37.5 17,22.5"/><circle class="s3" cx="30" cy="30" r="4"/></svg></div>
+        <div class="who"><b>Atlas</b><span>Operations Coordinator · orchestrator</span></div>
+        <div class="now" id="atlasNow">Waiting for an instruction</div>
+        <div class="plan" id="atlasPlan"></div>
+      </div>
+
+      <div class="crew">
+        <article class="agent ws scout" id="ag-scout" data-agent="scout">
+          <div class="head"><div class="av"><svg viewBox="0 0 60 60"><rect class="s1" x="12" y="12" width="36" height="36" transform="rotate(45 30 30)"/><circle class="s2" cx="30" cy="30" r="11"/><line class="s3" x1="30" y1="30" x2="44" y2="18"/></svg></div>
+            <div class="who"><b>Scout</b><span>Supplier Intelligence · SOURCING_AGENT</span></div><span class="st" id="st-scout">IDLE</span></div>
+          <div class="op"><div class="lbl">Current operation</div><div class="opv" id="op-scout">—</div></div>
+          <div class="kv"><div class="lbl">Evidence consumed</div><div id="ev-scout" class="mono">—</div></div>
+          <div class="kv"><div class="lbl">Result</div><div id="rs-scout">—</div></div>
+          <ol class="hist" id="h-scout"></ol>
+        </article>
+        <article class="agent ws forge" id="ag-forge" data-agent="forge">
+          <div class="head"><div class="av"><svg viewBox="0 0 60 60"><rect class="s1" x="10" y="34" width="40" height="14" rx="2"/><rect class="s2" x="16" y="20" width="28" height="12" rx="2"/><rect class="s3" x="22" y="8" width="16" height="10" rx="2"/></svg></div>
+            <div class="who"><b>Forge</b><span>Purchasing · PROCUREMENT_AGENT</span></div><span class="st" id="st-forge">IDLE</span></div>
+          <div class="op"><div class="lbl">Current operation</div><div class="opv" id="op-forge">—</div></div>
+          <div class="kv"><div class="lbl">Evidence consumed</div><div id="ev-forge" class="mono">—</div></div>
+          <div class="kv"><div class="lbl">Result</div><div id="rs-forge">—</div></div>
+          <ol class="hist" id="h-forge"></ol>
+        </article>
+        <article class="agent ws ledger" id="ag-ledger" data-agent="ledger">
+          <div class="head"><div class="av"><svg viewBox="0 0 60 60"><circle class="s1" cx="30" cy="30" r="22"/><rect class="s2" x="19" y="30" width="5" height="12"/><rect class="s2" x="27.5" y="22" width="5" height="20"/><rect class="s3" x="36" y="16" width="5" height="26"/></svg></div>
+            <div class="who"><b>Ledger</b><span>Financial Operations · FINANCE_AGENT</span></div><span class="st" id="st-ledger">IDLE</span></div>
+          <div class="op"><div class="lbl">Current operation</div><div class="opv" id="op-ledger">—</div></div>
+          <div class="kv"><div class="lbl">Evidence consumed</div><div id="ev-ledger" class="mono">—</div></div>
+          <div class="kv"><div class="lbl">Result</div><div id="rs-ledger">—</div></div>
+          <ol class="hist" id="h-ledger"></ol>
+        </article>
+      </div>
+
+      <div class="mcp" id="mcpLayer" data-testid="mcp-layer">
+        <div class="mtitle"><b>RELAY MCP</b><span>Streamable HTTP · <span id="mcpUrl">127.0.0.1:8400/mcp</span></span></div>
+        <div class="sessions" id="mcpSessions"></div>
+        <div class="ticker" id="mcpTicker">No tool calls yet</div>
+        <div class="mcount"><span><b id="cCalls">0</b> tool calls</span><span><b id="cFailed">0</b> failed</span><span><b id="cDecisions">0</b> decisions</span></div>
+      </div>
+
+      <div class="systems">
+        <div class="sys" id="sys-intel" data-testid="sys-intel"><div class="sh"><b>Company intelligence</b><span id="intelSrc">Crustdata Company Identify</span></div><div class="sb" id="intelBody"><p class="dim">No lookups yet</p></div></div>
+        <div class="sys" id="sys-registry" data-testid="sys-registry"><div class="sh"><b>Supplier registry</b><span id="regCount">0 suppliers</span></div><div class="sb" id="regBody"><p class="dim">Empty</p></div></div>
+        <div class="sys" id="sys-procurement" data-testid="sys-procurement"><div class="sh"><b>Procurement system</b><span id="poCount">0 orders</span></div><div class="sb" id="poBody"><p class="dim">No orders</p></div></div>
+        <div class="sys" id="sys-ledger" data-testid="sys-ledger"><div class="sh"><b>Financial ledger</b><span>available budget</span></div><div class="sb"><div class="bal" id="balance" data-testid="balance">—</div><div id="holdBody"></div></div></div>
+      </div>
+    </div>
+
+    <div class="verify" id="verifyStrip" data-testid="verify-strip">
+      <div class="vleft"><span class="relaydot"></span><b>Relay</b><span id="verifyText">Observing independently. Verification compares the approved register with the destination, not with agent claims.</span></div>
+      <div class="vright" id="verifyActions"></div>
+    </div>
+  </section>
+
+  <!-- ======================================================== INVESTIGATION -->
+  <section class="view" id="v-investigate" data-testid="investigate">
+    <div class="vh"><div><div class="eyebrow">Find where it went wrong</div><h1>From the missing outcome back to the evidence</h1></div>
+      <button class="btn primary" id="toTravel" data-testid="to-travel" disabled>What if the agent knew this earlier? →</button></div>
+    <div class="inv">
+      <div class="chainwrap"><div class="missrow" id="missRow"></div><div class="lane-h"><span class="bad"></span>Affected by the stale mapping</div><div class="chain" id="chainBad"></div>
+        <div class="lane-h"><span class="ok"></span>Unaffected · same evidence store, no dependency path</div><div class="chain muted" id="chainOk"></div>
+        <div class="trace" id="trace"></div></div>
+      <aside class="receipt" id="receiptBox"><p class="dim">Loading the recorded decision…</p></aside>
+    </div>
+  </section>
+
+  <!-- ======================================================== TIME TRAVEL -->
+  <section class="view" id="v-travel" data-testid="travel">
+    <div class="timeline" id="timeline" aria-label="Execution timeline"></div>
+    <div class="tt-hero" id="ttHero"></div>
+    <div class="lanes" id="lanes"></div>
+    <div class="tt-metrics" id="ttMetrics"></div>
+    <div class="tt-actions" id="ttActions"></div>
+  </section>
+
+  <aside class="inspector" id="inspector" hidden data-testid="inspector">
+    <div class="ih"><b>MCP inspector</b><span id="insConn"></span><button class="x" id="insClose" aria-label="Close inspector">×</button></div>
+    <div class="itools" id="insTools"></div>
+    <div class="icalls" id="insCalls"></div>
+  </aside>
+</main>
+
+<svg class="packets" id="packets" aria-hidden="true"></svg>
+<div class="flash" id="flash"></div>
+
+<div class="dock" id="dock" data-testid="dock">
+  <button id="dRun" title="Run a fresh demonstration">⟳ Fresh run</button>
+  <button id="dPause" data-testid="pause">❚❚ Pause</button>
+  <label class="spd">Speed <select id="dSpeed" data-testid="speed"><option>0.5</option><option selected>1</option><option>1.5</option><option>2</option><option>3</option><option>5</option></select></label>
+  <button id="dInv">Investigation</button><button id="dSim">Simulation</button><button id="dOut">Outcome</button>
+  <button id="dFull" title="Fullscreen">⛶</button>
+</div>
+<div class="clock" id="clock" data-testid="clock"></div>
+
+<script src="/static/studio.js"></script>
+</body>
+</html>

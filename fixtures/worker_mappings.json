@@ -1,0 +1,8 @@
+{
+  "owner": "automation-engineer",
+  "note": "The worker's alias lookup table. Deliberately stale: Services resolves to V01. Simulated workflow only.",
+  "aliases": [
+    {"alias": "Tools", "vendor_id": "V01", "display": "Aster Tools", "logo": "aster-a.svg", "source_ref": "workers:alias-table#row1"},
+    {"alias": "Services", "vendor_id": "V01", "display": "Aster Services", "logo": "aster-a.svg", "source_ref": "workers:alias-table#row2"}
+  ]
+}

@@ -11,3 +11,10 @@ site/
 *.tgz
 *.mp4
 *.wav
+
+# local tooling and editor files
+.DS_Store
+.claude/
+CLAUDE.md
+*.drawio.bkp
+demo/

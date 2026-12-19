@@ -2,7 +2,7 @@
 
 Relay sits between a company's AI agents and the business systems they change. It checks whether the business outcome is actually right, traces a wrong outcome back to the decision that caused it, and recovers only the affected records after a person approves.
 
-ContextCon Build, Bengaluru, 19 Dec 2026. The spec is `docs/Relay-Build-Guide-v2.pdf`. Judging answers are in `SUBMISSION.md`.
+ContextCon Build, Bengaluru, 19 Dec 2026. Judging answers are in `SUBMISSION.md`.
 
 ## Run
 

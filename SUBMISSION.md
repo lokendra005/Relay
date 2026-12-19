@@ -57,7 +57,7 @@ https://github.com/lokendra005/Relay
 History starts with the session commits on `main`. `.env` and database files are gitignored. Demo MP4s stay local under `demo/` and are not in the repo.
 
 ## Demo video
-Upload `demo/Relay-Story.mp4` (shorter cut: `demo/Relay-Harbourline.mp4`) to unlisted YouTube or Google Drive. Set sharing to "Anyone with the link" and paste the link here.
+Upload the demo video (Relay-Story.mp4, kept outside the repo) to unlisted YouTube or Google Drive. Set sharing to "Anyone with the link" and paste the link here.
 
 ## Diagram
 Open `docs/where-relay-sits.html` in a browser. Hosted copy, once sharing is set to anyone with the link:

@@ -1,6 +1,6 @@
 # Relay v2 — did the agent finish the job?
 
-Relay checks approved requests against the purchasing system. It explains missing work where evidence exists and helps a reviewer repair the affected records. It was built from `Relay-Build-Guide-v2.pdf` in this folder (ContextCon Build, Bengaluru, 19 Dec 2026). The v1 guide is kept alongside it. Start at the repository `README.md`.
+Relay checks approved requests against the purchasing system. It explains missing work where evidence exists and helps a reviewer repair the affected records. It was built for ContextCon Build, Bengaluru, 19 Dec 2026. Start at the repository `README.md`.
 
 **Demo story (case W1, batch B1, register R1).**
 

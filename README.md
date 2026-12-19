@@ -4,6 +4,10 @@ Relay sits between a company's AI agents and the business systems they change. I
 
 ContextCon Build, Bengaluru, 19 Dec 2026. Judging answers are in `SUBMISSION.md`.
 
+**Demo video:** [https://drive.google.com/file/d/1om9uhsYFFMeshZB_N7J_ICrm9l0IqpxO/view?usp=sharing](https://drive.google.com/file/d/1om9uhsYFFMeshZB_N7J_ICrm9l0IqpxO/view?usp=sharing)
+
+Architecture diagram: `docs/Relay-architecture.drawio` (open in draw.io).
+
 ## Run
 
 ```bash

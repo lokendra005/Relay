@@ -30,4 +30,4 @@ Close: *"Relay. Time travel for AI agents: find every decision a bad fact touche
 
 The Check → Investigate → Review the fix → Prove it tabs still run the v2 story unchanged. The guide bar under the tabs walks through it.
 
-**Fallbacks:** click **New case**; use the hosted copy (same engine in the browser); or run `python -m pytest -q` (81 passed).
+**Fallbacks:** click **New case**; use the hosted copy (same engine in the browser); or run `python -m pytest -q` (86 passed, 2 UI tests skipped without Playwright).

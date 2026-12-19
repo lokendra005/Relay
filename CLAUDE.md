@@ -1,6 +1,6 @@
 # Relay — frozen contracts and working rules
 
-Source of truth: `Relay-Build-Guide-v2.pdf` (v1 kept for reference). Run tests with `python -m pytest -q` before and after any change.
+Source of truth: `docs/Relay-Build-Guide-v2.pdf` (v1 kept beside it). Run tests with `python -m pytest -q` before and after any change.
 
 ## Ownership (one owner per shared file)
 * A (engine): `journal.py`, `sandbox.py`, `tools.py`, `rules.py`, `repair.py`, `tests/test_acceptance.py`

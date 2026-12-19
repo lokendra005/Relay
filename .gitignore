@@ -8,3 +8,6 @@ data/
 *.db-shm
 .env
 site/
+*.tgz
+*.mp4
+*.wav

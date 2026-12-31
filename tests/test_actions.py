@@ -59,7 +59,7 @@ def provider(tmp_path, monkeypatch):
     config(tmp_path, {"github": {"token": "secret", "repositories": ["team/repo"]},
                       "slack": {"token": "secret"}, "gmail": {"refresh_token": "secret",
                                                                "client_id": "id", "client_secret": "secret"}})
-    state = SimpleNamespace(writes=[], login="me", failure=None, readback=True, barrier=None, grants=[])
+    state = SimpleNamespace(writes=[], login="me", failure=None, readback={}, barrier=None, grants=[])
 
     def respond(request):
         path = request.url.path
@@ -108,7 +108,10 @@ def provider(tmp_path, monkeypatch):
             return httpx.Response(200, json={"id": "q-9"})
         _, posted = state.writes[-1]
         if path == "/repos/team/repo/issues/7":
-            return httpx.Response(200, json=posted | {"number": 7, "id": 42 if state.readback else 40})
+            if state.readback is None:
+                raise httpx.ReadTimeout("secret provider response")
+            issue = {"number": 7, "id": 42, "user": {"login": "me", "id": 8}, "url": str(request.url)}
+            return httpx.Response(200, json=posted | issue | state.readback)
         if path == "/api/conversations.history":
             assert request.url.params["latest"] == "123.123" and request.url.params["channel"] == "C12345"
             return httpx.Response(200, json={"ok": True, "messages": [{"ts": "123.123", "text": posted["text"]}]})
@@ -224,16 +227,47 @@ def test_only_one_claim_even_when_both_requests_pass_preflight(tmp_path, web, pr
     assert sorted(results) == [200, 409] and len(provider.writes) == 1
 
 
-@pytest.mark.parametrize("failure,status", [("timeout", "uncertain"), (503, "uncertain"),
-                                            (None, "uncertain"), (403, "failed")])
+@pytest.mark.parametrize("failure,status", [("timeout", "uncertain"), (503, "uncertain"), (403, "failed")])
 def test_unconfirmed_or_rejected_delivery_never_replays(tmp_path, web, provider, failure, status):
     url = run(tmp_path)
     record = web.post(url, json=ISSUE).json()
-    provider.failure, provider.readback = failure, False
+    provider.failure = failure
     result = execute(web, record)
     assert result.json()["status"] == status and not result.json()["receipt"] and "secret" not in result.text
     assert web.post(url, json=ISSUE).json()["status"] == status
+    assert web.post(f'{API}/{record["id"]}/recheck', json={}).status_code == 409
     assert execute(web, record).status_code == 409 and len(provider.writes) == 1
+
+
+def test_github_recheck_verifies_only_the_created_issue_without_a_second_write(tmp_path, actor, web, provider):
+    url = run(tmp_path)
+    record = web.post(url, json=ISSUE).json()
+    recheck = f'{API}/{record["id"]}/recheck'
+    provider.readback = None
+    pending = execute(web, record).json()
+    assert pending["status"] == "uncertain"
+    assert pending["receipt"] == {"id": "7", "issue_id": 42, "verified": False}
+    web = client(tmp_path, actor)
+    assert web.post(url, json=ISSUE).json() == pending
+    assert execute(web, record).status_code == 409
+    actor.user_id = "other"
+    assert web.post(recheck, json={}).status_code == 404
+    actor.user_id = "123"
+    provider.login, provider.readback = "rotated", {}
+    assert web.post(recheck, json={}).status_code == 409
+    provider.login = "me"
+    for mismatch in ({"number": 8}, {"id": 40}, {"pull_request": {}}, {"user": {"login": "me", "id": 9}},
+                     {"url": "https://api.github.com/repos/other/repo/issues/7"}, {"title": "New"}, {"body": "Other"}):
+        provider.readback = mismatch
+        assert web.post(recheck, json={}).status_code == 409
+    assert web.get(url).json() == [pending]
+    provider.readback = {}
+    result = web.post(recheck, json={}).json()
+    assert result["status"] == "verified" and result["approved_at"] == pending["approved_at"]
+    assert result["receipt"] == {"id": "7", "issue_id": 42, "verified": True,
+                                 "url": "https://github.com/team/repo/issues/7"}
+    assert web.get(url).json() == [result]
+    assert web.post(recheck, json={}).status_code == 409 and len(provider.writes) == 1
 
 
 @pytest.mark.parametrize("bad", [ISSUE | {"target": "repo/.."}, ISSUE | {"target": "url/repo?x"},

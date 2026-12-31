@@ -121,16 +121,28 @@ def _write(client, url, payload):
     return response.raise_for_status().json()
 
 
-def _github(client, action):
+def _github(client, action, checkpoint):
     path = f'{GITHUB}/repos/{action["target"]}/issues'
     fields = {"title": action["title"], "body": action["body"]}
     issue = _write(client, path, fields)
-    number = int(issue["number"])
-    stored = client.get(f"{path}/{number}").raise_for_status().json()
-    if (issue["id"] != stored["id"] or stored["number"] != number or "pull_request" in stored
-            or any(stored[k] != value for k, value in fields.items())):
+    if any(type(issue[k]) is not int or issue[k] <= 0 for k in ("number", "id")):
+        raise ValueError("Invalid GitHub issue reference")
+    ref = {"id": str(issue["number"]), "issue_id": issue["id"]}
+    if checkpoint:
+        checkpoint(ref)
+    return verify_github(client, action, ref)
+
+
+def verify_github(client, action, ref):
+    number = int(ref["id"])
+    path = f'{GITHUB}/repos/{action["target"]}/issues/{number}'
+    stored = client.get(path).raise_for_status().json()
+    author = stored["user"]
+    if (stored["id"] != ref["issue_id"] or stored["number"] != number or "pull_request" in stored
+            or stored["url"].lower() != path.lower() or f'{author["login"]} · {author["id"]}' != action["account"]
+            or stored["title"] != action["title"] or stored["body"] != action["body"]):
         raise ValueError("Issue mismatch")
-    return {"id": str(number), "url": f'https://github.com/{action["target"]}/issues/{number}', "verified": True}
+    return dict(ref, url=f'https://github.com/{action["target"]}/issues/{number}', verified=True)
 
 
 def _slack(client, action):
@@ -206,5 +218,6 @@ def app_adapter(client):
 def deliver(client, action, checkpoint=None):
     if isinstance(client, connected_apps.Apps):
         return app_adapter(client).deliver(client, action, checkpoint)
-    return {"github": _github, "gmail_send": _gmail, "gmail_draft": _gmail, "slack": _slack}[
-        action["kind"]](client, action)
+    if action["kind"] == "github":
+        return _github(client, action, checkpoint)
+    return {"gmail_send": _gmail, "gmail_draft": _gmail, "slack": _slack}[action["kind"]](client, action)

@@ -1,0 +1,149 @@
+"""Per-workspace, fixed-destination API clients. No ambient service credentials."""
+import base64
+import html
+import json
+import os
+import re
+import stat
+import subprocess
+from contextlib import contextmanager
+from email import policy
+from email.message import EmailMessage
+from email.parser import BytesParser
+
+import httpx
+
+GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
+SLACK = "https://slack.com/api/"
+GITHUB = "https://api.github.com"
+LIMITS = {"github": "repositories", "gmail": "recipients", "slack": "channels"}
+
+
+class Rejected(Exception):
+    """The service explicitly declined a write."""
+
+
+def _settings(root, service, target):
+    fd = os.open(root / "integrations.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as source:
+        info = os.fstat(source.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_mode & 0o077 or info.st_size > 65536):
+            raise PermissionError("Private credentials required.")
+        settings = json.load(source)[service]
+    limit = LIMITS[service]
+    if target is not None and limit in settings:
+        if not isinstance(settings[limit], list) or target not in settings[limit]:
+            raise PermissionError("Destination unavailable.")
+    return settings
+
+
+def _token(client, service, settings):
+    if service == "gmail":
+        if "refresh_token" not in settings:
+            return settings["access_token"]
+        data = {key: settings[key] for key in ("client_id", "client_secret", "refresh_token")}
+        return client.post("https://oauth2.googleapis.com/token",
+                           data=dict(data, grant_type="refresh_token")).raise_for_status().json()["access_token"]
+    if service == "github" and "gh_user" in settings:
+        env = {k: v for k, v in os.environ.items() if k not in {"GITHUB_TOKEN", "GH_TOKEN", "GH_DEBUG"}}
+        return subprocess.run(["gh", "auth", "token", "--no-refresh", "--hostname", "github.com", "--user", settings["gh_user"]],
+                              check=True, text=True, capture_output=True, timeout=5, env=env).stdout.strip()
+    return settings["token"]
+
+
+@contextmanager
+def connect(root, kind, target=None):
+    """Identify the actual principal each time, including after rotation."""
+    service = kind.split("_")[0]
+    settings = _settings(root, service, target)
+    with httpx.Client(timeout=10, trust_env=False, follow_redirects=False) as client:
+        token = _token(client, service, settings)
+        if not token or not isinstance(token, str):
+            raise ValueError("Missing token")
+        client.headers["Authorization"] = "Bearer " + token
+        if service == "github":
+            user = client.get(GITHUB + "/user").raise_for_status().json()
+            if "gh_user" in settings and settings["gh_user"].lower() != user["login"].lower():
+                raise PermissionError("Unexpected GitHub login")
+            account = f'{user["login"]} · {int(user["id"])}'
+        elif service == "slack":
+            user = client.post(SLACK + "auth.test").raise_for_status().json()
+            if not user["ok"]:
+                raise PermissionError("Slack rejected this token")
+            account = f'{user["team_id"]} · {user["user_id"]}'
+        else:
+            account = client.get(GMAIL + "/profile").raise_for_status().json()["emailAddress"]
+        if not account or not account.isprintable():
+            raise ValueError("Invalid service identity")
+        yield client, account
+
+
+def _write(client, url, payload):
+    response = client.post(url, json=payload)
+    if response.status_code in (400, 401, 403, 404, 422, 429):
+        raise Rejected()
+    return response.raise_for_status().json()
+
+
+def _github(client, action):
+    path = f'{GITHUB}/repos/{action["target"]}/issues'
+    fields = {"title": action["title"], "body": action["body"]}
+    issue = _write(client, path, fields)
+    number = int(issue["number"])
+    stored = client.get(f"{path}/{number}").raise_for_status().json()
+    if (issue["id"] != stored["id"] or stored["number"] != number or "pull_request" in stored
+            or any(stored[k] != value for k, value in fields.items())):
+        raise ValueError("Issue mismatch")
+    return {"id": str(number), "url": f'https://github.com/{action["target"]}/issues/{number}', "verified": True}
+
+
+def _slack(client, action):
+    channel = action["target"]
+    text = html.escape(action["body"], quote=False)
+    sent = _write(client, SLACK + "chat.postMessage", {
+        "channel": channel, "text": text, "mrkdwn": False, "parse": "none",
+        "unfurl_links": False, "unfurl_media": False,
+    })
+    if not sent["ok"]:
+        if sent.get("error") in {"channel_not_found", "not_in_channel", "missing_scope",
+                                 "invalid_auth", "is_archived", "no_permission", "restricted_action"}:
+            raise Rejected()
+        raise ValueError("Unconfirmed Slack response")
+    ts = sent["ts"]
+    if sent["channel"] != channel or not re.fullmatch(r"[0-9]+\.[0-9]+", ts):
+        raise ValueError("Unexpected Slack identity")
+    query = {"channel": channel, "latest": ts, "inclusive": "true", "limit": 1}
+    history = client.get(SLACK + "conversations.history", params=query).raise_for_status().json()
+    saved = history["messages"][0]
+    if not history["ok"] or saved["ts"] != ts or saved["text"] not in (text, action["body"]):
+        raise ValueError("Message mismatch")
+    return {"id": ts, "url": "", "verified": True}
+
+
+def _gmail(client, action):
+    draft = action["kind"] == "gmail_draft"
+    mail = EmailMessage(policy=policy.SMTP)
+    mail["From"], mail["To"], mail["Subject"] = action["account"], action["target"], action["title"]
+    mail.set_content(action["body"], cte="base64")
+    raw = {"raw": base64.urlsafe_b64encode(mail.as_bytes()).decode("ascii")}
+    result = _write(client, GMAIL + ("/drafts" if draft else "/messages/send"), {"message": raw} if draft else raw)
+    key = result["id"]
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", key):
+        raise ValueError("Invalid message ID")
+    path = GMAIL + ("/drafts/" if draft else "/messages/") + key
+    saved = client.get(path, params={"format": "raw"}).raise_for_status().json()
+    if saved["id"] != key or (not draft and "SENT" not in saved["labelIds"]):
+        raise ValueError("Unexpected Gmail item")
+    data = saved["message"] if draft else saved
+    parsed = BytesParser(policy=policy.default).parsebytes(base64.urlsafe_b64decode(data["raw"] + "==="))
+    expected = mail.get_content().replace("\r\n", "\n")
+    if (any(parsed[h] != mail[h] for h in ("Subject", "From", "To"))
+            or parsed.get_content().replace("\r\n", "\n") != expected):
+        raise ValueError("Email mismatch")
+    return {"id": key, "url": "", "verified": True}
+
+
+def deliver(client, action):
+    return {"github": _github, "gmail_send": _gmail, "gmail_draft": _gmail, "slack": _slack}[
+        action["kind"]](client, action)

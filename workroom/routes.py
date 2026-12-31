@@ -6,6 +6,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 
 from . import erp, exports, knuten, purchasing, register
+from .requests import General
 from .engine import Engine, Request, inputs
 from .github import repository
 from .journal import Journal
@@ -167,5 +168,15 @@ def routes(root):
         if job["channel"] != "general" or job["status"] != "approved":
             raise HTTPException(409, "Approve the team's work first.")
         return exports.deliverable(job)
+
+    @api.post("/jobs/{key}/revise", status_code=202)
+    def revise(key: str, body: General):
+        detail(key)
+        try:
+            new_id = db.revise(key, body)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc))
+        runner.pool.submit(runner.execute, new_id)
+        return {"id": new_id}
 
     return api

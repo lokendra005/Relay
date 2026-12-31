@@ -116,3 +116,16 @@ def test_purchase_export_rechecks_register(client, tmp_path):
     assert client.get(path).json()["status"] == "draft"
     suppliers.write_text("vendor,name,purchasing\nA,Acme,no\n")
     assert client.get(path).status_code == 409
+
+
+def test_revise_keeps_prior_handoff(client, tmp_path):
+    from workroom.journal import Journal
+    db = Journal(tmp_path)
+    old = db.create("general", "Missing source", {})
+    db.start(old)
+    db.finish(old, "blocked", {"missing": ["Volume"]})
+    r = client.post(f"/api/work/jobs/{old}/revise", json={"channel": "general", "brief": "Review volumes",
+                    "context": "56 items", "assignments": [{"role": "Analyst", "task": "Count stock"}]})
+    revised = db.read(r.json()["id"])
+    assert revised["parent"] == old
+    assert db.read(old)["outcome"] == {"missing": ["Volume"]}

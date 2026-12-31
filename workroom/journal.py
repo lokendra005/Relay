@@ -61,3 +61,23 @@ class Journal:
             job["steps"] = [dict(r) | {"detail": json.loads(r["detail"])} for r in
                             db.execute("SELECT * FROM steps WHERE job=? ORDER BY seq", (key,))]
         return job
+
+    def start(self, key):
+        with self.db() as db:
+            return db.execute("UPDATE jobs SET status='running' WHERE id=? AND status='queued'",
+                              (key,)).rowcount == 1
+
+    def record(self, key, actor, message, detail=None):
+        with self.db() as db:
+            saved = db.execute("""INSERT INTO steps(job,created,actor,message,detail)
+                SELECT id,?,?,?,? FROM jobs WHERE id=? AND status='running'""",
+                               (now(), actor, message, json.dumps(detail), key))
+            if saved.rowcount != 1:
+                raise InterruptedError("This run is no longer active.")
+
+    def finish(self, key, state, result):
+        if state not in ("review", "blocked", "failed"):
+            raise ValueError("Invalid agent outcome.")
+        with self.db() as db:
+            return db.execute("UPDATE jobs SET status=?, outcome=? WHERE id=? AND status='running'",
+                              (state, json.dumps(result), key)).rowcount == 1

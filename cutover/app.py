@@ -168,6 +168,10 @@ def create_app(directory=None):
     def sample_packet(revision: int):
         return packet(rehearsal(revision))
 
+    @app.get("/")
+    def homepage():
+        return FileResponse(WEB / "welcome.html")
+
     @app.get("/signin")
     def signin():
         return FileResponse(WEB / "signin.html")

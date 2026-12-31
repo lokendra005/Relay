@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
-  <title>Relay Cutover — Invoice checks for ERP migrations</title>
+  <title>Knotshift Cutover — Invoice checks for ERP migrations</title>
   <meta name="description" content="Match open invoices to approved suppliers, spot errors that survive a balance check and verify your next ERP import. Runs on your computer.">
   <meta name="theme-color" content="#f7f8f4">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Relay Cutover — Invoice checks for ERP migrations">
+  <meta property="og:title" content="Knotshift Cutover — Invoice checks for ERP migrations">
   <meta property="og:description" content="Catch supplier mix-ups even when balances match. Compare exports locally and verify the next import.">
   <meta property="og:image" content="https://raw.githubusercontent.com/lokendra005/Relay/main/cutover/web/share.jpg">
   <meta property="og:image:alt" content="Relay shows two ₹40,000 invoices assigned to the wrong suppliers.">
@@ -24,7 +24,7 @@
   <header class="nav">
     <a class="skip" href="#main">Skip to content</a>
     <nav class="wrap" aria-label="Main">
-      <a class="brand" href="#main"><img src="mark.svg" alt="" width="36" height="36">Relay <span>Cutover</span></a>
+      <a class="brand" href="#main"><img src="mark.svg" alt="" width="36" height="36">Knotshift <span>Cutover</span></a>
       <div class="links" id="links"><a href="#workflow">Invoice review</a><a href="#rehearsal">Tryton test</a><a href="#pilot">Pilot</a></div>
       <a class="workspace" href="/review">Open workspace <span aria-hidden="true">↗</span></a>
       <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="links"><span></span><span></span></button>
@@ -130,7 +130,7 @@
           <div class="legend">One square per bill. <strong>2 exceptions</strong></div>
           <details open name="runs">
             <summary>01 &nbsp; First import <span>2 issues</span></summary>
-            <p>Relay flagged swapped bills 499419 and 500171.</p>
+            <p>Knotshift flagged swapped bills 499419 and 500171.</p>
           </details>
           <details name="runs">
             <summary>02 &nbsp; Revised import <span>1 issue</span></summary>
@@ -148,7 +148,7 @@
       <div>
         <div class="kicker">Pilot pricing</div>
         <h2 data-moment="liquid-type" data-moment-opts='{"strength":0.35}'>Plan your ERP pilot.</h2>
-        <p>Test Relay with redacted files.</p>
+        <p>Test Knotshift with redacted files.</p>
         <div class="offer">
           <p class="price"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
             <path d="M7 3h22v30l-6-3-5 3-5-3-6 3zM13 11h10m-10 6h10m-10 6h5"/>
@@ -168,7 +168,7 @@
         <details open><summary>Required files?</summary>
           <p>Two ledgers and an approved supplier map. UTF-8 CSV, 4 MiB each.</p></details>
         <details><summary>Who can review?</summary>
-          <p>One operator enters a self-reported name.</p></details>
+          <p>Members can check files. Only the workspace owner can sign off or delete a review.</p></details>
         <details><summary>Where are records stored?</summary>
           <p>Store reviews locally on encrypted devices. Delete reviews under Evidence.</p></details>
         <details><summary>What’s included?</summary>

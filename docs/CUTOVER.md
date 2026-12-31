@@ -4,7 +4,7 @@ An independent open-payables check for ERP implementation teams. Compare the sou
 
 ## Run locally
 
-On this Mac, double-click **Start Relay.command**. Use **Stop Relay.command** before ejecting the drive. The first launch on a fresh checkout needs Python 3.10+ and an internet connection to install dependencies. For other systems, use the repository's Python environment and run `python -m cutover` from the root. Visit [localhost port 8765](http://127.0.0.1:8765/). Ctrl+C stops a foreground run.
+On this Mac, double-click **Start Relay.command**. Use **Stop Relay.command** before ejecting the drive. The first launch on a fresh checkout needs Python 3.10+ and an internet connection to install dependencies. For other systems, use the repository's Python environment and run `python -m cutover` from the root. Visit [Cutover](http://127.0.0.1:8765/cutover). Ctrl+C stops a foreground run.
 
 ## Rehearse with the example
 
@@ -28,6 +28,6 @@ On this Mac, double-click **Start Relay.command**. Use **Stop Relay.command** be
 
 The ZIP contains a printable offline `review.html` (use Print → Save as PDF), `exceptions.csv` for follow-up and `evidence.json` with selected values and file fingerprints. Import CSV columns as text in spreadsheets to preserve IDs. Some spreadsheet formula prefixes are escaped. Treat the ZIP and printouts as client data.
 
-One trusted operator per machine. There is no login, encrypted vault, authenticated signature, remote service or ERP write access. The server listens on loopback. Anyone with local access may be able to read or modify records. Use a controlled, encrypted device. Selected records are stored outside the checkout in `~/.relay-cutover/reviews.db`. Set `RELAY_CUTOVER_DIR` before a foreground launch for a different private data directory. Deletion removes the review from the workspace. Copies, backups and exports must be managed separately.
+The sample is public. Saved reviews require a workspace account. Only an owner can record a sign-off or delete a review. The sign-off is an account record and does not authorize ERP payments. The server listens on loopback. Anyone with local access may be able to read or modify records. Use a controlled, encrypted device. Selected records are stored outside the checkout in `~/.relay-cutover/reviews.db`. Set `RELAY_CUTOVER_DIR` before a foreground launch for a different private data directory. Deletion removes the review from the workspace. Copies, backups and exports must be managed separately.
 
 Without independent controls, the checker cannot detect omissions shared by both files. It cannot prove that a map was independently approved, verify unselected fields or authorize a payment.

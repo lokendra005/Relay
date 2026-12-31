@@ -32,9 +32,10 @@ PYTHON
   fi
   echo "$pid" > data/cutover.pid
 fi
-if ! curl -fsS --max-time 3 "${url}work" | grep -q 'work.js'; then
+if ! curl -fsS --max-time 3 "${url}" | grep -q 'welcome.js' ||
+    [[ "$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' "${url}api/work/jobs")" != 401 ]]; then
   echo "An older Relay server is running. Use Stop Relay.command before starting the workspace."
   exit 1
 fi
-echo "Relay is running at ${url}work"
-open "${url}work"
+echo "Knotshift is running at ${url}"
+open "${url}"

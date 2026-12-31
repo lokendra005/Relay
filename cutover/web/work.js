@@ -52,6 +52,7 @@ function thread(job) {
     $('#result').innerHTML=resultView(job)
     rehearsal(job)
     review(job)
+    sources(job)
     reuse(job)
   }
 }
@@ -506,4 +507,13 @@ function roster(job){
     return '<div class="agent"><b>'+esc(a.role)+'</b><small>'+label+'</small><p>'+esc(a.task)+'</p></div>'
   })
   return '<div class="roster">'+agents.join('')+'</div>'
+}
+
+function sources(job){
+  const memory=job.steps.find(s=>s.actor==='Knuten')?.detail || []
+  const facts=memory.map(m=>'<h3>'+esc(m.title)+'</h3><div class="copy">'+esc(m.summary)+'</div>').join('')
+  const box=document.createElement('details')
+  box.innerHTML='<summary>Inputs and evidence</summary>'+facts+
+    '<h3>Original request</h3><pre>'+esc(JSON.stringify(job.inputs,null,2))+'</pre>'
+  $('#result').after(box)
 }

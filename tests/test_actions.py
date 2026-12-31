@@ -1,5 +1,7 @@
 """Only MockTransport sees provider traffic. Never use a local service account."""
 import json
+import sqlite3
+from urllib.parse import parse_qs, urlsplit
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from types import SimpleNamespace
@@ -10,6 +12,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from workroom import actions, connectors
+from workroom.identity import COOKIE
 from workroom.journal import Journal
 
 API = "/api/work/actions"
@@ -56,10 +59,27 @@ def provider(tmp_path, monkeypatch):
     config(tmp_path, {"github": {"token": "secret", "repositories": ["team/repo"]},
                       "slack": {"token": "secret"}, "gmail": {"refresh_token": "secret",
                                                                "client_id": "id", "client_secret": "secret"}})
-    state = SimpleNamespace(writes=[], login="me", failure=None, readback=True, barrier=None)
+    state = SimpleNamespace(writes=[], login="me", failure=None, readback=True, barrier=None, grants=[])
 
     def respond(request):
         path = request.url.path
+        if path in ("/token", "/api/oauth.v2.access") and b"client_id=id" not in request.content:
+            if path == "/api/oauth.v2.access":
+                assert request.url.host == "slack.com" and request.headers["Authorization"].startswith("Basic ")
+            else:
+                assert request.url.host == "oauth2.googleapis.com" and "Authorization" not in request.headers
+            data = parse_qs(request.content.decode())
+            if data.get("grant_type") == ["authorization_code"]:
+                assert data["redirect_uri"] == ["https://pilot.test/work"]
+                if path == "/token":
+                    assert "code_verifier" in data
+            elif data["refresh_token"] != [f"refresh-{len(state.grants)}"]:
+                return httpx.Response(400)
+            state.grants.append(data)
+            if state.failure:
+                return httpx.Response(400, text="secret grant response")
+            return httpx.Response(200, json={"ok": True, "access_token": "fresh" if path == "/token" else "secret",
+                                             "refresh_token": f"refresh-{len(state.grants)}", "expires_in": 3600})
         if path == "/token":
             assert request.url.host == "oauth2.googleapis.com" and "Authorization" not in request.headers
             assert b"grant_type=refresh_token" in request.content and b"refresh_token=secret" in request.content
@@ -221,3 +241,82 @@ def test_unconfirmed_or_rejected_delivery_never_replays(tmp_path, web, provider,
                                  EMAIL | {"target": "a@example.com,b@example.com"}, EMAIL | {"body": " "}])
 def test_reject_ambiguous_transport_inputs(web, bad):
     assert web.post(API + "/jobs/unused", json=bad).status_code == 422
+
+
+@pytest.fixture
+def pilot(tmp_path, actor):
+    settings = {"client_id": "pilot", "client_secret": "hidden", "redirect_uri": "https://pilot.test/work"}
+    config(tmp_path, {"gmail": settings, "slack": settings})
+    web = client(tmp_path, actor)
+    web.base_url = "https://pilot.test"
+    web.cookies.set(COOKIE, "session")
+    return web
+
+
+def start_oauth(pilot, service):
+    result = pilot.post(f"{API}/oauth/{service}/start", json={})
+    assert result.status_code == 200 and "hidden" not in result.text
+    url = urlsplit(result.json()["url"])
+    assert url.scheme == "https" and url.hostname == ("slack.com" if service == "slack" else "accounts.google.com")
+    params = parse_qs(url.query)
+    assert params["redirect_uri"] == ["https://pilot.test/work"]
+    if service == "gmail":
+        assert params["access_type"] == ["offline"] and params["code_challenge_method"] == ["S256"]
+    return dict(code="test-code", state=params["state"][0])
+
+
+@pytest.mark.parametrize("service", ["gmail", "slack"])
+def test_oauth_consent_refresh_and_disconnect(tmp_path, pilot, provider, service):
+    status = pilot.get(API + "/services").json()[service]
+    assert status["can_connect"] and not status["connected"] and not status["can_disconnect"]
+    approval = start_oauth(pilot, service)
+    answer = pilot.post(API + "/oauth/complete", json=approval)
+    assert answer.status_code == 200 and answer.json()["service"] == service
+    assert "secret" not in answer.text and "refresh" not in answer.text
+    assert pilot.post(API + "/oauth/complete", json=approval).status_code == 409
+    path = tmp_path / "oauth.db"
+    assert path.stat().st_mode & 0o077 == 0
+    for count in (2, 3):
+        with sqlite3.connect(path) as db:
+            db.execute("UPDATE grants SET expires=1")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            checks = list(pool.map(lambda _: pilot.get(API + "/services").json()[service], range(2)))
+        assert all(item["connected"] and item["can_disconnect"] for item in checks)
+        assert len(provider.grants) == count
+    assert pilot.post(f"{API}/oauth/{service}/disconnect", json={}).status_code == 200
+    status = pilot.get(API + "/services").json()[service]
+    assert not status["connected"] and not status["can_disconnect"] and not provider.writes
+
+
+def test_oauth_binds_user_session_workspace_and_nonce(tmp_path, pilot, actor, provider):
+    callback = API + "/oauth/complete"
+    approval = start_oauth(pilot, "gmail")
+    assert pilot.post(callback, json=approval | {"state": "gmail." + "A"*43}).status_code == 409
+    assert pilot.post(callback, json=approval | {"state": approval["state"].replace("gmail", "slack")}).status_code == 409
+    pilot.cookies.set(COOKIE, "other-session")
+    assert pilot.post(callback, json=approval).status_code == 409
+    pilot.cookies.set(COOKIE, "session")
+    actor.workspace = "changed"
+    assert pilot.post(callback, json=approval).status_code == 409
+    actor.workspace, actor.user_id = "one", "other-owner"
+    assert pilot.post(callback, json=approval).status_code == 409
+    actor.user_id, actor.role = "123", "member"
+    assert pilot.post(callback, json=approval).status_code == 403
+    assert pilot.post(API + "/oauth/slack/start", json={}).status_code == 403
+    assert pilot.post(API + "/oauth/gmail/disconnect", json={}).status_code == 403
+    actor.role = "owner"
+    with sqlite3.connect(tmp_path / "oauth.db") as db:
+        db.execute("UPDATE attempts SET expires=1")
+    assert pilot.post(callback, json=approval).status_code == 409
+    assert not provider.grants
+
+
+def test_oauth_rejects_callback_mismatch_and_consumes_failed_exchange(pilot, provider):
+    approval = start_oauth(pilot, "slack")
+    response = pilot.post("https://other.test" + API + "/oauth/complete", json=approval)
+    assert response.status_code == 409 and not provider.grants
+    provider.failure = 401
+    response = pilot.post(API + "/oauth/complete", json=approval)
+    assert response.status_code == 503 and "secret" not in response.text
+    assert pilot.post(API + "/oauth/complete", json=approval).status_code == 409
+    assert len(provider.grants) == 1

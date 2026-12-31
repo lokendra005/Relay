@@ -50,6 +50,7 @@ function thread(job) {
     },1400)
   }else if(job.outcome){
     $('#result').innerHTML=resultView(job)
+    rehearsal(job)
   }
 }
 let view=0
@@ -269,4 +270,16 @@ function purchaseView(out){
     <small class="${q.issues.length?'blocked':'state'}">${esc(q.issues.join(' · ')||'Eligible')}</small>
     </div>`).join('')}
     ${out.notes?'<h3>Buyer checklist</h3><div class="copy">'+esc(out.notes)+'</div>':''}</div>`
+}
+
+function rehearsal(job){
+  if(job.channel!=='procurement' || !['review','approved'].includes(job.status))return
+  const box=document.createElement('div')
+  box.className='rehearsal'
+  box.innerHTML='<button>Rehearse in Tryton</button><small>Temporary company · No order placed</small>'
+  $('#result').append(box)
+  $('button',box).onclick=e=>action(e.currentTarget,async()=>{
+    const r=await api('jobs/'+job.id+'/rehearse',{})
+    $('small',box).textContent='Tryton verified a temporary '+r.state+' for '+r.name+' · '+r.vendor+' · '+rupees(r.amount)+'.'
+  })
 }

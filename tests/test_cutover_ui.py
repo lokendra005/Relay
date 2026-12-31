@@ -49,7 +49,9 @@ def test_review_flow(review_server, tmp_path):
         assert pg.inner_text("#dialog-title") == "INV-1043"
         pg.keyboard.press("Escape")
         pg.click("[data-action=next]")
-        pg.wait_for_selector("text=Due date")
+        pg.click("tbody tr:has-text('Due date') button")
+        assert "2027-01-28 → 2027-02-28" in pg.inner_text("dialog")
+        pg.keyboard.press("Escape")
         pg.click("[data-action=next]")
         pg.wait_for_selector("text=Checks passed")
         pg.click("[data-action=new]")

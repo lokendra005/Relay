@@ -43,6 +43,8 @@ def test_equal_balance_swap_and_regression():
     assert first["items"][0]["mapping"][0]["line"] == 2
     assert [row["change"] for row in retry["items"]] == ["Resolved", "Resolved", "New issue"]
     assert retry["items"][2]["reasons"] == ["Due date"]
+    assert retry["items"][2]["changes"] == ["due date 2027-01-28 → 2027-02-28"]
+    assert retry["previous_export"]["sha256"] == first["files"][2]["sha256"]
     assert final["issues"] == 0
 
 
@@ -119,4 +121,5 @@ def test_packet(client, payload):
         rows = list(csv.DictReader(io.StringIO(packet.read("exceptions.csv").decode("utf-8-sig"))))
         assert rows[0]["invoice_id"] == "'=1+1"
         assert json.loads(packet.read("evidence.json"))["issues"] == 3
-        assert b"HOLD" in packet.read("review.txt")
+        summary = packet.read("review.html")
+        assert b"HOLD" in summary and b"&lt;b&gt;" in summary

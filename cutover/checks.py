@@ -127,14 +127,23 @@ def compare(source, approved, target, previous=None):
             status = Status.CONFLICT
         old = prior.get(key)
         change = ""
+        changes = []
         if previous:
+            prior_rows = old["target"] if old else []
+            if len(prior_rows) == len(right) == 1:
+                for key_name in LEDGER[1:]:
+                    was, current = prior_rows[0][key_name], right[0][key_name]
+                    if was != current:
+                        changes.append(f"{key_name.replace('_', ' ')} {was} → {current}")
+            elif len(prior_rows) != len(right):
+                changes.append(f"ERP row count {len(prior_rows)} → {len(right)}")
             if reasons:
                 change = "Still open" if old and old["reasons"] else "New issue"
             elif old and old["reasons"]:
                 change = "Resolved"
         if status != "REMOVED" or change:
             items.append(dict(id=key, source=left, target=right, mapping=choices[:2],
-                              expected=supplier, reasons=reasons, status=status, change=change))
+                              expected=supplier, reasons=reasons, status=status, change=change, changes=changes))
     for item in items:
         if item["reasons"] == ["Wrong supplier"]:
             row = item["target"][0]
@@ -146,4 +155,5 @@ def compare(source, approved, target, previous=None):
     files = [{k: v for k, v in f.items() if k != "rows"} | {"count": len(f["rows"])}
              for f in (source, approved, target)]
     return dict(files=files, items=items, balances=balances,
+                previous_export=previous["files"][2] if previous else None,
                 issues=sum(bool(i["reasons"]) for i in items))

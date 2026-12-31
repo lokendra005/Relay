@@ -175,6 +175,7 @@ function detail(r) {
       `${esc(row.supplier_id)} · ${money(row.outstanding,row.currency)} · Due ${row.due_date}`}</div>`).join('') : '<p>No matching evidence</p>'}
     ${i===1 && rows.length>1 ? '<p>First two conflicting rows shown. Resolve the map and start a new review.</p>' : ''}</section>`;
   dialog(r.id,`<p>Run ${report.revision} · ${r.reasons.join(' · ') || (r.status==='REMOVED'?'ERP-only row removed':'Verified')}</p>
+    ${r.changes?.length ? `<p>Since run ${report.revision-1} · ${esc(report.previous_export.name)}<br><strong>${r.changes.map(esc).join('<br>')}</strong></p>` : ''}
     ${r.expected ? `<p>Expected ERP supplier <strong>${esc(r.expected)}</strong></p>` : ''}
     ${r.pair ? `<button data-action="related">Inspect paired invoice ${esc(r.pair)} ${arrow}</button>` : ''}
     <div class="evidence">${[r.source,r.mapping,r.target].map(section).join('')}</div>

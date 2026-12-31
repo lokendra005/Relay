@@ -19,6 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from contracts import Conflict, Invalid, NotFound, RelayError, canonical, digest
 from journal import new_id
 from .checks import LEDGER, MAP, compare, parse
+from .summary import printable
 
 WEB = Path(__file__).parent / "web"
 EXAMPLES = ("import.csv", "retry.csv", "corrected.csv")
@@ -95,22 +96,9 @@ def packet(report):
                                    values("target", "line"), values("target", "supplier_id"),
                                    *(values(side, field) for field in LEDGER[2:]
                                      for side in ("source", "target"))]))
-    status = "HOLD" if report["issues"] else "Reviewed" if report["reviewer"] else "Checks passed"
-    summary = [
-        f'Relay  /  {report["company"]}  /  Run {report["revision"]}',
-        f'{report["created"]}  |  {status}  |  {report["issues"]} open invoice IDs',
-        f'Reviewer record: {report["reviewer"] or "None"} {report.get("signed") or ""}',
-        "Applies only to this snapshot. Check the latest export before release.",
-        "Scope: invoice ID, approved supplier ID, outstanding amount, currency and due date.",
-        "Approval and export completeness require independent confirmation.",
-        "", "Evidence (file SHA-256)",
-        *(f'{f["name"]}  {f["sha256"]}' for f in report["files"]),
-        "", "Exceptions",
-        *(f'{r["id"]}  /  {", ".join(r["reasons"])}' for r in report["items"] if r["reasons"]),
-    ]
     data = io.BytesIO()
     with ZipFile(data, "w", ZIP_DEFLATED) as z:
-        z.writestr("review.txt", "\n".join(summary))
+        z.writestr("review.html", printable(report))
         z.writestr("exceptions.csv", sheet.getvalue().encode("utf-8-sig"))
         z.writestr("evidence.json", json.dumps(report, ensure_ascii=False, indent=2))
     return Response(data.getvalue(), media_type="application/zip", headers={

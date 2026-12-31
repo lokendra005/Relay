@@ -26,6 +26,8 @@ class Journal:
             CREATE TABLE IF NOT EXISTS steps (
               seq INTEGER PRIMARY KEY, job TEXT NOT NULL REFERENCES jobs(id),
               created TEXT NOT NULL, actor TEXT NOT NULL, message TEXT NOT NULL, detail TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS discussions (
+              job TEXT PRIMARY KEY REFERENCES jobs(id), message TEXT);
             CREATE INDEX IF NOT EXISTS thread ON steps(job, seq);
             """)
 
@@ -62,6 +64,9 @@ class Journal:
             if row is None:
                 raise KeyError(key)
             job = dict(row)
+            delivery = db.execute("SELECT message FROM discussions WHERE job=?", (key,)).fetchone()
+            if delivery:
+                job["discussion"] = delivery[0] or "unconfirmed"
             for name in ("inputs", "outcome", "decision"):
                 if job[name] is not None:
                     job[name] = json.loads(job[name])
@@ -116,3 +121,11 @@ class Journal:
         if previous["channel"] != request.channel or previous["status"] in ("queued", "running"):
             raise ValueError("Finish this run before revising it in the same channel.")
         return self.create(request.channel, request.brief, request.model_dump(), parent)
+
+    def claim_discussion(self, key):
+        with self.db() as db:
+            return db.execute("INSERT OR IGNORE INTO discussions(job) VALUES(?)", (key,)).rowcount == 1
+
+    def confirm_discussion(self, key, message):
+        with self.db() as db:
+            db.execute("UPDATE discussions SET message=? WHERE job=?", (message, key))

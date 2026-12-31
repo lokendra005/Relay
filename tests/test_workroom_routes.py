@@ -163,3 +163,5 @@ def test_discussion_requires_explicit_approved_run(client, tmp_path, monkeypatch
     monkeypatch.setattr("workroom.routes.knuten.post", lambda s, ch, body: sent.append((ch, body)) or "id")
     assert client.post(path, json={}).status_code == 201
     assert sent == [("general", f"Relay review {key} · New guidance\nApproved by Kim")]
+    assert client.post(path, json={}).status_code == 409
+    assert len(sent) == 1 and db.read(key)["discussion"] == "id"

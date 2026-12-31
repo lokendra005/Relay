@@ -389,8 +389,14 @@ function monitor(jobs,version){
   page.innerHTML=`<h1>Team activity</h1>
     <p class="intro">Track specialists across channels and pick up work that needs your input.</p>
     <div class="bar launch">${Object.entries(channels).map(([key,label])=>'<a href="#'+key+'">+ '+label+'</a>').join('')}</div>
+    <label>Find a run<input id="search" type="search" placeholder="Search requests or channels"></label>
     <div id="overview"></div>`
+  let current=jobs
+  $('#search').oninput=()=>render(current)
   function render(list){
+    current=list
+    const term=$('#search').value.toLowerCase().trim()
+    list=list.filter(j=>(j.channel+' '+j.brief+' '+j.id).toLowerCase().includes(term))
     const root=$('#overview')
     const groups=[
       ['In progress',['running','queued']],
@@ -401,7 +407,7 @@ function monitor(jobs,version){
     root.innerHTML=groups.map(([label,states])=>{
       const rows=list.filter(j=>states.includes(j.status))
       return rows.length?'<h3>'+label+' · '+rows.length+'</h3>'+rows.map(row).join(''):''
-    }).join('')||'<p>No runs yet. Choose a channel above to start.</p>'
+    }).join('')||(term?'<p>No matching requests.</p>':'<p>No runs yet. Choose a channel above to start.</p>')
   }
   async function refresh(){
     if(version!==view)return

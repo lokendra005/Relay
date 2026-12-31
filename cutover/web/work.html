@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Relay · Agent workspace</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/work.css">
+  <script type="module" src="/work.js"></script>
+</head>
+<body>
+  <nav id="rail" aria-label="Workspace">
+    <a class="brand" href="/work"><img src="/mark.svg" alt="" width="36" height="36">Relay</a>
+    <h3>Channels</h3>
+    <div id="channels"></div>
+    <h3>Recent runs</h3>
+    <div id="recent"></div>
+    <div class="bottom"><a href="/review">Invoice reviews ↗</a><a href="/">Cutover guide ↗</a></div>
+  </nav>
+  <main>
+    <header><button id="menu" aria-label="Channels" aria-controls="rail" aria-expanded="false">☰</button>
+      <b id="title">Agent workspace</b><span id="status">Connecting…</span></header>
+    <p id="error" role="alert" hidden></p>
+    <div id="page"></div>
+  </main>
+</body>
+</html>

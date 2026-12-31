@@ -75,3 +75,10 @@ def test_connection_status_without_credentials(client):
     data = client.get("/api/work/services").json()
     assert not data["model"] and not data["knuten"]
     assert set(data) == {"knuten", "model", "tryton", "suppliers"}
+
+
+def test_desktop_serves_agent_workspace(client):
+    html = client.get("/work")
+    assert html.status_code == 200 and "work.js" in html.text
+    assert client.get("/work.js").status_code == client.get("/work.css").status_code == 200
+    assert "frame-ancestors 'none'" in html.headers["Content-Security-Policy"]

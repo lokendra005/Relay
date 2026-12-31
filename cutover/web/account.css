@@ -1,17 +1,16 @@
-@font-face {font-family:Reddit;src:url(/fonts/reddit-sans.woff2);font-weight:300 900;font-display:swap}
 .account-masked, .account-masked * {visibility:hidden!important}
 .signin, .signin *, #account-panel, #account-panel * {box-sizing:border-box}
 .signin [hidden], #account-panel [hidden] {display:none!important}
 .signin, #account-panel {
-  font:400 16px/1.5 Reddit,system-ui,sans-serif;
-  color:#101628;
-  background:#fbfaf6;
+  font:400 16px/1.5 var(--font-text);
+  color:var(--navy);
+  background:var(--paper);
 }
 .signin {margin:0;display:grid;grid-template-columns:47% 1fr;min-height:100svh}
 .signin :is(h1,h2,p), #account-panel :is(p,h2,ul) {margin:0}
 .signin a {color:inherit}
 .signin-brand {
-  background:radial-gradient(ellipse at 100% 100%,#222d50,transparent 67%),#101628;
+  background:radial-gradient(ellipse at 100% 100%,#222d50,transparent 67%),var(--navy);
   color:white;
   display:flex;
   flex-direction:column;
@@ -29,7 +28,7 @@
 }
 .signin-story {margin:auto 0;padding:56px 0 12px}
 .signin-story h2 {font-size:clamp(36px,4.1vw,76px);font-weight:530;letter-spacing:-.055em;line-height:1.08}
-.signin-story em {color:#71efc1;font-style:normal}
+.signin-story em {color:var(--mint);font-style:normal}
 .signin-story p {font-size:clamp(17px,1.45vw,23px);max-width:32ch;color:#c1c8df;margin-top:24px}
 .signin-story svg {width:100%;max-width:560px;display:block;margin-top:42px}
 @media(prefers-reduced-motion:no-preference) {
@@ -39,11 +38,11 @@
 .signin main {display:grid;place-items:center;padding:56px 7vw}
 .signin-form {width:min(100%,410px)}
 .signin h1 {font-size:clamp(36px,3.4vw,50px);line-height:1.1;font-weight:570;letter-spacing:-.045em}
-.signin main p {margin:12px 0 28px;color:#545e78}
+.signin main p {margin:12px 0 28px;color:var(--muted-text)}
 .signin form {display:grid;gap:20px}
 .signin label, #account-panel label {display:block;font-size:15px;font-weight:580;margin:0}
 .signin input, #account-panel :is(input,select) {
-  font:400 16px/1.35 Reddit,system-ui,sans-serif;
+  font:400 16px/1.35 var(--font-text);
   min-width:0;
   width:100%;
   display:block;
@@ -51,18 +50,18 @@
   border-radius:10px;
   padding:13px;
   background:white;
-  color:#101628;
+  color:var(--navy);
   margin-top:7px;
 }
-.signin small {display:block;font-size:14px;color:#545e78;margin-top:6px;font-weight:430}
+.signin small {display:block;font-size:14px;color:var(--muted-text);margin-top:6px;font-weight:430}
 .signin :focus-visible, #account-panel :focus-visible, #account:focus-visible {outline:3px solid #756cd7;outline-offset:3px}
 .signin button, #account-panel button {
   min-height:44px;
-  background:#101628;
+  background:var(--navy);
   border-radius:10px;
   color:white;
   border:0;
-  font:560 15px/1.35 Reddit,system-ui,sans-serif;
+  font:560 15px/1.35 var(--font-text);
   cursor:pointer;
   padding:11px 16px;
   white-space:nowrap;
@@ -71,7 +70,9 @@
 .signin button:hover, #account-panel button:hover {background:#293555}
 .signin button:disabled, #account-panel button:disabled {opacity:.5;cursor:default}
 .signin main .signin-toggle {text-align:center;font-size:15px;margin:24px 0 0}
-.signin-toggle a {color:#254a50;font-weight:650;text-underline-offset:3px}
+.signin .explore {display:flex;gap:6px;align-items:center;justify-content:center;min-height:44px;margin-top:12px;border-top:1px solid var(--rule);padding-top:14px;color:var(--muted-text);font-size:15px}
+.signin .explore:hover {color:var(--teal)}
+.signin-toggle a {color:var(--teal);font-weight:650;text-underline-offset:3px}
 .signin [role=alert]:empty, #account-panel [role=alert]:empty {display:none}
 .signin main [role=alert], #account-panel [role=alert] {
   font-size:15px;
@@ -127,12 +128,12 @@ header #account {max-width:min(180px,30vw)}
 #account-panel label {flex:1;min-width:0}
 #account-panel :is(input,select) {height:44px;padding:8px 11px}
 #account-panel h2 {font-size:26px;letter-spacing:-.04em;font-weight:600;line-height:1.1}
-#account-panel h3 {font:580 16px Reddit,system-ui;color:#101628;text-transform:none;letter-spacing:0;margin:24px 0 0}
+#account-panel h3 {font:580 16px Reddit,system-ui;color:var(--navy);text-transform:none;letter-spacing:0;margin:24px 0 0}
 #account-panel p {font-size:14px;font-weight:420;color:#555f77}
-#account-panel #acct-close {color:#101628;background:transparent;padding:0;width:40px;font-size:24px}
+#account-panel #acct-close {color:var(--navy);background:transparent;padding:0;width:40px;font-size:24px}
 #account-panel #acct-close:hover {background:#eceef4}
 #account-panel .acct-profile {padding:20px 0;border-bottom:1px solid #d7dbe4}
-#account-panel .acct-profile button, #account-panel li button {background:transparent;color:#101628;border:1px solid #c5cbd6}
+#account-panel .acct-profile button, #account-panel li button {background:transparent;color:var(--navy);border:1px solid #c5cbd6}
 #account-panel .acct-profile button:hover, #account-panel li button:hover {background:#eceef4}
 #account-panel details {border-top:1px solid #d7dbe4;padding:0}
 #account-panel summary {cursor:pointer;padding:14px 0;color:#263656;font-weight:560}

@@ -24,10 +24,33 @@ function error(e) {
 function menu(open) {
   $('#rail').classList.toggle('open',open)
   $('#menu').setAttribute('aria-expanded',String(open))
+  if(open){
+    connections(false)
+    $('#rail a').focus()
+  }
 }
 $('#menu').onclick=()=>menu(!$('#rail').classList.contains('open'))
-document.addEventListener('keydown', e=>{if(e.key==='Escape')menu(false)})
-document.addEventListener('click',e=>{if(e.target.closest('nav a') || !e.target.closest('#rail,#menu'))menu(false)})
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape' || e.target.closest('dialog'))return
+  if($('#rail.open')){
+    menu(false)
+    $('#menu').focus()
+  }else if(!$('#connections').hidden && e.target.closest('#connections,#status')){
+    connections(false)
+    $('#status').focus()
+  }
+})
+function closeMenu(e){
+  if($('#rail.open') && !e.target.closest('#rail,#menu,dialog'))menu(false)
+}
+document.addEventListener('focusin',closeMenu)
+document.addEventListener('click',e=>{
+  if($('#rail.open') && e.target.closest('nav a')){
+    menu(false)
+    $('#menu').focus()
+  }else closeMenu(e)
+})
+matchMedia('(max-width:800px)').addEventListener('change',()=>menu(false))
 function row(job){
   return '<a class="run" href="#run/'+job.id+'"><span>'+esc(job.brief)+'<small>'+channels[job.channel]+' · '+when(job.created)+'</small>'+deliverySummary(job.delivery)+'</span>'+badge(job)+'</a>'
 }
@@ -76,7 +99,7 @@ async function route(){
   const channel=Object.hasOwn(channels,selected)?selected:'general'
   $('#channels').innerHTML=Object.entries(channels).map(([k,name])=>'<a href="#'+k+'" aria-current="'+(channel===k)+'">'+name+'</a>').join('')
   $('#recent').innerHTML=jobs.slice(0,7).map(j=>'<a href="#run/'+j.id+'" aria-current="'+(id===j.id)+'">'+esc(j.brief)+'</a>').join('')||'<small>No runs yet</small>'
-  $('#title').textContent='# '+channels[channel]
+  $('#title').textContent=channels[channel]
   $("#monitor").setAttribute("aria-current",String(key==="monitor"))
   if(key==="monitor"){
     $("#channels [aria-current=true]")?.removeAttribute("aria-current")
@@ -92,21 +115,29 @@ async function route(){
 }
 async function services(){
   const s=await api('services')
-  $('#status').textContent=(s.model||'Model offline')+' · Knuten '+(s.knuten?'connected':'offline')
-  $('#health').textContent=[
+  $('#services').textContent=(s.model||'Model offline')+' · Knuten '+(s.knuten?'connected':'offline')
+  const health=[
     s.model?'Local model '+s.model:'Start the local model server on port 18081.',
     s.knuten?'Three private channels connected.':'Check the Knuten service and token.',
     'Providers · '+available.map(id=>models[id]).join(', ')+'.',
     s.tryton?'Tryton environment detected.':'Optional Tryton rehearsal environment missing.',
     s.suppliers?s.suppliers+' registered suppliers.':'No valid supplier register installed.'
-  ].join(' ')
+  ]
+  $('#health').replaceChildren(...health.map(message=>{
+    const item=document.createElement('li')
+    item.textContent=message
+    return item
+  }))
 }
-$('#status').onclick=()=>{
-  const panel=$('#connections')
-  panel.hidden=!panel.hidden
-  $('#status').setAttribute('aria-expanded',String(!panel.hidden))
-  if(!panel.hidden)Promise.all([services(),outbox.connect()]).catch(error)
+function connections(open){
+  $('#connections').hidden=!open
+  $('#status').setAttribute('aria-expanded',String(open))
+  if(open){
+    window.scrollTo(0,0)
+    Promise.all([services(),outbox.connect()]).catch(error)
+  }
 }
+$('#status').onclick=()=>connections($('#connections').hidden)
 $('#refresh').onclick=e=>action(e.currentTarget,()=>Promise.all([services(),outbox.connect()]))
 const outbox=delivery({api,action,esc,account,error})
 const models={local:'Local',claude:'Claude',codex:'Codex',openai:'OpenAI'}
@@ -152,10 +183,10 @@ function person(data={}){
   $('#add').disabled=$('#team').childElementCount>=4
 }
 function general(form){
-  $('h1',page).textContent='What should your team do?'
+  $('h1',page).textContent='What should your agents do?'
   form.innerHTML=`
     <label>Goal<textarea name="brief" required minlength="5" maxlength="900" rows="3" placeholder="Review our incident timeline and draft an action plan."></textarea></label>
-    <label>Knowledge handoff<textarea name="context" rows="4" maxlength="6000" placeholder="Paste the facts, documents, constraints and acceptance criteria your team should use."></textarea></label>
+    <label>Context for your agents<textarea name="context" rows="4" maxlength="6000" placeholder="Paste the facts, documents, constraints and acceptance criteria your team should use."></textarea></label>
     <aside id="kit"><h3>Team resources</h3>
     <details><summary>Calculate a CSV total</summary>
       <label>Column name<input name="total_column" maxlength="80" placeholder="amount"></label>
@@ -512,7 +543,7 @@ function activityState(job){
 function monitor(jobs,version){
   $('#title').textContent='All activity'
   page.innerHTML=`<h1>Team activity</h1>
-    <p class="intro">Track specialists across channels and pick up work that needs your input.</p>
+    <p class="intro">Track agents across channels and pick up work that needs your input.</p>
     <div class="bar launch">${Object.entries(channels).map(([key,label])=>'<a href="#'+key+'">+ '+label+'</a>').join('')}</div>
     <label>Find a run<input id="search" type="search" placeholder="Search requests or channels"></label>
     <div id="overview"></div>`

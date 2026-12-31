@@ -12,6 +12,7 @@
   <meta property="og:description" content="Catch supplier mix-ups even when balances match. Compare exports locally and verify the next import.">
   <link rel="icon" href="/mark.svg">
   <link rel="preload" as="font" type="font/woff2" href="/fonts/reddit-sans.woff2" crossorigin>
+  <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/assets/motion/motion.css">
   <link rel="stylesheet" href="/site.css">
   <link rel="stylesheet" href="/landing.css">
@@ -31,7 +32,7 @@
       <nav id="links" class="nav__links" aria-label="Main">
         <a href="#workflow">Invoice review</a>
         <a href="#rehearsal">Tryton test</a>
-        <a href="#pilot">Pilot</a>
+        <a href="#pilot">File guide</a>
       </nav>
       <a class="btn secondary workspace" href="/review">Open review <span aria-hidden="true">↗</span></a>
     </div>
@@ -40,11 +41,11 @@
     <section class="hero hero--split" aria-label="Invoice checks for ERP migrations" data-enter>
       <div class="wrap"><div class="hero-text split">
         <div class="intro">
-          <p class="kicker">Accounts payable</p>
+          <p class="kicker">Workspace tool · Invoice checks</p>
           <h1>Check invoices <em>before go-live.</em></h1>
           <p class="lead">Two ₹40,000 invoices can switch suppliers without changing either balance. Check the ERP import before you sign off.</p>
           <div class="btn-row">
-            <a class="btn primary" href="/review#demo">Try the demo <span aria-hidden="true">↗</span></a>
+            <a class="btn primary" href="/review#demo">Try the sample <span aria-hidden="true">↗</span></a>
             <a class="more" href="/review#new">Check your files <span aria-hidden="true">→</span></a>
           </div>
           <p class="note">
@@ -155,27 +156,22 @@
 
     <section id="pilot" class="light"><div class="wrap pair">
       <div>
-        <div class="kicker">Pilot pricing</div>
-        <h2 data-moment="liquid-type" data-moment-opts='{"strength":0.35}'>Plan your ERP pilot</h2>
-        <p>Try a first review and a recheck using redacted exports from one company.</p>
-        <div class="offer">
-          <p class="price"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-            <path d="M7 3h22v30l-6-3-5 3-5-3-6 3zM13 11h10m-10 6h10m-10 6h5"/>
-          </svg>₹15,000 <span>Proposed fee</span></p>
-          <dl>
-            <div><dt>Scope</dt><dd>One company</dd></div>
-            <div><dt>Reviews</dt><dd>Initial + recheck</dd></div>
-            <div><dt>Limit</dt><dd>10,000 invoices</dd></div>
-          </dl>
-        </div>
+        <div class="kicker">Invoice checks</div>
+        <h2 data-moment="liquid-type" data-moment-opts='{"strength":0.35}'>File guide for your review</h2>
+        <p>Use one company and the same cutoff date for both ledgers. Your team can inspect exceptions before an owner signs off.</p>
+        <dl class="specs">
+          <div><dt>Required files</dt><dd>3 UTF-8 CSVs</dd></div>
+          <div><dt>Size per file</dt><dd>Up to 4 MiB</dd></div>
+          <div><dt>Rows per file</dt><dd>Up to 10,000</dd></div>
+        </dl>
         <div class="btn-row">
-            <a class="btn primary" href="/review#demo">Try the demo <span aria-hidden="true">↗</span></a>
+            <a class="btn primary" href="/review#demo">Try the sample <span aria-hidden="true">↗</span></a>
             <a class="more" href="/review#new">Check your files <span aria-hidden="true">→</span></a>
           </div>
       </div>
       <div class="faq">
         <details open><summary>Required files?</summary>
-          <p>Two ledgers and an approved supplier map. UTF-8 CSV, 4 MiB each.</p></details>
+          <p>Use your source ledger, a finance-approved supplier map and the matching ERP export. Keep invoice IDs consistent between ledgers.</p></details>
         <details><summary>Who can review?</summary>
           <p>Members can check files. Only the workspace owner can sign off or delete a review.</p></details>
         <details><summary>Where are records stored?</summary>

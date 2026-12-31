@@ -72,7 +72,12 @@ def test_signed_out_walkthrough(review_server):
             page.click("#try")
             page.click("#try")
             assert "Verified" in page.inner_text("#outcome")
-        page.click('a[href="/review#demo"]')
+        assert page.locator('a[href^="/review"], a[href="/cutover"]').count() == 0
+        page.click('footer a[href="/#demo"]')
+        assert page.url == review_server + "/#demo"
+        assert page.is_visible("#demo [data-case=sales]")
+        page.goto(review_server + "/review.html#demo")
+        page.wait_for_url("**/review#demo")
         page.wait_for_selector(".diagram")
         page.click('[data-action="next"]')
         page.wait_for_selector("text=Due date", state="attached")
@@ -92,8 +97,14 @@ def test_signed_out_walkthrough(review_server):
         page.goto(review_server + "/#examples")
         page.wait_for_selector("#workflow.is-live", state="attached")
         assert abs(page.locator("#examples").bounding_box()["y"]) < 1
-        page.goto(review_server + "/work#sales")
-        page.wait_for_url("**/signin?next=work#sales")
+        for path in ("/work#sales", "/work.html#sales", "/work/#sales"):
+            page.goto(review_server + path)
+            page.wait_for_url("**/signin?next=work#sales")
+        page.goto(review_server + "/review.html#new")
+        page.wait_for_url("**/signin?next=review#new")
+        page.goto(review_server + "/index.html")
+        assert page.url == review_server + "/"
+        assert page.is_visible("#demo [data-case=engineering]")
         assert not errors
         browser.close()
 
@@ -108,7 +119,7 @@ def test_shared_footer_without_javascript(review_server):
         page.goto(review_server)
         footer = page.get_by_role("contentinfo")
         contents = footer.inner_html()
-        assert footer.locator('a[href="/cutover"]').is_visible()
+        assert footer.locator('a[href="/#demo"]').is_visible()
         assert footer.locator('a[href="/signin"]').is_visible()
         page.goto(review_server + "/cutover")
         assert footer.inner_html() == contents

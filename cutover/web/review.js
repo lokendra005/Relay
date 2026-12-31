@@ -1,6 +1,6 @@
 const demo = location.hash === '#demo'
 const {account, scopedFetch} = demo ? {account:{},scopedFetch:window.fetch} : await import('/account.js')
-if (demo) document.querySelector('#account').hidden=true
+if (demo) document.querySelector('#account').hidden = true
 const isOwner = account.role === 'owner'
 'use strict';
 const $ = s => document.querySelector(s);
@@ -66,7 +66,7 @@ async function load(id, revision) {
   $('#filter').selectedIndex = 0;
   const options = [...reviews, {company:'Aster Industries', id:'sample'}].map(r =>
     `<option value="${r.id}" ${report.id === r.id ? 'selected' : ''}>${esc(r.company)} · ${r.id === 'sample' ? 'Example' : r.id.slice(-6)}</option>`);
-  $('#heading').innerHTML = `<div><div class="eyebrow">Open payables ${sample ? '<b>Example data</b>' : esc(report.id.slice(-6))}</div>
+  $('#heading').innerHTML = `<div><div class="eyebrow">Invoice checks ${sample ? '<b>Example data</b>' : esc(report.id.slice(-6))}</div>
     <h1>${esc(report.company)}${isolated ? '' : ` <span>⌄</span><select id="review" aria-label="Switch review">${options.join('')}</select>`}</h1></div>
     <div class="actions"><select id="run" aria-label="Review run">${Array.from({length:report.latest}, (_, i) =>
       `<option value="${i+1}" ${report.revision === i+1 ? 'selected' : ''}>Run ${String(i+1).padStart(2,'0')}${sample ? [' · Original',' · Revised',' · Final'][i] : i+1===report.latest ? ' · Latest' : ''}</option>`).join('')}</select>
@@ -81,7 +81,7 @@ async function load(id, revision) {
 function diagram(a, b) {
   const end = (r, from) => `<div><strong>${esc(from ? r.id : r.expected)}</strong><small>${from ?
     money(r.source[0].outstanding,r.source[0].currency) : esc(r.source[0].supplier_id)}</small></div>`;
-  return `<button class="diagram" data-action="pair" aria-label="Inspect the crossed supplier assignments">
+  return `<button class="diagram" data-action="pair" aria-label="Inspect the supplier swap. ${esc(a.id)} went to ${esc(b.expected)}, ${esc(b.id)} to ${esc(a.expected)}.">
     <span>Source invoice</span><span>Imported to</span>
     ${end(a,true)}${end(a,false)}
     <svg viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
@@ -99,16 +99,18 @@ function verdict() {
   const paired = items.find(r => r.pair);
   const good = !issues;
   const same = matches && matches === balances.length;
-  const title = paired && same ? 'Balances match. Suppliers don’t.' : good ?
+  const title = paired && same ? 'Two invoices switched suppliers.' : good ?
     'Every invoice checks out.' : same ? 'Balances match. Details differ.' :
     !balances.length ? 'Supplier evidence is incomplete.' : 'Supplier balances differ.';
   const text = good ? 'The supplied invoices match the approved suppliers, amounts, currencies and due dates.' :
-    paired ? `${esc(paired.id)} and ${esc(paired.pair)} landed under each other’s suppliers. Both have the same value.` :
+    paired ? `${esc(paired.id)} and ${esc(paired.pair)} went to the wrong suppliers. Their amounts are equal, so the swap leaves both balances unchanged.` :
     `${fmt(issues)} invoice ${issues === 1 ? 'ID needs' : 'IDs need'} attention. ${esc(open[0].id)} — ${open[0].reasons.join(', ')}.`;
   const next = sample ? ['Check revised import','Check final import','Restart example'][revision-1] :
     historic ? 'Return to latest' : 'Recheck ERP export';
-  const changes = ['Resolved', 'New issue', 'Still open'].map(c =>
-    `<span><strong>${fmt(items.filter(r => r.change === c).length)}</strong> ${c.toLowerCase()}${c === 'New issue' ? 's' : ''}</span>`);
+  const changes = ['Resolved', 'New issue', 'Still open'].map(c => {
+    const count = items.filter(r => r.change === c).length;
+    return `<span><strong>${fmt(count)}</strong> ${c.toLowerCase()}${c === 'New issue' && count !== 1 ? 's' : ''}</span>`;
+  });
   const metric = (name,value) => `<div><span>${name}</span><strong>${value}</strong></div>`;
   $('#verdict').innerHTML = `<div class="summary ${good?'clear':''}"><div class="story">
     <div class="badge">${historic?'Historical · ':''}${good ? reviewer?'Reviewed':'Checks passed' : 'Sign-off on hold'}</div>
@@ -118,7 +120,7 @@ function verdict() {
     <div class="actions">${isOwner && !sample && !historic && good && !reviewer ? '<button data-action="approve" class="primary">Record sign-off</button>' : ''}
       <button data-action="next" class="${good && !sample && !reviewer ? '' : 'primary'}">${next} ${arrow}</button></div></div>
     ${paired ? diagram(paired, items.find(r => r.id === paired.pair)) :
-      `<div class="breakdown">${labels.map((l,i) => `<div><span>${l}</span><strong>${fmt(report.files[i].count)} rows</strong></div>`).join('')}</div>`}
+      `<div class="breakdown"><strong>Files checked</strong>${labels.map((l,i) => `<div><span>${l}</span><strong>${fmt(report.files[i].count)} ${report.files[i].count === 1 ? 'row' : 'rows'}</strong></div>`).join('')}</div>`}
     </div>
     <div class="metrics">${metric('Source outstanding',sum(items.flatMap(i=>i.source)))}
     ${metric('Supplier balances',balances.length ? `${fmt(matches)} / ${fmt(balances.length)} match` : 'Unconfirmed')}
@@ -196,9 +198,9 @@ const files = ['source','approved','target'];
 function upload(recheck) {
   const data = {};
   const inputs = recheck ? [2] : [0,1,2];
-  dialog(recheck ? 'Recheck ERP export' : 'New payables review',`<form>
+  dialog(recheck ? 'Recheck ERP export' : 'New invoice review',`<form>
     ${recheck ? `<p>Checking against the original source ledger and supplier map for ${esc(report.company)}. Start a new review if either has changed.</p>` :
-    `<label>Company or rehearsal name<input id="company" required maxlength="90" placeholder="Company · January cutover"></label>
+    `<label>Company or rehearsal name<input id="company" required maxlength="90" placeholder="Company · January import"></label>
     <label>Expected invoice count (optional)<input id="expected-count" type="number" min="1" max="10000" placeholder="From a separate finance report"></label>
     <p>Use one company and cutoff date. Both ledgers need a unique invoice ID preserved across systems. Use a supplier map approved separately by finance.</p>`}
     <p>UTF-8 CSV · 4 MB and 10,000 rows per file · Positive amounts like 1200.50 · Dates as YYYY-MM-DD</p>
@@ -206,7 +208,7 @@ function upload(recheck) {
       <div class="file"><input type="file" id="${files[i]}" aria-label="${labels[i]}" accept=".csv,text/csv" required>
       <a download href="examples/${['source','approved',recheck?'corrected':'import'][i]}.csv">Example CSV</a></div>
       <div id="config-${i}"></div></fieldset>`).join('')}
-    <p>Selected records stay on this device until you delete the review. No ERP access is required.</p>
+    <p>Your workspace stores the review until an owner deletes it. No ERP access is required.</p>
     <button type="submit" class="primary">${recheck?'Run recheck':'Check invoices'} ${arrow}</button></form>`);
   for (const i of inputs) {
     const key = files[i], control = $('#' + key), config = $('#config-' + i);
@@ -309,6 +311,10 @@ document.addEventListener('click', async e => {
         else upload(true);
     }
   } catch (err) { error(err); }
+});
+// Switching between a public sample and a private review must rerun the account check.
+window.addEventListener('hashchange', () => {
+  if (demo !== (location.hash === '#demo') || location.hash === '#new') location.reload();
 });
 const entry = location.hash;
 if (entry === '#demo' || entry === '#new') {

@@ -10,6 +10,9 @@
  .btn-row{margin-bottom:30px}
 }
 @media(min-width:591px) and (max-width:900px){.legend{display:flex;line-height:1.25}.legend svg{width:22px;height:22px}}
+#demo{scroll-margin-top:100svh}
+@media(max-height:780px) and (max-width:900px){#demo{scroll-margin-top:16px}}
+#demo:target{border-color:var(--mint)}
 .console{
  --inset:clamp(20px,2.25vw,36px);border-radius:24px;border:1px solid #ffffff38;
  background:#19253e;padding:0 var(--inset) var(--inset);

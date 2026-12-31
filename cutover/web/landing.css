@@ -4,8 +4,7 @@
 }
 .kicker{color:var(--accent);margin-bottom:22px;text-transform:uppercase}
 .note{display:flex;align-items:center;gap:12px;margin-top:48px;border-top:1px solid var(--line);padding-top:24px;max-width:440px;color:var(--muted);font-size:16px}
-.note svg,.price svg{stroke:currentColor;fill:none;stroke-width:1.6;stroke-linejoin:round}
-.note svg{color:#b4bbff}
+.note svg{stroke:currentColor;fill:none;stroke-width:1.6;stroke-linejoin:round;color:var(--lavender)}
 .stage,.runs{border-radius:24px;border:1px solid #ffffff38;background:#19253e;box-shadow:inset 0 1px #ffffff14,0 30px 80px #03091c66,0 0 160px #8185ff18;overflow:hidden}
 .switch,.note,.result,.flow-labels,.files a,.text-link,summary{display:flex;align-items:center}
 .switch{padding-inline:6%;gap:32px;border-bottom:1px solid #ffffff26;background:#10182966}
@@ -91,15 +90,10 @@ summary::after{content:"+";font-size:22px;font-weight:400}
 details[open] summary::after{content:"−"}
 .pair details p{font-size:16px;margin:0 0 24px}
 #pilot h2{max-width:13ch}
-.offer{background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(18px,2vw,28px);margin:26px 0}
-.offer .price{display:flex;align-items:center;gap:12px;color:var(--ink);font-size:34px;font-weight:590;letter-spacing:-.045em;margin:0}
-.price svg{color:var(--accent)}
-.price span{font-size:14px;letter-spacing:0;font-weight:450;color:var(--muted)}
-.offer dl{padding-top:18px;border-top:1px solid var(--line);margin:18px 0 0;display:grid;gap:10px}
-.offer dl div{display:flex;justify-content:space-between}
-.offer dd{margin:0;font-weight:560}
+.specs{border-block:1px solid var(--line);padding-block:16px;margin:26px 0;display:grid;gap:12px}
+.specs div{display:flex;justify-content:space-between;gap:12px}
+.specs dd{margin:0;font-weight:600}
 .faq summary{justify-content:space-between;padding-block:clamp(20px,2.2vw,34px)}
-
 @media(max-width:1100px){
  .lane{font-size:15px;padding:12px 6%}
  .paper{padding:6%}
@@ -116,7 +110,6 @@ details[open] summary::after{content:"−"}
  .pair>div:first-child{padding:0}
  .intro .note{margin-top:24px}
  .files a{padding-inline:10px}
- .price svg{width:24px}
 }
 @media(max-width:760px){
  .split,.pair{grid-template-columns:100%;gap:36px}
@@ -138,8 +131,7 @@ details[open] summary::after{content:"−"}
  .matrix i{border-radius:2px}
  .pair p{margin-top:16px}
  .pair details p{margin:0 0 20px}
- .price svg{width:28px}.offer .price{gap:8px;font-size:30px}
- .offer dl{font-size:15px}
+ .specs{font-size:15px}
 }
 @media(max-width:590px){
  h1{font-size:clamp(36px,10vw,52px)}
@@ -169,7 +161,6 @@ details[open] summary::after{content:"−"}
  .switch{gap:22px}
  .paper,.evidence{padding:14px}
  .files a{font-size:13px;padding-inline:10px}
- .price svg{display:none}
  .btn-row{gap:12px}
  .btn{padding-inline:13px;gap:8px}
  .steps button{font-size:17px}

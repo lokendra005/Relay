@@ -3,28 +3,47 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0d1324">
   <title>KaryaTrail · Agent workspace</title>
   <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/work.css">
   <script type="module" src="/work.js"></script>
   <link rel="stylesheet" href="/account.css">
 </head>
 <body>
   <nav id="rail" aria-label="Workspace">
-    <a class="brand" href="/work"><img src="/mark.svg" alt="" width="36" height="36">KaryaTrail</a>
+    <a class="brand" href="/"><img src="/mark.svg" alt="" width="36" height="36">KaryaTrail</a>
     <button id="account" type="button">Workspace</button>
-    <a href="#monitor" id="monitor">All activity</a>
+    <a href="#monitor" id="monitor">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
+      All activity
+    </a>
     <h3>Channels</h3>
     <div id="channels"></div>
     <h3>Recent runs</h3>
     <div id="recent"></div>
-    <div class="bottom"><a href="/review">Invoice reviews ↗</a><a href="/cutover">Cutover guide ↗</a></div>
+    <div class="bottom">
+      <a href="/review">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-4-2-3 2-3-2-4 2zM9 8h6m-6 4h4"/></svg>
+        Invoice checks
+      </a>
+    </div>
   </nav>
   <main>
-    <header><button id="menu" aria-label="Channels" aria-controls="rail" aria-expanded="false">☰</button>
-      <b id="title">Agent workspace</b><button id="status" aria-controls="connections" aria-expanded="false">Connections</button></header>
+    <header>
+      <button id="menu" aria-label="Channels" aria-controls="rail" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <b id="title">Agent workspace</b>
+      <small id="services"></small>
+      <button id="status" aria-controls="connections" aria-expanded="false" aria-describedby="services">
+        Connections
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </header>
     <section id="connections" class="panel" hidden>
-      <h2>Connections</h2><p id="health" aria-live="polite"></p>
+      <h2>Connections</h2><ul id="health" aria-live="polite"></ul>
       <div id="integrations"></div>
       <button id="refresh">Check again</button>
       <a href="https://github.com/lokendra005/Relay/blob/main/docs/ACTIONS.md" rel="noreferrer" target="_blank">Setup guide ↗</a>

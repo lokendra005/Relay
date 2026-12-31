@@ -117,6 +117,7 @@ def test_private_and_invalid_inputs(client, payload):
 
 
 def test_packet(client, payload):
+    payload["company"] = "Aster <West>"
     payload["target"]["text"] += "=1+1,<b>,0.01,USD,2026-01-01\n"
     key = start(client, payload)
     with ZipFile(io.BytesIO(client.get(key+"/1/packet").content)) as packet:
@@ -124,6 +125,8 @@ def test_packet(client, payload):
         assert rows[0]["invoice_id"] == "'=1+1"
         assert json.loads(packet.read("evidence.json"))["issues"] == 3
         summary = packet.read("review.html")
+        assert "KaryaTrail · Invoice checks · Run 1".encode() in summary
+        assert b"Aster &lt;West&gt;" in summary
         assert b"HOLD" in summary and b"&lt;b&gt;" in summary
 
 

@@ -36,3 +36,27 @@ class General(BaseModel):
     context: str = Field(default="", max_length=6000)
     assignments: list[Assignment] = Field(min_length=1, max_length=4)
     memory_ids: list[str] = Field(default_factory=list, max_length=5)
+
+
+class Quote(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    vendor: str = Field(pattern="^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+    name: str = Field(min_length=2, max_length=100)
+    amount: int = Field(gt=0, le=10**12, strict=True)
+    lead_days: int = Field(ge=0, le=365, strict=True)
+
+
+class Purchase(BaseModel):
+    """All amounts are whole paise for the complete order including charges."""
+    model_config = ConfigDict(extra="forbid")
+    channel: Literal["procurement"]
+    brief: Brief
+    budget: int = Field(gt=0, le=10**12, strict=True)
+    required_days: int = Field(ge=0, le=365, strict=True)
+    quotes: list[Quote] = Field(min_length=1, max_length=12)
+
+    @model_validator(mode="after")
+    def distinct(self):
+        if len({q.vendor.casefold() for q in self.quotes}) != len(self.quotes):
+            raise ValueError("Consolidate duplicate vendor quotes before comparing.")
+        return self

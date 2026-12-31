@@ -1,0 +1,17 @@
+import pytest
+from workroom.requests import Purchase
+
+
+def order(*quotes):
+    return Purchase(channel="procurement", brief="Buy 10 devices", budget=250000, required_days=10,
+                    quotes=list(quotes))
+
+
+quote = dict(vendor="A", name="Aster Tools", amount=190000, lead_days=5)
+
+
+def test_distinct_quotes_and_exact_paise():
+    assert order(quote).quotes[0].amount == 190000
+    for items in ([quote, quote | {"vendor": "a"}], [quote | {"amount": 1.1}], [quote | {"lead_days": -2}]):
+        with pytest.raises(ValueError):
+            order(*items)

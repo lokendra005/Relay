@@ -1,0 +1,36 @@
+"""Desktop API. Included behind the same origin and host checks as Cutover."""
+from fastapi import APIRouter, HTTPException
+
+from .engine import Engine, Request
+from .journal import Journal
+
+
+def routes(root):
+    api = APIRouter(prefix="/api/work")
+    db = Journal(root)
+    runner = Engine(db)
+    db.recover()
+
+    @api.get("/jobs")
+    def jobs():
+        return db.jobs()
+
+    @api.get("/jobs/{key}")
+    def detail(key: str):
+        try:
+            return db.read(key)
+        except KeyError:
+            raise HTTPException(404, "Unknown run.")
+
+    @api.post("/jobs", status_code=202)
+    def start(request: Request):
+        return {"id": runner.submit(request)}
+
+    @api.post("/jobs/{key}/cancel")
+    def cancel(key: str):
+        detail(key)
+        if not db.cancel(key):
+            raise HTTPException(409, "This run is no longer active.")
+        return detail(key)
+
+    return api

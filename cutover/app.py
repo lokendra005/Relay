@@ -256,5 +256,7 @@ def create_app(directory=None):
     def workspace():
         return FileResponse(WEB / "review.html")
 
+    from workroom.routes import routes
+    app.include_router(routes(root))
     app.mount("/", StaticFiles(directory=WEB, html=True))
     return app

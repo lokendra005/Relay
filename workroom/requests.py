@@ -36,7 +36,7 @@ class ApprovedDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(min_length=1, max_length=128)
     title: str = Field(max_length=500)
-    summary: str = Field(max_length=500)
+    summary: str = Field(max_length=6000)
 
 
 class General(BaseModel):

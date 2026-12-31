@@ -1,5 +1,7 @@
-"""Use an isolated Knuten account and its two private channels."""
+"""Use an isolated Knuten account and its private channels."""
+import json
 from contextlib import contextmanager
+
 import httpx
 
 from .settings import Settings
@@ -14,14 +16,57 @@ def connect(settings: Settings):
         yield client
 
 
+def _decisions(client, params):
+    # Knuten caps each page at 200 and counts machine-generated decisions too.
+    limit = 200
+    total = None
+    seen = set()
+    fields = ("id", "workspace_id", "source_channel_id", "generated_by", "status", "knowledge_type")
+    incomplete = "Knuten returned an incomplete decision list. Refresh memory and try again."
+    while total is None or len(seen) < total:
+        page = len(seen) // limit + 1
+        result = client.get("knowledge", params=dict(params, page=page, limit=limit)).raise_for_status().json()
+        if not isinstance(result, dict) or result.get("success") is not True:
+            raise ValueError(incomplete)
+        rows, meta = result.get("data"), result.get("pagination")
+        if not isinstance(rows, list) or not isinstance(meta, dict):
+            raise ValueError(incomplete)
+        if total is None:
+            total = meta.get("total")
+            if type(total) is not int or total < 0:
+                raise ValueError(incomplete)
+            if total > 1000:
+                raise ValueError("Too many active Knuten decisions. Archive older decisions and retry.")
+        if (meta.get("page") != page or meta.get("limit") != limit or meta.get("total") != total
+                or meta.get("pages") != (total + limit - 1) // limit
+                or len(rows) != min(limit, total - len(seen))):
+            raise ValueError(incomplete)
+        for item in rows:
+            if (not isinstance(item, dict) or any(not isinstance(item.get(k), str) or not item[k].strip() for k in fields)
+                    or item["id"] in seen):
+                raise ValueError(incomplete)
+            seen.add(item["id"])
+            if (item["workspace_id"] != params["workspace_id"] or item["source_channel_id"] != params["channel_id"]
+                    or item["generated_by"] != "human" or item["status"] != "active"
+                    or item["knowledge_type"] != "decision"):
+                continue
+            summary = item.get("summary")
+            if (not isinstance(item.get("title"), str) or not item["title"].strip()
+                    or (summary is not None and not isinstance(summary, str))):
+                raise ValueError(incomplete)
+            yield {"id": item["id"], "title": item["title"], "summary": summary or ""}
+
+
 def memories(settings: Settings, channel: str):
     params = {"workspace_id": str(settings.workspace), "channel_id": channel_id(settings, channel),
-              "status": "active", "knowledge_type": "decision", "limit": 10}
+              "status": "active", "knowledge_type": "decision"}
     with connect(settings) as client:
-        records = client.get("knowledge", params=params).raise_for_status().json()["data"]
-    return [{"id": item["id"], "title": item["title"], "summary": (item.get("summary") or "")[:500]}
-            for item in records if item["workspace_id"] == str(settings.workspace)
-            and item.get("source_channel_id") == params["channel_id"] and item.get("generated_by") == "human"]
+        records = list(_decisions(client, params))
+    # General only sends the operator's selection. Other channels always send all records.
+    if channel != "general" and (any(len(r["summary"]) > 6000 for r in records)
+                                 or len(json.dumps(records, ensure_ascii=False)) > 10000):
+        raise ValueError("Knuten decisions exceed the handoff limit. Shorten or archive decisions before retrying.")
+    return records
 
 
 def remember(settings: Settings, channel: str, title: str, summary: str):

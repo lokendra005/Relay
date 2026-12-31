@@ -148,6 +148,7 @@ def test_worker_uses_its_workspace_memory_and_supplier_authority(owner, tmp_path
 
     def decision(ids, title):
         return dict(id=str(uuid4()), title=title, summary="Approval policy", generated_by="human",
+                    knowledge_type="decision", status="active",
                     workspace_id=ids["workspace"], source_channel_id=ids["procurement"])
 
     records = [decision(personal, "Private policy"), decision(team, "Operations policy")]
@@ -161,7 +162,8 @@ def test_worker_uses_its_workspace_memory_and_supplier_authority(owner, tmp_path
             result = {"id": team[data["name"]]}
         else:
             assert request.url.path == "/knowledge"
-            result = records
+            return httpx.Response(200, json={"success": True, "data": records,
+                                             "pagination": dict(page=1, limit=200, total=2, pages=1)})
         return httpx.Response(200, json={"data": result})
 
     def connection(settings):

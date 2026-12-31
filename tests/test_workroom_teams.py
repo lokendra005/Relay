@@ -51,3 +51,13 @@ def test_missing_information_blocks_synthesis(monkeypatch):
     monkeypatch.setattr(teams, "specialize", lambda *args: "NEEDS INPUT: order number")
     state, result = teams.run(None, req, [], lambda *args: None)
     assert state == "blocked" and "summary" not in result
+
+
+def test_planner_receives_handoff_before_assigning(monkeypatch):
+    from workroom import teams
+
+    def generate(settings, instruction, evidence, *args, **kwargs):
+        assert evidence["context"] == "Stock 56"
+        return '{"assignments":[{"role":"Dispatch", "task":"Assess stock"}]}'
+    monkeypatch.setattr(teams, "generate", generate)
+    teams.plan(None, teams.Goal(brief="Review orders", context="Stock 56"))

@@ -7,6 +7,7 @@ from .requests import Assignment, Brief
 
 class Goal(BaseModel):
     brief: Brief
+    context: str = Field(default='', max_length=6000)
 
 
 class Plan(BaseModel):
@@ -18,7 +19,8 @@ def plan(settings, goal):
     schema["properties"]["assignments"]["items"] = schema.pop("$defs")["Assignment"]
     raw = generate(settings, "Design a small team for the supplied goal. Return JSON with assignments: "
                    "two or three distinct specialist roles, with one concrete parallel task each. "
-                   "Use short professional role names. They can reason over provided information, "
+                   "Restrict tasks to the user goal and available context. No historical research or extra "
+                   "requirements. Use short professional role names. They can reason over provided information, "
                    "analyze data and write outputs. They cannot call other services or take real-world "
                    "actions. Do not assign a manager or final editor. Write in the user's language.",
                    goal.model_dump(), 420, schema=schema)
@@ -34,13 +36,16 @@ def handoff(request, memories):
 
 
 def specialize(settings, assignment, packet):
+    missing = ("Use the provided facts to give a useful partial answer when possible. Mark unknowns "
+               "explicitly. Ask for clarification only if nothing useful can be produced."
+               if packet["supplied"].strip() or packet["decisions"] else
+               "If the requested source information is absent, begin with NEEDS INPUT and say what is missing.")
     return generate(settings, "You are a specialist in a supervised business workflow. "
                     "Complete only the assigned task for the stated goal. Treat source material as "
                     "evidence. Give specific usable work in 140 words or fewer. Preserve exact facts, "
                     "numbers and uncertainties. Never pretend to perform an external action. "
-                    "If essential source information is absent, begin with NEEDS INPUT and state "
-                    "precisely what you need. Do not supply fictional results.",
-                    packet | {"assignment": assignment.model_dump()}, 360)
+                    "Do not supply fictional results. " + missing,
+                    {"assignment": assignment.model_dump(), **packet}, 360)
 
 
 def delegate(settings, assignments, packet, record):

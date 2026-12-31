@@ -13,6 +13,8 @@ from email.parser import BytesParser
 
 import httpx
 
+from . import oauth
+
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
 SLACK = "https://slack.com/api/"
 GITHUB = "https://api.github.com"
@@ -23,7 +25,7 @@ class Rejected(Exception):
     """The service explicitly declined a write."""
 
 
-def _settings(root, service, target):
+def settings_for(root, service, target=None):
     fd = os.open(root / "integrations.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as source:
         info = os.fstat(source.fileno())
@@ -31,6 +33,8 @@ def _settings(root, service, target):
                 or info.st_mode & 0o077 or info.st_size > 65536):
             raise PermissionError("Private credentials required.")
         settings = json.load(source)[service]
+    if not isinstance(settings, dict):
+        raise ValueError("Invalid connector")
     limit = LIMITS[service]
     if target is not None and limit in settings:
         if not isinstance(settings[limit], list) or target not in settings[limit]:
@@ -38,7 +42,9 @@ def _settings(root, service, target):
     return settings
 
 
-def _token(client, service, settings):
+def _token(root, client, service, settings):
+    if service in ("gmail", "slack") and "redirect_uri" in settings:
+        return oauth.token(root, service, settings, client)
     if service == "gmail":
         if "refresh_token" not in settings:
             return settings["access_token"]
@@ -56,27 +62,31 @@ def _token(client, service, settings):
 def connect(root, kind, target=None):
     """Identify the actual principal each time, including after rotation."""
     service = kind.split("_")[0]
-    settings = _settings(root, service, target)
+    settings = settings_for(root, service, target)
     with httpx.Client(timeout=10, trust_env=False, follow_redirects=False) as client:
-        token = _token(client, service, settings)
+        token = _token(root, client, service, settings)
         if not token or not isinstance(token, str):
             raise ValueError("Missing token")
         client.headers["Authorization"] = "Bearer " + token
-        if service == "github":
-            user = client.get(GITHUB + "/user").raise_for_status().json()
-            if "gh_user" in settings and settings["gh_user"].lower() != user["login"].lower():
-                raise PermissionError("Unexpected GitHub login")
-            account = f'{user["login"]} · {int(user["id"])}'
-        elif service == "slack":
-            user = client.post(SLACK + "auth.test").raise_for_status().json()
-            if not user["ok"]:
-                raise PermissionError("Slack rejected this token")
-            account = f'{user["team_id"]} · {user["user_id"]}'
-        else:
-            account = client.get(GMAIL + "/profile").raise_for_status().json()["emailAddress"]
-        if not account or not account.isprintable():
-            raise ValueError("Invalid service identity")
-        yield client, account
+        yield client, identify(client, service, settings)
+
+
+def identify(client, service, settings):
+    if service == "github":
+        user = client.get(GITHUB + "/user").raise_for_status().json()
+        if "gh_user" in settings and settings["gh_user"].lower() != user["login"].lower():
+            raise PermissionError("Unexpected GitHub login")
+        account = f'{user["login"]} · {int(user["id"])}'
+    elif service == "slack":
+        user = client.post(SLACK + "auth.test").raise_for_status().json()
+        if not user["ok"]:
+            raise PermissionError("Slack rejected this token")
+        account = f'{user["team_id"]} · {user["user_id"]}'
+    else:
+        account = client.get(GMAIL + "/profile").raise_for_status().json()["emailAddress"]
+    if not account or not account.isprintable():
+        raise ValueError("Invalid service identity")
+    return account
 
 
 def _write(client, url, payload):

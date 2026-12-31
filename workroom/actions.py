@@ -1,17 +1,36 @@
 """An approved run is a prerequisite, never approval to deliver its result."""
 import json
 import re
+import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from contracts import canonical, digest
-from . import connectors
+from . import connectors, oauth
+from .identity import COOKIE
 from .journal import Journal, now
+
+
+class OAuthCallback(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state: str = Field(pattern=r"^(slack|gmail)\.[a-zA-Z0-9_-]{43}$")
+    code: str = Field(min_length=1, max_length=4096)
+
+
+def _session(request, actor):
+    cookie = request.cookies.get(COOKIE)
+    if not cookie:
+        raise HTTPException(401, "Sign in before connecting an account.")
+    return digest([actor.workspace, actor.user_id, cookie])
+
+
+def _callback(request):
+    return str(request.url.replace(path="/work", query=""))
 
 
 class Proposal(BaseModel):
@@ -101,7 +120,7 @@ def routes(root, principal, preflight=None):
         return digest([actor.workspace, actor.user_id, job["id"], job["decision"], job["outcome"], payload])
 
     @api.get("/services")
-    def services(actor=Depends(owner)):
+    def services(request: Request, actor=Depends(owner)):
         result = {}
         for service in connectors.LIMITS:
             try:
@@ -109,7 +128,44 @@ def routes(root, principal, preflight=None):
                     result[service] = {"connected": True, "account": account}
             except HTTPException:
                 result[service] = {"connected": False, "account": ""}
+            result[service].update(can_connect=False, can_disconnect=False)
+            if service in ("gmail", "slack"):
+                try:
+                    result[service]["can_disconnect"] = oauth.installed(root, service)
+                    settings = connectors.settings_for(root, service)
+                    result[service]["can_connect"] = oauth.configured(service, settings, _callback(request))
+                except (KeyError, ValueError, TypeError, OSError, sqlite3.Error):
+                    pass
         return result
+
+    @api.post("/oauth/{service}/start")
+    def start(service: Literal["gmail", "slack"], request: Request, actor=Depends(owner)):
+        session = _session(request, actor)
+        try:
+            settings = connectors.settings_for(root, service)
+            url = oauth.start(root, service, settings, _callback(request), session)
+        except Exception:
+            raise HTTPException(503, "Check the OAuth app credentials and redirect URI.") from None
+        return {"url": url}
+
+    @api.post("/oauth/complete")
+    def complete(request: Request, body: OAuthCallback, actor=Depends(owner)):
+        session = _session(request, actor)
+        service = body.state.split(".")[0]
+        try:
+            settings = connectors.settings_for(root, service)
+            account = oauth.complete(root, service, settings, _callback(request), session, body.state,
+                                     body.code, connectors.identify)
+        except oauth.InvalidState:
+            raise HTTPException(409, "Connection expired or belongs to another session. Start again.") from None
+        except Exception:
+            raise HTTPException(503, "Could not connect the account. Check consent and try again.") from None
+        return {"service": service, "account": account}
+
+    @api.post("/oauth/{service}/disconnect")
+    def disconnect(service: Literal["gmail", "slack"], actor=Depends(owner)):
+        oauth.disconnect(root, service)
+        return {"service": service, "disconnected": True}
 
     @api.get("/jobs/{key}")
     def history(key: str, actor=Depends(principal)):

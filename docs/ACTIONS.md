@@ -33,6 +33,35 @@ Use explicit, case-sensitive allowlists for company deployments. An empty list d
 * Slack uses [auth.test](https://docs.slack.dev/reference/methods/auth.test/), [chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage/) and [conversations.history](https://docs.slack.dev/reference/methods/conversations.history/). Invite the bot to a dedicated pilot channel. Grant `chat:write` and the history permission for the conversation type, such as `channels:history` for public channels or `groups:history` for private channels. Use the channel ID. Text is escaped, with formatting and link previews disabled. A rate limit on history can leave a posted message unconfirmed.
 * Gmail uses [profile](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile), [drafts](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.drafts/create) and [messages](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send). Enable the Gmail API. Use `gmail.compose` and `gmail.readonly` for draft, send and read-back verification with an [offline refresh token](https://developers.google.com/identity/protocols/oauth2/web-server). A temporary `access_token` alone works until expiration. Start with a draft in a test mailbox. A send creates a new plain-text message to one address. It does not send an existing draft.
 
+## Connect Slack or Gmail in the browser
+
+Register a [Google web application](https://developers.google.com/identity/protocols/oauth2/web-server) with Gmail API access or a [Slack OAuth app](https://docs.slack.dev/authentication/installing-with-oauth/). Use the exact address of the work page as the registered redirect URI. Slack requires HTTPS. Google also accepts a loopback origin for development, such as `http://127.0.0.1:8000/work`. Keep callback query strings out of access logs, including reverse proxy logs.
+
+Replace that service's entry in `integrations.json`. A configured `redirect_uri` selects the browser flow and disables static-token fallback.
+
+```json
+{
+  "slack": {
+    "client_id": "slack-app-client-id",
+    "client_secret": "slack-app-client-secret",
+    "redirect_uri": "https://pilot.example.org/work",
+    "channels": ["C0123456789"]
+  },
+  "gmail": {
+    "client_id": "google-web-client-id",
+    "client_secret": "google-web-client-secret",
+    "redirect_uri": "https://pilot.example.org/work",
+    "recipients": ["pilot@example.org"]
+  }
+}
+```
+
+1. Sign in as the workspace owner. Open service connections and choose **Connect**. Complete consent in the same browser within ten minutes. Starting another authorization replaces the pending one in that session.
+2. Confirm the connected account before previewing. Slack requests `chat:write` and `channels:history`. Set `"private_channels": true` to also request `groups:history`. Invite the bot to each channel. The app supports [Slack refresh token rotation](https://docs.slack.dev/authentication/using-token-rotation/). Gmail requests offline access with compose and read-only permissions to confirm saved content. Check [Google’s restricted scope requirements](https://developers.google.com/workspace/gmail/api/auth/scopes) before public distribution.
+3. Protect `oauth.db` alongside `integrations.json`. The workspace stores access and refresh tokens in a mode `0600` SQLite database, separate from work history. The database itself is unencrypted. Use encrypted storage and restrict or exclude credential backups. **Disconnect** removes the local grant and pending authorizations. To end provider access, also revoke the installation in Slack or remove third-party access in the Google account. Disconnecting cannot cancel an in-flight request.
+
+The server checks the signed-in owner, workspace, session cookie, exact callback URI and a single-use state value before exchanging a code. Google authorization uses PKCE. Refreshes are serialized so competing requests cannot both redeem the same rotating token. After provider revocation, disconnect and reconnect to grant access again.
+
 ## Check a delivery
 
 Use the normal authenticated session and the current `X-Workspace` header for writes. These routes are under `/api/work/actions`.

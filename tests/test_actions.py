@@ -320,3 +320,38 @@ def test_oauth_rejects_callback_mismatch_and_consumes_failed_exchange(pilot, pro
     assert response.status_code == 503 and "secret" not in response.text
     assert pilot.post(API + "/oauth/complete", json=approval).status_code == 409
     assert len(provider.grants) == 1
+
+
+def test_monitor_aggregates_one_query_and_evidence_matches_history(tmp_path, actor, web, monkeypatch):
+    journal = Journal(tmp_path)
+    url = run(tmp_path)
+    key = url.rsplit("/", 1)[1]
+    issue = web.post(url, json=ISSUE).json()
+    execute(web, issue).raise_for_status()
+    web.post(url, json=SLACK).raise_for_status()
+    for title in ("Fresh", "Expired"):
+        action = web.post(url, json=EMAIL | {"title": title}).json()
+        with journal.db() as db:
+            stamp = action["created"] if title == "Fresh" else "2000-01-01T00:00:00+00:00"
+            db.execute("UPDATE actions SET status='executing',approved_at=? WHERE id=?", (stamp, action["id"]))
+    for _ in range(10):
+        run(tmp_path)
+    statements = []
+    original = sqlite3.connect
+
+    def traced(*args, **kwargs):
+        connection = original(*args, **kwargs)
+        connection.set_trace_callback(statements.append)
+        return connection
+
+    monkeypatch.setattr(sqlite3, "connect", traced)
+    jobs = journal.jobs(actor.workspace)
+    assert len([sql for sql in statements if "SELECT" in sql.upper()]) == 1
+    assert len(jobs) == 11 and jobs[-1]["id"] == key
+    counts = {"verified": 1, "preview": 1, "executing": 1, "uncertain": 1}
+    assert jobs[-1]["delivery"] == counts and jobs[-1]["status"] == "approved"
+    assert "buyer@example.org" not in json.dumps(jobs)
+    snapshot = journal.read(key, action_workspace=actor.workspace)
+    assert snapshot["delivery"] == counts and snapshot["actions"] == web.get(url).json()
+    assert not journal.read(key, action_workspace="other")["actions"]
+    assert not journal.jobs("other")[-1]["delivery"]

@@ -70,15 +70,18 @@ def routes(root):
                 raise HTTPException(409, "A selected provider is unavailable in this workspace.")
 
     @api.get("/jobs")
-    def jobs():
-        return db.jobs()
+    def jobs(actor=Depends(principal)):
+        return db.jobs(actor.workspace)
+
+    def read(key, action_workspace=None):
+        try:
+            return db.read(key, action_workspace=action_workspace)
+        except KeyError:
+            raise HTTPException(404, "Unknown run.")
 
     @api.get("/jobs/{key}")
     def detail(key: str):
-        try:
-            return db.read(key)
-        except KeyError:
-            raise HTTPException(404, "Unknown run.")
+        return read(key)
 
     @api.post("/jobs", status_code=202)
     def start(request: Request, actor=Depends(principal)):
@@ -182,8 +185,8 @@ def routes(root):
             raise HTTPException(422, "Check the public repository name or GitHub rate limit.")
 
     @api.get("/jobs/{key}/evidence")
-    def evidence(key: str):
-        return exports.evidence(detail(key))
+    def evidence(key: str, actor=Depends(principal)):
+        return exports.evidence(read(key, actor.workspace))
 
     @api.get("/jobs/{key}/prospects")
     def prospects(key: str):

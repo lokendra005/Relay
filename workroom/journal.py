@@ -1,13 +1,34 @@
 """Durable local workflow records. Never share an account with public demo data."""
 import json
 import sqlite3
+from collections import Counter
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 
 def now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def _claim_cutoff():
+    return (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+
+
+def action_record(row, cutoff=None):
+    result = dict(row)
+    result.update(json.loads(result.pop("payload")))
+    if result["receipt"]:
+        result["receipt"] = json.loads(result["receipt"])
+    if result["status"] == "executing" and result["approved_at"] < (cutoff or _claim_cutoff()):
+        result.update(status="uncertain", error="Check the destination before taking further action.")
+    return result
+
+
+def action_history(db, key, workspace):
+    cutoff = _claim_cutoff()
+    return [action_record(row, cutoff) for row in db.execute(
+        "SELECT * FROM actions WHERE job=? AND workspace=? ORDER BY created DESC", (key, workspace))]
 
 
 class AtCapacity(Exception):
@@ -28,6 +49,12 @@ class Journal:
               created TEXT NOT NULL, actor TEXT NOT NULL, message TEXT NOT NULL, detail TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS discussions (
               job TEXT PRIMARY KEY REFERENCES jobs(id), message TEXT);
+            CREATE TABLE IF NOT EXISTS actions (
+              id TEXT PRIMARY KEY, job TEXT NOT NULL REFERENCES jobs(id),
+              workspace TEXT NOT NULL, creator TEXT NOT NULL, payload TEXT NOT NULL,
+              digest TEXT NOT NULL UNIQUE, status TEXT NOT NULL, created TEXT NOT NULL,
+              approved_by TEXT, approved_at TEXT, receipt TEXT, error TEXT);
+            CREATE INDEX IF NOT EXISTS actions_by_job ON actions(job, workspace);
             CREATE INDEX IF NOT EXISTS thread ON steps(job, seq);
             """)
 
@@ -52,18 +79,38 @@ class Journal:
                        (key, channel, brief, now(), json.dumps(inputs), parent))
         return key
 
-    def jobs(self):
+    def jobs(self, workspace=None):
+        # Aggregate only the visible runs. Never load message bodies into the monitor.
         with self.db() as db:
-            return [dict(r) for r in db.execute(
-                "SELECT id,channel,brief,status,created,parent FROM jobs ORDER BY created DESC LIMIT 200")]
+            rows = db.execute("""
+                WITH recent AS (
+                    SELECT id,channel,brief,status,created,parent FROM jobs ORDER BY created DESC LIMIT 200
+                )
+                SELECT recent.*,
+                    CASE WHEN a.status='executing' AND a.approved_at < ? THEN 'uncertain'
+                         ELSE a.status END AS delivery_status, count(a.id) AS total
+                FROM recent LEFT JOIN actions a ON a.job=recent.id AND a.workspace=?
+                GROUP BY recent.id, delivery_status ORDER BY recent.created DESC
+            """, (_claim_cutoff(), workspace))
+            jobs = {}
+            for row in rows:
+                item = dict(row)
+                state, total = item.pop("delivery_status"), item.pop("total")
+                job = jobs.setdefault(item["id"], item | {"delivery": {}})
+                if total:
+                    job["delivery"][state] = total
+            return list(jobs.values())
 
-    def read(self, key):
+    def read(self, key, *, action_workspace=None):
         with self.db() as db:
             db.execute("BEGIN")
             row = db.execute("SELECT * FROM jobs WHERE id=?", (key,)).fetchone()
             if row is None:
                 raise KeyError(key)
             job = dict(row)
+            if action_workspace is not None:
+                job["actions"] = action_history(db, key, action_workspace)
+                job["delivery"] = dict(Counter(a["status"] for a in job["actions"]))
             delivery = db.execute("SELECT message FROM discussions WHERE job=?", (key,)).fetchone()
             if delivery:
                 job["discussion"] = delivery[0] or "unconfirmed"

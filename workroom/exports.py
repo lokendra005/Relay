@@ -47,3 +47,11 @@ def email_drafts(job):
             message.set_content(item["draft"])
             archive.writestr(handle + ".eml", message.as_bytes())
     return download("relay-drafts.zip", buf.getvalue(), "application/zip")
+
+
+def purchase(job):
+    q = job["outcome"]["winner"]
+    body = dict(reference=job["id"], description=job["brief"], supplier=q["vendor"],
+                supplier_name=q["name"], total_paise=q["amount"], currency="INR",
+                lead_days=q["lead_days"], decision=job["decision"], status="draft")
+    return download("purchase-request.json", json.dumps(body, ensure_ascii=False, indent=2), "application/json")

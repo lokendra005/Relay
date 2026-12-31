@@ -34,7 +34,7 @@ function thread(job) {
     <h1 class="brief">${esc(job.brief)}</h1>
     <div class="bar" id="controls"></div>
     <div class="layout"><div><div id="result"></div><div id="decision"></div></div>
-      <div><h3>Agent activity</h3><ol class="feed">${job.steps.map(step=>`
+      <div>${roster(job)}<h3>Agent activity</h3><ol class="feed">${job.steps.map(step=>`
       <li><i>${esc(step.actor[0])}</i><div><b>${esc(step.actor)}</b>
         <small>${when(step.created)}</small><p>${esc(step.message)}</p></div></li>`).join('')}</ol></div></div>`
   controls(job,active)
@@ -493,4 +493,17 @@ function templates(form){
   })
   $('#team').before(area)
   draw()
+}
+
+function roster(job){
+  if(!job.inputs.assignments)return ''
+  const agents=job.inputs.assignments.map((a,i)=>{
+    const step=job.steps.findLast(s=>s.detail?.agent===i+1)
+    const state=step?.detail.state
+    const active=['queued','running'].includes(job.status)
+    const label={done:'Finished',waiting:'Needs input'}[state]||
+      (active?(state==='working'?'Working':'Queued'):(state==='working'?'Interrupted':'Not started'))
+    return '<div class="agent"><b>'+esc(a.role)+'</b><small>'+label+'</small><p>'+esc(a.task)+'</p></div>'
+  })
+  return '<div class="roster">'+agents.join('')+'</div>'
 }

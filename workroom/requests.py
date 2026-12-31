@@ -12,7 +12,7 @@ class Sales(BaseModel):
     channel: Literal["sales"]
     brief: Brief
     accounts: list[str] = Field(default_factory=list, max_length=5)
-    topic: str = Field(default="", pattern="^[a-z0-9][a-z0-9-]{0,49}$")
+    topic: str = Field(default="", pattern="^(?:[a-z0-9][a-z0-9-]{0,49})?$")
     limit: int = Field(default=3, ge=1, le=5, strict=True)
 
     @model_validator(mode="after")

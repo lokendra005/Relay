@@ -2,11 +2,16 @@
 set -eu
 cd "${0:A:h}"
 url=http://127.0.0.1:8765/
+# Optional local launcher provisioned by the operator, never from the checkout.
+launcher="${RELAY_HOME:-$HOME/.relay}/start-knuten"
+if [[ -x "$launcher" ]]; then
+  "$launcher" || echo "Knuten is unavailable. Saved work and invoice reviews remain accessible."
+fi
 ready() { curl -fsS --max-time 2 "${url}api/reviews/sample/1" 2>/dev/null | grep -q '"id":"sample"'; }
 if ! ready; then
   if [[ ! -x .venv/bin/python ]]; then
     python3 -m venv .venv
-    .venv/bin/python -m pip install 'fastapi>=0.110' 'uvicorn>=0.29' 'pydantic>=2.6'
+    .venv/bin/python -m pip install 'fastapi>=0.110' 'uvicorn>=0.29' 'pydantic>=2.6' 'httpx>=0.27'
   fi
   mkdir -p data
   pid=$(.venv/bin/python - <<'PYTHON'
@@ -27,5 +32,9 @@ PYTHON
   fi
   echo "$pid" > data/cutover.pid
 fi
-echo "Relay is running at $url"
-open "$url"
+if ! curl -fsS --max-time 3 "${url}work" | grep -q 'work.js'; then
+  echo "An older Relay server is running. Use Stop Relay.command before starting the workspace."
+  exit 1
+fi
+echo "Relay is running at ${url}work"
+open "${url}work"

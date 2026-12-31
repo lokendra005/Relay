@@ -49,7 +49,7 @@ def specialize(settings, assignment, packet):
                     {"assignment": assignment.model_dump(), **packet}, 360)
 
 
-def delegate(settings, assignments, packet, record):
+def delegate(settings, assignments, packet, record, start=1):
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     results = {}
@@ -63,7 +63,7 @@ def delegate(settings, assignments, packet, record):
             record(assignment.role, answer, item)
             return item
 
-        pending = [pool.submit(worker, i, a) for i, a in enumerate(assignments, 1)]
+        pending = [pool.submit(worker, i, a) for i, a in enumerate(assignments, start)]
         for future in as_completed(pending):
             item = future.result()
             results[item["agent"]] = item
@@ -73,7 +73,16 @@ def delegate(settings, assignments, packet, record):
 def run(settings, request, context, record):
     packet = handoff(request, context)
     record("Atlas", f"Assigned {len(request.assignments)} specialists.", packet)
-    results = delegate(settings, request.assignments, packet, record)
+    if request.mode == "parallel":
+        results = delegate(settings, request.assignments, packet, record)
+    else:
+        results = []
+        for index, assignment in enumerate(request.assignments, 1):
+            previous = results[-1:] if results else []
+            item, = delegate(settings, [assignment], packet | {"previous": previous}, record, start=index)
+            results.append(item)
+            if item["state"] == "waiting":
+                break
     missing = [r["answer"] for r in results if r["state"] == "waiting"]
     if missing:
         record("Atlas", "Resolve the missing inputs before completing this task.")

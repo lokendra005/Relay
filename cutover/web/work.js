@@ -116,6 +116,7 @@ function general(form){
     <label>Knowledge handoff<textarea name="context" rows="4" maxlength="6000" placeholder="Paste the facts, documents, constraints and acceptance criteria your team should use."></textarea></label>
     <div class="bar"><button type="button" id="plan">Suggest a team</button><button type="button" id="add">+ Add agent</button></div>
     <div id="team"></div>
+    <label>Execution<select name="order"><option value="parallel">Parallel · Independent assignments</option><option value="sequential">In order · Pass each answer to the next agent</option></select></label>
     <div class="bar"><small>Up to four specialists · Runs locally</small><button class="action" type="submit">Start run →</button></div>`
   const brief=form.elements.brief, context=form.elements.context
   $('#add').onclick=()=>person()
@@ -131,7 +132,7 @@ function general(form){
     if(!assignments.length)throw Error('Suggest a team or add an agent first.')
     const memory_ids=new FormData(form).getAll("memory")
     if(memory_ids.length>5)throw Error("Select at most five decisions.")
-    return {brief:brief.value,context:context.value,assignments,memory_ids}
+    return {brief:brief.value,context:context.value,assignments,memory_ids,mode:form.elements.order.value}
   }
 }
 function compose(channel){
@@ -375,6 +376,7 @@ async function restore(form,id,loaded){
   const data=job.inputs
   form.elements.brief.value=data.brief
   form.elements.context.value=data.context
+  form.elements.order.value=data.mode||"parallel"
   data.assignments.forEach(person)
   if(data.memory_ids?.length){
     $('.knowledge',form).open=true

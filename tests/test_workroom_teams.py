@@ -85,3 +85,18 @@ def test_specialist_context_not_distributed_to_other_workers(monkeypatch):
             teams.Assignment(role="Editor", task="Check facts")]
     teams.delegate(None, team, {"supplied": "Hi", "decisions": []}, lambda *a: None)
     assert seen == {"Writer": "Use plain English", "Editor": ""}
+
+
+def test_sequential_workers_receive_completed_output(monkeypatch):
+    from workroom import teams
+    seen = []
+
+    def worker(settings, assignment, packet):
+        seen.append(packet["previous"])
+        return "draft" if not seen[-1] else "NEEDS INPUT: totals"
+    monkeypatch.setattr(teams, "specialize", worker)
+    req = General(channel="general", brief="Prepare a report", mode="sequential",
+                  assignments=[dict(role=r, task="Write summary") for r in ("Author", "Reviewer", "Publisher")])
+    state, out = teams.run(None, req, [], lambda *a: None)
+    assert seen[1][0]["answer"] == "draft"
+    assert state == "blocked" and len(out["agents"]) == 2

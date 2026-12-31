@@ -37,6 +37,7 @@ function thread(job) {
       <div><h3>Agent activity</h3><ol class="feed">${job.steps.map(step=>`
       <li><i>${esc(step.actor[0])}</i><div><b>${esc(step.actor)}</b>
         <small>${when(step.created)}</small><p>${esc(step.message)}</p></div></li>`).join('')}</ol></div></div>`
+  controls(job,active)
   if(active){
     $('#result').innerHTML='<div class="pending" role="status">Working on your request…</div>'
     const v=view
@@ -214,4 +215,19 @@ function procurement(form){
     if(!quotes.length)throw Error('Add at least one quote.')
     return {brief:f.brief.value,budget:paise(f.budget.value),required_days:Number(f.days.value),quotes}
   }
+}
+
+function controls(job,active){
+  const controls=$('#controls')
+  if(job.parent)controls.innerHTML='<a href="#run/'+esc(job.parent)+'">Previous run</a>'
+  const btn=document.createElement('button')
+  btn.textContent=active?'Stop run':'Run again'
+  btn.onclick=()=>action(btn,async()=>{
+    if(active && !confirm('Stop this run? Work already in progress may finish locally.'))return
+    const result=await api('jobs/'+job.id+(active?'/cancel':'/retry'),{})
+    if(!btn.isConnected)return
+    if(active)await route()
+    else location.hash='run/'+result.id
+  })
+  controls.append(btn)
 }

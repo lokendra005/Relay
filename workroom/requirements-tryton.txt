@@ -1,0 +1,5 @@
+# Optional, isolated Python 3.12 rehearsal environment only.
+proteus==7.4.3
+trytond==7.4.25
+trytond-purchase==7.4.9
+trytond-account-invoice==7.4.5

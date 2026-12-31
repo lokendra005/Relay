@@ -1,4 +1,6 @@
 """Run the local app and Chromium against the same synthetic APIs as the protocol tests."""
+import json
+
 import pytest
 
 from test_actions import provider
@@ -58,20 +60,37 @@ def test_owner_must_confirm_exact_preview_before_verified_delivery(page, provide
     execute.click()
     assert target in prompts[0] and not provider.writes
     assert receipt.locator(".state").text_content() == "preview"
+    assert "1 awaiting approval" in page.inner_text("#decision")
     page.once("dialog", lambda dialog: dialog.accept())
     execute.click()
     verified = receipt.get_by_text("Verified receipt · " + identifier, exact=True)
     verified.wait_for()
     assert "Approved by reviewer@example.org" in receipt.inner_text()
+    assert "1 verified" in page.inner_text("#decision")
+    with page.expect_download() as download:
+        page.click('a[href$="/evidence"]')
+    evidence = json.loads(download.value.path().read_bytes())
+    assert evidence["delivery"] == {"verified": 1}
+    assert evidence["actions"][0]["receipt"]["id"] == identifier
+    assert evidence["actions"][0]["approved_by"] == evidence["decision"]["reviewer"]
     assert not execute.count()
     page.reload()
     verified.wait_for()
     assert not execute.count()
+    page.evaluate("location.hash='monitor'")
+    page.wait_for_selector("#overview .run")
+    assert "1 verified" in page.inner_text("#overview .run")
+    assert page.inner_text("#overview .approved") == "Approved"
     assert [path for path, _ in provider.writes] == [endpoint]
 
 
 def test_timeout_survives_reload_without_retry_button(page, provider):
     receipt = prepare(page, "slack", "C12345")
+    page.click("#monitor")
+    page.wait_for_selector("#overview .run")
+    assert page.text_content("#overview h3").startswith("Ready for review")
+    assert "1 awaiting approval" in page.inner_text("#overview .run")
+    page.click("#overview .run")
     provider.failure = "timeout"
     page.once("dialog", lambda dialog: dialog.accept())
     receipt.locator(".execute").click()
@@ -82,4 +101,9 @@ def test_timeout_survives_reload_without_retry_button(page, provider):
     assert receipt.locator(".state").text_content() == "uncertain"
     assert "secret" not in warning.inner_text()
     assert not receipt.locator(".execute").count()
+    page.click("#monitor")
+    page.wait_for_selector("#overview .run")
+    assert page.text_content("#overview h3").startswith("Needs attention")
+    assert "1 uncertain" in page.inner_text("#overview .blocked")
+    assert "Check the destination" in page.inner_text("#overview .blocked")
     assert len(provider.writes) == 1

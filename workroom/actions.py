@@ -3,7 +3,6 @@ import json
 import re
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import uuid4
 
@@ -13,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from contracts import canonical, digest
 from . import connectors, oauth
 from .identity import COOKIE
-from .journal import Journal, now
+from .journal import Journal, action_history, action_record, now
 
 
 class OAuthCallback(BaseModel):
@@ -78,27 +77,9 @@ def _connection(root, kind, target=None):
         raise HTTPException(503, "Check the service account and allowed destinations.") from None
 
 
-def _record(row):
-    result = dict(row)
-    result.update(json.loads(result.pop("payload")))
-    if result["receipt"]:
-        result["receipt"] = json.loads(result["receipt"])
-    if (result["status"] == "executing" and datetime.now(timezone.utc)
-            - datetime.fromisoformat(result["approved_at"]) > timedelta(minutes=5)):
-        result.update(status="uncertain", error="Check the destination before taking further action.")
-    return result
-
-
 def routes(root, principal, preflight=None):
     api = APIRouter(prefix="/api/work/actions")
     journal = Journal(root)
-    with journal.db() as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS actions (
-            id TEXT PRIMARY KEY, job TEXT NOT NULL REFERENCES jobs(id),
-            workspace TEXT NOT NULL, creator TEXT NOT NULL, payload TEXT NOT NULL,
-            digest TEXT NOT NULL UNIQUE, status TEXT NOT NULL, created TEXT NOT NULL,
-            approved_by TEXT, approved_at TEXT, receipt TEXT, error TEXT)""")
-        db.execute("CREATE INDEX IF NOT EXISTS actions_by_job ON actions(job, workspace)")
 
     def owner(actor=Depends(principal)):
         if actor.role != "owner":
@@ -172,8 +153,7 @@ def routes(root, principal, preflight=None):
         with journal.db() as db:
             if not db.execute("SELECT 1 FROM jobs WHERE id=?", (key,)).fetchone():
                 raise HTTPException(404, "Unknown run.")
-            return [_record(row) for row in db.execute(
-                "SELECT * FROM actions WHERE job=? AND workspace=? ORDER BY created DESC", (key, actor.workspace))]
+            return action_history(db, key, actor.workspace)
 
     @api.post("/jobs/{key}")
     def preview(key: str, request: Proposal, actor=Depends(owner)):
@@ -185,7 +165,7 @@ def routes(root, principal, preflight=None):
             db.execute("""INSERT INTO actions(id,job,workspace,creator,payload,digest,status,created)
                 VALUES(?,?,?,?,?,?,'preview',?) ON CONFLICT(digest) DO NOTHING""",
                        (uuid4().hex, key, actor.workspace, actor.user_id, canonical(payload), signature, now()))
-            return _record(db.execute("SELECT * FROM actions WHERE digest=?", (signature,)).fetchone())
+            return action_record(db.execute("SELECT * FROM actions WHERE digest=?", (signature,)).fetchone())
 
     @api.post("/{action_id}/execute")
     def execute(action_id: str, request: Approval, actor=Depends(owner)):
@@ -221,6 +201,6 @@ def routes(root, principal, preflight=None):
             with journal.db() as db:
                 db.execute("UPDATE actions SET status=?,receipt=?,error=? WHERE id=?",
                            (status, receipt, error, action_id))
-                return _record(db.execute("SELECT * FROM actions WHERE id=?", (action_id,)).fetchone())
+                return action_record(db.execute("SELECT * FROM actions WHERE id=?", (action_id,)).fetchone())
 
     return api

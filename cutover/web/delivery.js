@@ -2,6 +2,16 @@ const names={github:'GitHub issue',slack:'Slack message',gmail_draft:'Gmail draf
 const targets={github:'Repository · owner/project',slack:'Slack channel ID',gmail:'Email address'}
 const buttons={github:'Create issue',slack:'Post message',gmail_draft:'Create draft',gmail_send:'Send email'}
 
+export function deliverySummary(counts={}){
+  const labels={uncertain:'uncertain',failed:'failed',preview:'awaiting approval',executing:'executing',verified:'verified'}
+  const parts=Object.entries(labels).filter(([key])=>Number.isInteger(counts[key]) && counts[key]>0)
+    .map(([key,label])=>counts[key]+' '+label)
+  if(!parts.length)return ''
+  if(counts.uncertain)parts.push('Check the destination')
+  const warning=counts.uncertain || counts.failed
+  return '<small class="state'+(warning?' blocked':'')+'">Delivery · '+parts.join(' · ')+'</small>'
+}
+
 export function delivery({api,action,esc,account,error}){
   const owner=account.role==='owner'
   const call=(path,data)=>api('actions/'+path,data)
@@ -58,6 +68,9 @@ export function delivery({api,action,esc,account,error}){
     parent.after(container)
     const path='jobs/'+job.id
     const out=job.outcome
+    const summary=document.createElement('div')
+    summary.setAttribute('aria-live','polite')
+    parent.append(summary)
     const records=document.createElement('div')
     records.setAttribute('aria-live','polite')
     container.innerHTML='<h3>External actions</h3>'
@@ -65,6 +78,9 @@ export function delivery({api,action,esc,account,error}){
 
     async function refresh(){
       const actions=await call(path)
+      const counts={}
+      for(const a of actions)counts[a.status]=(counts[a.status]||0)+1
+      summary.innerHTML=deliverySummary(counts)
       records.replaceChildren()
       for(const a of actions){
         const box=document.createElement('article')

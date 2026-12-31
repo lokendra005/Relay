@@ -1,4 +1,4 @@
-import {delivery} from '/delivery.js'
+import {delivery,deliverySummary} from '/delivery.js'
 import {account, scopedFetch} from '/account.js'
 const isOwner = account.role === 'owner'
 const $ = (s, root=document) => root.querySelector(s)
@@ -29,7 +29,7 @@ $('#menu').onclick=()=>menu(!$('#rail').classList.contains('open'))
 document.addEventListener('keydown', e=>{if(e.key==='Escape')menu(false)})
 document.addEventListener('click',e=>{if(e.target.closest('nav a') || !e.target.closest('#rail,#menu'))menu(false)})
 function row(job){
-  return '<a class="run" href="#run/'+job.id+'"><span>'+esc(job.brief)+'<small>'+channels[job.channel]+' · '+when(job.created)+'</small></span>'+badge(job)+'</a>'
+  return '<a class="run" href="#run/'+job.id+'"><span>'+esc(job.brief)+'<small>'+channels[job.channel]+' · '+when(job.created)+'</small>'+deliverySummary(job.delivery)+'</span>'+badge(job)+'</a>'
 }
 function thread(job) {
   const active=['queued','running'].includes(job.status)
@@ -501,6 +501,14 @@ async function restore(form,id,loaded,single){
   form.elements.context.focus()
 }
 
+function activityState(job){
+  const d=job.delivery||{}
+  if(d.uncertain || d.failed)return 'blocked'
+  if(d.preview)return 'review'
+  if(d.executing)return 'running'
+  return job.status
+}
+
 function monitor(jobs,version){
   $('#title').textContent='All activity'
   page.innerHTML=`<h1>Team activity</h1>
@@ -513,16 +521,16 @@ function monitor(jobs,version){
   function render(list){
     current=list
     const term=$('#search').value.toLowerCase().trim()
-    list=list.filter(j=>(j.channel+' '+j.brief+' '+j.id).toLowerCase().includes(term))
+    list=list.filter(j=>(j.channel+' '+j.brief+' '+j.id+' '+Object.keys(j.delivery||{}).join(' ')).toLowerCase().includes(term))
     const root=$('#overview')
     const groups=[
-      ['In progress',['running','queued']],
       ['Needs attention',['blocked','failed']],
+      ['In progress',['running','queued']],
       ['Ready for review',['review']],
       ['Closed',['approved','rejected','cancelled']]
     ]
     root.innerHTML=groups.map(([label,states])=>{
-      const rows=list.filter(j=>states.includes(j.status))
+      const rows=list.filter(j=>states.includes(activityState(j)))
       return rows.length?'<h3>'+label+' · '+rows.length+'</h3>'+rows.map(row).join(''):''
     }).join('')||(term?'<p>No matching requests.</p>':'<p>No runs yet. Choose a channel above to start.</p>')
   }

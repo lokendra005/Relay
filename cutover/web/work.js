@@ -157,7 +157,8 @@ function compose(channel){
   form.onsubmit=e=>{
     e.preventDefault()
     action($('[type=submit]',form),async()=>{
-      const job=await api('jobs',{channel,...collect()})
+      const path=edit?'jobs/'+edit[1]+'/revise':'jobs'
+      const job=await api(path,{channel,...collect()})
       if(form.isConnected)location.hash='run/'+job.id
     })
   }

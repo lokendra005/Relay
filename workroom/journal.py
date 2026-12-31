@@ -103,3 +103,9 @@ class Journal:
         with self.db() as db:
             return db.execute("UPDATE jobs SET status=?,decision=? WHERE id=? AND status='review'",
                               (state, receipt, key)).rowcount == 1
+
+    def revise(self, parent, request):
+        previous = self.read(parent)
+        if previous["channel"] != request.channel or previous["status"] in ("queued", "running"):
+            raise ValueError("Finish this run before revising it in the same channel.")
+        return self.create(request.channel, request.brief, request.model_dump(), parent)

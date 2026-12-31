@@ -120,7 +120,9 @@ function general(form){
   return ()=>{
     const assignments=[...form.querySelectorAll('.person')].map(el=>({role:$('.role',el).value,task:$('.task',el).value}))
     if(!assignments.length)throw Error('Suggest a team or add an agent first.')
-    return {brief:brief.value,context:context.value,assignments}
+    const memory_ids=new FormData(form).getAll("memory")
+    if(memory_ids.length>5)throw Error("Select at most five decisions.")
+    return {brief:brief.value,context:context.value,assignments,memory_ids}
   }
 }
 function compose(channel){
@@ -130,6 +132,7 @@ function compose(channel){
   form.className='panel'
   $('#compose').append(form)
   const collect=render(form)
+  memory(form,channel)
   form.onsubmit=e=>{
     e.preventDefault()
     action($('[type=submit]',form),async()=>{
@@ -306,4 +309,18 @@ function review(job){
       })
     }
   }
+}
+
+async function memory(form,channel){
+  const box=document.createElement('details')
+  box.className='knowledge'
+  box.innerHTML='<summary>Knuten memory</summary><div class="records">Loading…</div>'
+  form.prepend(box)
+  const area=$('.records',box)
+  try{
+    const rows=await api('memory/'+channel)
+    area.innerHTML=(channel==='general'?'<p>Share up to five decisions with this team.</p>':'<p>These channel decisions apply to this run.</p>')+
+      (rows.map(m=>'<label>'+(channel==='general'?'<input type="checkbox" name="memory" value="'+esc(m.id)+'">':'')+
+        '<span>'+esc(m.title)+'<small>'+esc(m.summary)+'</small></span></label>').join('')||'<small>No decisions in this channel yet.</small>')
+  }catch(e){area.textContent=e.message}
 }

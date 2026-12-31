@@ -38,7 +38,9 @@ def test_owner_bootstrap_cannot_be_claimed_by_first_visitor(directory, tmp_path)
     assert Identity(tmp_path).setup.read_text().strip() == code
     assert client.post(API + "/join", json=ALICE | {"code": "wrong"}).status_code == 403
     data = ALICE | {"code": code}
-    assert client.post(API + "/join", json=data | {"password": "short"}).status_code == 422
+    rejected = client.post(API + "/join", json=data | {"password": "short"})
+    assert rejected.status_code == 422
+    assert "short" not in rejected.text and code not in rejected.text
     res = client.post(API + "/join", json=data)
     assert res.json()["workspace"] == "personal"
     assert res.json()["email"] == ALICE["email"].lower()

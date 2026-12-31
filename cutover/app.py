@@ -1,4 +1,4 @@
-"""Local-only review journal. Isolated from the agent console and sandbox."""
+"""Authenticated workspaces and the invoice review journal."""
 import csv
 import io
 import json
@@ -53,7 +53,7 @@ class Recheck(BaseModel):
 class Approval(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     revision: int
-    reviewer: str = Field(min_length=1, max_length=80)
+    reviewer: str = Field(min_length=1, max_length=254)
 
 
 def now():
@@ -107,9 +107,100 @@ def packet(report):
 
 
 def create_app(directory=None):
-    root = Path(directory or os.getenv("RELAY_CUTOVER_DIR") or Path.home() / ".relay-cutover")
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    from fastapi import HTTPException
+    from starlette.concurrency import run_in_threadpool
+    from workroom.identity import Identity
+    from workroom.settings import workspace_scope
 
+    root = Path(directory or os.getenv("RELAY_CUTOVER_DIR") or Path.home() / ".relay-cutover")
+    identity = Identity(root)
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    public_host = os.getenv("RELAY_PUBLIC_HOST")
+    static = StaticFiles(directory=WEB, html=True)
+    spaces = {"personal": _workspace_app(root)}
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        host = request.headers["host"]
+        scheme = request.url.scheme
+        origin = request.headers.get("origin")
+        write = request.method not in {"GET", "HEAD", "OPTIONS"}
+        if public_host and host.split(":")[0] == public_host and scheme != "https":
+            return JSONResponse({"error": "HTTPS required."}, 403)
+        if origin and origin != f"{scheme}://{host}":
+            return JSONResponse({"error": "Unexpected request origin."}, 403)
+        if write and request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+            return Response(status_code=403)
+        if request.method == "POST":
+            if request.headers.get("content-type", "").split(";")[0] != "application/json":
+                return Response(status_code=415)
+            size = request.headers.get("content-length", "")
+            if not size.isdecimal() or len(size) > 8 or int(size) > 16_000_000:
+                return JSONResponse({"error": "Invalid or oversized request."}, 413)
+            if request.url.path.startswith("/api/account/") and int(size) > 8192:
+                return Response(status_code=413)
+        path = request.scope["path"]
+        if path.startswith("/api/") and path not in ("/api/account/login", "/api/account/join") and not (
+                request.method == "GET" and path.startswith("/api/reviews/sample/")):
+            try:
+                actor = await run_in_threadpool(identity.current, request)
+            except HTTPException as exc:
+                return JSONResponse({"detail": exc.detail}, exc.status_code)
+            if write and request.headers.get("x-workspace") != actor.workspace:
+                return JSONResponse({"detail": "Refresh your workspace before continuing."}, 409)
+            request.state.principal = actor
+        response = await call_next(request)
+        response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                                 "Referrer-Policy": "no-referrer",
+                                 "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"})
+        return response
+
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"] + ([public_host] if public_host else []))
+    app.include_router(identity.router)
+
+    @app.get("/api/reviews/sample/{revision}")
+    def rehearsal(revision: int):
+        if not 1 <= revision <= len(EXAMPLES):
+            raise HTTPException(404, "Unknown rehearsal.")
+        return sample(revision)
+
+    @app.get("/api/reviews/sample/{revision}/packet")
+    def sample_packet(revision: int):
+        return packet(rehearsal(revision))
+
+    @app.get("/signin")
+    def signin():
+        return FileResponse(WEB / "signin.html")
+
+    @app.get("/cutover")
+    def guide():
+        return FileResponse(WEB / "index.html")
+
+    @app.get("/review")
+    def review():
+        return FileResponse(WEB / "review.html")
+
+    @app.get("/work")
+    def work():
+        return FileResponse(WEB / "work.html")
+
+    async def dispatch(scope, receive, send):
+        actor = scope.get("state", {}).get("principal")
+        if not actor:
+            return await static(scope, receive, send)
+        personal = actor.workspace == "personal"
+        folder = root if personal else root / "spaces" / actor.workspace
+        if actor.workspace not in spaces:
+            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            spaces[actor.workspace] = _workspace_app(folder)
+        with workspace_scope(folder, personal):
+            await spaces[actor.workspace](scope, receive, send)
+
+    app.mount("/", dispatch)
+    return app
+
+
+def _workspace_app(root):
     def connect():
         db = sqlite3.connect(root / "reviews.db", timeout=10)
         db.row_factory = sqlite3.Row
@@ -126,23 +217,6 @@ def create_app(directory=None):
         """)
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-
-    @app.middleware("http")
-    async def local(request: Request, call_next):
-        origin = request.headers.get("origin")
-        if origin and origin != f'http://{request.headers.get("host")}':
-            return Response(status_code=403)
-        if request.method == "POST":
-            if request.headers.get("content-type") != "application/json":
-                return Response(status_code=415)
-            if int(request.headers.get("content-length", 0)) > 16_000_000:
-                return JSONResponse({"error": "Combined files exceed the request limit."}, 413)
-        response = await call_next(request)
-        response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-                                 "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"})
-        return response
-
     @app.exception_handler(RelayError)
     async def report_error(request, exc):
         return JSONResponse({"error": str(exc)}, exc.status)
@@ -235,7 +309,8 @@ def create_app(directory=None):
             return save(db, key, body.revision + 1, result)
 
     @app.post("/api/reviews/{key}/approve")
-    def approve(key: str, body: Approval):
+    def approve(key: str, body: Approval, request: Request):
+        actor = owner(request)
         with closing(connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             last = head(db, key)
@@ -244,11 +319,12 @@ def create_app(directory=None):
             if json.loads(last["result"])["issues"]:
                 raise Conflict("Resolve every exception in a fresh export before approval.")
             db.execute("UPDATE runs SET reviewer=?,signed=? WHERE id=? AND revision=?",
-                       (body.reviewer, now(), key, body.revision))
+                       (actor.email, now(), key, body.revision))
             return dict(id=key, revision=body.revision)
 
     @app.delete("/api/reviews/{key}/{revision}")
-    def remove(key: str, revision: int):
+    def remove(key: str, revision: int, request: Request):
+        owner(request)
         with closing(connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             if head(db, key)["revision"] != revision:
@@ -257,21 +333,14 @@ def create_app(directory=None):
             db.execute("DELETE FROM reviews WHERE id=?", (key,))
             return {}
 
-    @app.get("/review")
-    def workspace():
-        return FileResponse(WEB / "review.html")
-
-    @app.get("/work")
-    def work():
-        return FileResponse(WEB / "work.html")
-
     from workroom.journal import AtCapacity
-    from workroom.routes import routes
+    from workroom.routes import routes, owner, principal, preflight
+    from workroom import actions
 
     @app.exception_handler(AtCapacity)
     async def full_queue(request, exc):
         return JSONResponse({"error": str(exc)}, 429)
 
     app.include_router(routes(root))
-    app.mount("/", StaticFiles(directory=WEB, html=True))
+    app.include_router(actions.routes(root, principal, preflight))
     return app

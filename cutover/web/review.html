@@ -3,17 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Relay · Payables review</title>
+  <title>Knotlane · Payables review</title>
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="review.css">
-  <script src="review.js" defer></script>
+  <script type="module" src="review.js"></script>
+  <link rel="stylesheet" href="/account.css">
 </head>
 <body>
   <header>
     <div class="wrap bar">
-      <a href="/" class="home"><img src="mark.svg" width="31" height="31" alt=""><strong>Relay</strong></a>
+      <a href="/cutover" class="home"><img src="mark.svg" width="31" height="31" alt=""><strong>Knotlane</strong></a>
       <span class="product">Cutover</span><a class="agent-link" href="/work">Agents ↗</a>
-      <span class="local">On this device</span>
+      <button id="account" type="button">Workspace</button>
       <button data-action="new" class="mint">＋ New review</button>
     </div>
   </header>
@@ -33,7 +34,7 @@
       </div>
       <div id="content"></div>
     </section>
-    <footer>Relay Cutover <span>Read-only comparison · No changes to your ERP</span></footer>
+    <footer>Knotlane Cutover <span>Read-only comparison · No changes to your ERP</span></footer>
   </main>
   <dialog aria-labelledby="dialog-title"><article></article></dialog>
   <div id="notice" role="status" hidden></div>

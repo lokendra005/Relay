@@ -12,6 +12,8 @@ from time import time
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 COOKIE = "relay_session"
@@ -92,6 +94,20 @@ class Revoke(BaseModel):
     user_id: str = Field(min_length=1, max_length=32)
 
 
+class AccountRoute(APIRoute):
+    """Keep passwords and invite codes out of validation errors."""
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def redacted(request):
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                raise HTTPException(422, "Check your account details and try again.") from None
+
+        return redacted
+
+
 class Identity:
     def __init__(self, root: Path):
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -121,7 +137,7 @@ class Identity:
             if not db.execute("SELECT 1 FROM users LIMIT 1").fetchone() and not self.setup.exists():
                 with os.fdopen(os.open(self.setup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
                     print(secrets.token_urlsafe(32), file=f)
-        self.router = APIRouter(prefix="/api/account")
+        self.router = APIRouter(prefix="/api/account", route_class=AccountRoute)
         self._mount()
 
     @contextmanager
@@ -250,7 +266,8 @@ class Identity:
                 code = digest(body.code.strip())
                 first = not db.execute("SELECT 1 FROM users LIMIT 1").fetchone()
                 if first:
-                    if not self.setup.is_file() or not secrets.compare_digest(code, digest(self.setup.read_text().strip())):
+                    expected = self.setup.read_text().strip() if self.setup.is_file() else ""
+                    if len(expected) != 43 or not secrets.compare_digest(code, digest(expected)):
                         raise HTTPException(403, "Invalid or expired invitation.")
                     workspace = "personal"
                     db.execute("INSERT INTO workspaces VALUES(?,?)", (workspace, "Personal"))

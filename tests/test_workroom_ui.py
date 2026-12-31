@@ -1,6 +1,7 @@
 """Exercise the real desktop app with isolated connections and a deterministic local worker."""
 from uuid import uuid4
 
+from workspace_login import browser_login
 import pytest
 from test_cutover_ui import pw, review_server
 
@@ -20,6 +21,7 @@ def page(tmp_path, monkeypatch, review_server):
         except pw.Error as exc:
             pytest.skip(str(exc))
         pg = browser.new_page()
+        browser_login(pg, review_server, tmp_path)
         pg.route("**/api/work/services", lambda route: route.fulfill(json={"knuten": True, "model": "test"}))
         errors = []
         pg.on("pageerror", lambda e: errors.append(str(e)))
@@ -63,7 +65,7 @@ def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     assert "Purchasing not authorized" in page.inner_text("#result")
     assert "Late delivery" in page.inner_text("#result")
     assert not page.locator('a[href$="/purchase"]').count()
-    page.fill("[name=reviewer]", "Test operator")
+    assert page.input_value("[name=reviewer]") == "reviewer@example.org"
     page.click('[value="yes"]')
     with page.expect_download() as download:
         page.click('a[href$="/purchase"]')
@@ -71,7 +73,7 @@ def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     data = json.loads(download.value.path().read_bytes())
     assert data["status"] == "draft" and data["supplier"] == "V01"
     page.reload()
-    page.get_by_text("Approved by Test operator").wait_for()
+    page.get_by_text("Approved by reviewer@example.org").wait_for()
 
 
 def test_sales_reviewer_can_reject_and_no_exports_appear(page, monkeypatch):
@@ -88,7 +90,7 @@ def test_sales_reviewer_can_reject_and_no_exports_appear(page, monkeypatch):
     assert page.locator('#result article').count() == 1
     assert unsafe in page.inner_text('#result')
     assert not page.locator('#result img').count()
-    page.fill("[name=reviewer]", "Test operator")
+    assert page.input_value("[name=reviewer]") == "reviewer@example.org"
     page.click('[value="no"]')
     page.wait_for_selector('.state.rejected')
     assert not page.locator('a[href$="/prospects"],a[href$="/emails"]').count()

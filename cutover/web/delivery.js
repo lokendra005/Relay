@@ -1,0 +1,153 @@
+const names={github:'GitHub issue',slack:'Slack message',gmail_draft:'Gmail draft',gmail_send:'Send email via Gmail'}
+const targets={github:'Repository · owner/project',slack:'Slack channel ID',gmail:'Email address'}
+const buttons={github:'Create issue',slack:'Post message',gmail_draft:'Create draft',gmail_send:'Send email'}
+
+export function delivery({api,action,esc,account,error}){
+  const owner=account.role==='owner'
+  const call=(path,data)=>api('actions/'+path,data)
+
+  async function connect(){
+    const area=document.getElementById('integrations')
+    area.replaceChildren()
+    if(!owner){
+      area.textContent='The workspace owner manages external services.'
+      return
+    }
+    area.textContent='Checking service accounts…'
+    const entries=await call('services')
+    area.replaceChildren()
+    for(const [key,service] of Object.entries(entries)){
+      const name={github:'GitHub',slack:'Slack',gmail:'Gmail'}[key]
+      const row=document.createElement('div')
+      row.className='bar integration'
+      row.innerHTML='<b>'+name+'</b><small>'+esc(service.connected?service.account:'Disconnected')+'</small>'
+      const disconnect=service.can_disconnect
+      if(disconnect || service.can_connect){
+        const btn=document.createElement('button')
+        btn.textContent=disconnect?'Disconnect':'Connect'
+        btn.onclick=()=>action(btn,async()=>{
+          if(disconnect){
+            if(!confirm('Remove this workspace’s saved '+name+' connection?'))return
+            await call('oauth/'+key+'/disconnect',{})
+            await connect()
+          }else{
+            location.assign((await call('oauth/'+key+'/start',{})).url)
+          }
+        })
+        row.append(btn)
+      }
+      area.append(row)
+    }
+    const help=document.createElement('small')
+    help.textContent='Only host-enabled accounts and destinations can be used. All outgoing actions require a separate owner approval.'
+    area.append(help)
+  }
+
+  async function callback(){
+    const params=new URLSearchParams(location.search)
+    if(!params.has('state'))return
+    history.replaceState(null,'','/work')
+    if(!params.get('code'))throw Error('Connection cancelled. Reopen Connections to try again.')
+    await call('oauth/complete',{code:params.get('code'),state:params.get('state')})
+    document.getElementById('status').click()
+  }
+
+  async function show(job,parent){
+    const container=document.createElement('section')
+    container.className='delivery'
+    parent.after(container)
+    const path='jobs/'+job.id
+    const out=job.outcome
+    const records=document.createElement('div')
+    records.setAttribute('aria-live','polite')
+    container.innerHTML='<h3>External actions</h3>'
+    container.append(records)
+
+    async function refresh(){
+      const actions=await call(path)
+      records.replaceChildren()
+      for(const a of actions){
+        const box=document.createElement('article')
+        box.className='panel receipt'
+        const title=names[a.kind]
+        const sent=a.receipt?.verified && a.status==='verified'
+        box.innerHTML=`<div class="bar"><b>${title}</b><strong class="state">${esc(a.status)}</strong></div>
+          <p>From ${esc(a.account)}<br>To <b>${esc(a.target)}</b></p>
+          <details ${a.status==='preview'?'open':''}><summary>${esc(a.title||'Message')}</summary>
+            <pre dir="auto">${esc(a.body)}</pre><small>Fingerprint · ${esc(a.digest)}</small>
+          </details>
+          ${a.approved_by?'<p>Approved by '+esc(a.approved_by)+' · '+esc(new Date(a.approved_at).toLocaleString())+'</p>':''}
+          ${sent?'<b>Verified receipt · '+esc(a.receipt.id)+'</b> ':''}
+          ${a.error?'<p role="alert" class="blocked">'+esc(a.error)+'</p>':''}`
+        if(sent && a.kind==='github' && /^https:\/\/github\.com\//.test(a.receipt.url)){
+          const link=document.createElement('a')
+          link.href=a.receipt.url
+          link.target='_blank'
+          link.rel='noreferrer'
+          link.textContent='View issue ↗'
+          box.append(link)
+        }
+        if(a.status==='preview' && owner && a.creator===account.user_id){
+          const btn=document.createElement('button')
+          btn.className='action execute'
+          btn.textContent='Approve · '+buttons[a.kind]
+          btn.onclick=()=>action(btn,async()=>{
+            if(!confirm(buttons[a.kind]+' for '+a.target+' using '+a.account+'? This performs a real action.'))return
+            try{
+              await call(a.id+'/execute',{approve:true,digest:a.digest})
+            }finally{
+              await refresh()
+            }
+          })
+          box.append(btn)
+        }
+        records.append(box)
+      }
+      if(!actions.length && !owner)records.textContent='No deliveries recorded.'
+    }
+    await refresh()
+    if(!owner || !container.isConnected)return
+    const form=document.createElement('form')
+    form.className='panel proposal'
+    form.innerHTML=`<h2>Prepare an action</h2>
+      <p>Check the exact destination and text before you approve delivery.</p>
+      <label>Action<select name="kind">${Object.entries(names).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')}</select></label>
+      <label><span></span><input name="target" required maxlength="254" autocomplete="off"></label>
+      <label>Title or subject<input name="title" required maxlength="200"></label>
+      <label>Message<textarea rows="6" name="body" required maxlength="16000"></textarea></label>
+      <button type="submit">Preview action</button>`
+    const f=form.elements
+    f.title.value=job.brief.slice(0,200).replace(/[\r\n]/g,' ')
+    f.body.value=out.summary||out.drafts?.[0]?.draft||out.notes||''
+    if(out.drafts?.length>1){
+      const label=document.createElement('label')
+      label.textContent='Load draft'
+      const options=document.createElement('select')
+      out.drafts.forEach((d,i)=>options.add(new Option(d.profile.name,i)))
+      options.onchange=()=>{f.body.value=out.drafts[options.value].draft;f.target.value=''}
+      label.append(options)
+      form.querySelector('label').after(label)
+    }
+    f.kind.onchange=()=>{
+      const service=f.kind.value.split('_')[0]
+      const slack=service==='slack'
+      form.querySelector('span').textContent=targets[service]
+      f.target.value=''
+      f.target.type=service==='gmail'?'email':'text'
+      f.title.disabled=f.title.parentElement.hidden=slack
+      f.body.maxLength=slack?4000:16000
+    }
+    f.kind.onchange()
+    form.onsubmit=event=>{
+      event.preventDefault()
+      action(event.submitter,async()=>{
+        const result=await call(path,Object.fromEntries(new FormData(form)))
+        await refresh()
+        records.scrollIntoView({block:'start',behavior:'instant'})
+        if(result.status!=='preview')error(Error('This exact action was already recorded. Check its receipt.'))
+      })
+    }
+    container.append(form)
+  }
+  return {connect,callback,show}
+}

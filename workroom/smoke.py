@@ -13,6 +13,12 @@ def check():
     if register.read() != register.parse(example.read_text()):
         raise RuntimeError("Use a separate test profile with the example register. Never replace live authority.")
     with TemporaryDirectory() as directory, TestClient(create_app(directory), base_url="http://localhost") as client:
+        import secrets
+        code = (Path(directory) / "owner-setup.txt").read_text().strip()
+        client.post("/api/account/join", json=dict(code=code, email="test@example.org", name="Test",
+                                                  password=secrets.token_urlsafe(24))).raise_for_status()
+        client.headers["X-Workspace"] = "personal"
+
         def post(path, payload):
             r = client.post("/api/work/" + path, json=payload)
             r.raise_for_status()

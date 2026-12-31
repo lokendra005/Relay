@@ -101,3 +101,46 @@ def test_never_send_mentions_or_active_markup(body):
     with pytest.raises(ValueError):
         connected_slack.deliver(client, ACTION | {"body": body})
     client.call.assert_not_called()
+
+
+APP_ACK = {"message_link": LINK, "message_context": {"message_ts": ITEM.id, "channel_id": ITEM.target}}
+ATTRIBUTION = " *Sent using* <@UBOT123>"
+BOT = {"result": "User ID: UBOT123\nUsername: chatgpt\nReal Name: ChatGPT\nBot: Yes"}
+
+
+def test_message_context_and_app_attribution_are_verified_and_disclosed():
+    client = Mock()
+    post = thread(text=ACTION["body"] + ATTRIBUTION, app_id="A097V82EGG2")
+    client.call.side_effect = [APP_ACK, post, BOT]
+    saved = []
+    result = connected_slack.deliver(client, ACTION, saved.append)
+    assert saved == [dict(id=ITEM.id, url=LINK)]
+    assert result == dict(id=ITEM.id, url=LINK, verified=True, attribution="Sent using ChatGPT")
+    assert client.call.call_args_list[1:] == [READ, call("slack.slack_read_user_profile", user_id="UBOT123")]
+
+
+@pytest.mark.parametrize("changes", [
+    {"message_link": LINK.replace("C12345", "C99999")}, {"message_link": LINK + "?redirect=test"},
+    {"message_link": LINK[:-1] + "8"}, {"message_context": None}, {"error": "failed"},
+    {"message_context": {"message_ts": "9.1", "channel_id": ITEM.target}},
+    {"message_context": {"message_ts": ITEM.id, "channel_id": "C99999"}},
+    {"ts": ITEM.id, "channel": "C99999"},
+])
+def test_message_context_must_agree_with_provider_link(changes):
+    with pytest.raises(ValueError):
+        connected_slack.reference(APP_ACK | changes, ITEM.target)
+
+
+@pytest.mark.parametrize("values,profile", [
+    (dict(app_id="OTHER"), BOT), (dict(edited={"ts": "9.9"}), BOT), (dict(files=[{}]), BOT),
+    (dict(text=ACTION["body"] + "extra" + ATTRIBUTION), BOT),
+    (dict(text=ACTION["body"] + ATTRIBUTION + "extra"), BOT),
+    ({}, {"result": BOT["result"].replace("UBOT123", "UOTHER")}),
+    ({}, {"result": BOT["result"].replace("Yes", "No")}),
+    ({}, {"result": BOT["result"].replace("chatgpt", "another")}),
+])
+def test_slack_rejects_false_attribution_modified_content_or_bot(values, profile):
+    client = Mock()
+    client.call.side_effect = [APP_ACK, thread(**(dict(text=ACTION["body"] + ATTRIBUTION, app_id="A097V82EGG2") | values)), profile]
+    with pytest.raises(ValueError):
+        connected_slack.deliver(client, ACTION)

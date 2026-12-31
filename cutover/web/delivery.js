@@ -99,13 +99,17 @@ export function delivery({api,action,esc,account,error}){
           </details>
           ${a.approved_by?'<p>Approved by '+esc(a.approved_by)+' · '+esc(new Date(a.approved_at).toLocaleString())+'</p>':''}
           ${sent?'<b>Verified receipt · '+esc(a.receipt.id)+'</b> ':''}
+          ${a.kind==='slack' && a.via==='codex_apps' && a.status==='preview'?'<p>Slack may append “Sent using ChatGPT” to this message.</p>':''}
+          ${sent && a.receipt.attribution?'<p>Slack appended “'+esc(a.receipt.attribution)+'”.</p>':''}
           ${a.error?'<p role="alert" class="blocked">'+esc(a.error)+'</p>':''}`
-        if(sent && a.kind==='github' && /^https:\/\/github\.com\//.test(a.receipt.url)){
+        const github=sent && a.kind==='github' && /^https:\/\/github\.com\//.test(a.receipt.url)
+        const slack=sent && a.kind==='slack' && /^https:\/\/(?:[a-z0-9-]+\.)?slack\.com\/archives\/[CGD][A-Z0-9]+\/p[0-9]{16}$/.test(a.receipt.url)
+        if(github || slack){
           const link=document.createElement('a')
           link.href=a.receipt.url
           link.target='_blank'
           link.rel='noreferrer'
-          link.textContent='View issue ↗'
+          link.textContent=github?'View issue ↗':'View Slack message ↗'
           box.append(link)
         }
         if(a.status==='uncertain' && a.via==='codex_apps' && a.receipt?.id && owner && a.creator===account.user_id){

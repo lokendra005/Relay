@@ -175,3 +175,25 @@ def test_role_or_superseded_draft_cannot_supply_a_missing_csv_total(monkeypatch)
     req.mode = "sequential"
     state, out = teams.run(None, req, [], lambda *args: None)
     assert state == "blocked" and "omits" in out["missing"][0]
+
+
+@pytest.mark.parametrize("mode", ["sequential", "parallel"])
+def test_each_agent_must_state_the_verified_total_before_handoff(monkeypatch, mode):
+    from workroom import teams
+    req = General(channel="general", brief="Reconcile the invoices in INR", mode=mode,
+                  total_column="net", context="net\n39250.50\n-1000.25",
+                  assignments=[dict(role=r, task="Report the net total") for r in ("Analyst", "Reviewer")])
+    called = []
+
+    def answer(settings, assignment, packet):
+        called.append(assignment.role)
+        if assignment.role == "Analyst":
+            return "The sum is INR 90,000.00. Old amount was 38,250.25."
+        return "Total: INR 38,250.25."
+
+    monkeypatch.setattr(teams, "specialize", answer)
+    state, result = teams.run(None, req, [], lambda *args: None)
+    assert state == "blocked"
+    assert result["agents"][0]["state"] == "waiting"
+    assert "Analyst" in result["missing"][0]
+    assert len(called) == (1 if mode == "sequential" else 2)

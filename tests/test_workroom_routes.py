@@ -147,3 +147,19 @@ def test_overloaded_queue_refuses_work_until_slot_released(client, tmp_path):
     assert len(db.jobs()) == 12
     db.cancel(keys[0])
     assert client.post("/api/work/jobs", json=data).status_code == 202
+
+
+def test_discussion_requires_explicit_approved_run(client, tmp_path, monkeypatch):
+    from workroom.journal import Journal
+    db = Journal(tmp_path)
+    key = db.create("general", "New guidance", {"context": "private data"})
+    db.start(key)
+    db.finish(key, "review", {"summary": "internal summary"})
+    path = f"/api/work/jobs/{key}/discuss"
+    assert client.post(path, json={}).status_code == 409
+    db.decide(key, True, "Kim", "notes")
+    sent = []
+    monkeypatch.setattr("workroom.routes.Settings.load", lambda: None)
+    monkeypatch.setattr("workroom.routes.knuten.post", lambda s, ch, body: sent.append((ch, body)) or "id")
+    assert client.post(path, json={}).status_code == 201
+    assert sent == [("general", f"Relay review {key} · New guidance\nApproved by Kim")]

@@ -19,3 +19,19 @@ def test_private_settings(settings):
     assert (home() / "connections.json").stat().st_mode & 0o077 == 0
     with pytest.raises(FileExistsError):
         settings.save()
+
+
+def test_memory_is_scoped_to_channel_and_workspace(settings, monkeypatch):
+    import httpx
+    from workroom.knuten import memories
+
+    def get(self, url, params):
+        assert params["channel_id"] == str(settings.sales)
+        assert params["status"] == "active"
+        assert self.headers["Authorization"].startswith("Bearer knuten_")
+        return httpx.Response(200, request=httpx.Request("GET", "http://localhost"), json={"data": [
+            {"workspace_id": str(uuid4())},
+            {"workspace_id": str(settings.workspace), "title": "Audience", "id": "a", "summary": "Dev tools"},
+        ]})
+    monkeypatch.setattr(httpx.Client, "get", get)
+    assert memories(settings, "sales") == [{"id": "a", "title": "Audience", "summary": "Dev tools"}]

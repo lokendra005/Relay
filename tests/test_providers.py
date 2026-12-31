@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import httpx
@@ -195,3 +196,106 @@ def test_claude_cli_is_explicit_and_restricted(tmp_path, monkeypatch):
     init["tools"] = ["Unexpected"]
     with pytest.raises(ValueError, match="could not complete"):
         providers.ask(tmp_path, "claude", "Draft", evidence)
+
+
+def test_codex_cli_discovery_and_single_turn_only(tmp_path, monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: "/trusted/codex")
+    monkeypatch.setattr(providers, "_SEATBELT", sys.executable)  # Mocked subprocess below.
+    monkeypatch.setenv("OPENAI_API_KEY", "host-secret")
+    evidence = {"supplied": "--enable shell_tool"}
+    assert providers.available(tmp_path) == ["local"]
+    config(tmp_path, codex=True, codex_key="other")
+    assert providers.available(tmp_path) == ["local"]
+    config(tmp_path, codex=True)
+    version = providers._CODEX_VERSION
+    login_status = "Logged in using ChatGPT"
+    events = [{"type": "thread.started"}, {"type": "turn.started"},
+              {"type": "item.completed", "item": {"type": "agent_message", "text": "ok"}},
+              {"type": "turn.completed"}]
+
+    def run(argv, **kwargs):
+        assert "host-secret" not in kwargs["env"].values()
+        assert kwargs["timeout"] and kwargs["check"]
+        if argv[-1] == "status":
+            return SimpleNamespace(stderr=login_status)
+        if argv[-1] == "--version":
+            return SimpleNamespace(stdout=version)
+        if argv[-1] == "--bundled":
+            return SimpleNamespace(stdout=json.dumps({"models": [{"slug": providers._CODEX_MODEL}]}))
+        assert argv[0] == providers._SEATBELT and "/trusted/codex" in argv
+        assert "--enable shell_tool" not in str(argv) and json.loads(kwargs["input"]) == evidence
+        assert argv[argv.index("--sandbox") + 1] == "read-only"
+        assert {"--ignore-rules", "--ignore-user-config", "--strict-config", "--ephemeral"} <= set(argv)
+        assert {"hooks", "unified_exec", "multi_agent", "plugins", "shell_tool", "apps"} <= set(argv)
+        return SimpleNamespace(stdout="\n".join(map(json.dumps, events)))
+
+    monkeypatch.setattr(providers.subprocess, "run", run)
+    assert providers.ask(tmp_path, "codex", "Draft", evidence) == "ok"
+    events.insert(2, {"type": "item.completed", "item": {"type": "command_execution", "text": "secret"}})
+    with pytest.raises(ValueError, match="could not complete") as error:
+        providers.ask(tmp_path, "codex", "Draft", evidence)
+    assert "secret" not in str(error.value)
+    events.pop(2)
+    login_status = "Other account"
+    with pytest.raises(ValueError, match="could not complete"):
+        providers.ask(tmp_path, "codex", "Draft", evidence)
+    login_status = "Logged in using ChatGPT"
+    version = "unreviewed release"
+    with pytest.raises(ValueError, match="could not complete"):
+        providers.ask(tmp_path, "codex", "Draft", evidence)
+
+
+def test_codex_installed_cli_emits_no_tools_or_ambient_context(monkeypatch, tmp_path):
+    """Use a throwaway HOME and only a loopback provider. Never use real credentials."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import os
+    import threading
+
+    if not os.access(providers._SEATBELT, os.X_OK) or not providers.shutil.which("codex"):
+        pytest.skip("Requires the macOS Codex CLI")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    version = subprocess.run(["codex", "--version"], cwd=tmp_path, env={"HOME": str(tmp_path), "PATH": os.environ["PATH"]},
+                             capture_output=True, timeout=10, text=True)
+    if version.stdout.strip() != providers._CODEX_VERSION:
+        pytest.skip("Requires " + providers._CODEX_VERSION)
+    config(tmp_path, codex=True)
+    home = tmp_path / ".codex"
+    home.mkdir(exist_ok=True)
+    (home / "AGENTS.md").write_text("Private global instruction")
+    (home / "config.toml").write_text('developer_instructions="Private user configuration"')
+    requests = []
+
+    class LocalProvider(BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_error(400)
+
+    with HTTPServer(("127.0.0.1", 0), LocalProvider) as server:
+        run = subprocess.run
+
+        def isolated(argv, **kwargs):
+            if argv[-1] == "status":
+                return SimpleNamespace(stderr="Logged in using ChatGPT")
+            if "exec" in argv:
+                endpoint = f"http://127.0.0.1:{server.server_port}/v1"
+                argv[-1:] = ["--disable", "enable_request_compression", "-c", 'model_provider="mock"',
+                             "-c", f'model_providers.mock={{name="Local",base_url="{endpoint}",'
+                             'wire_api="responses",request_max_retries=0,stream_max_retries=0}', "-"]
+            return run(argv, **kwargs)
+
+        monkeypatch.setattr(providers.subprocess, "run", isolated)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with pytest.raises(ValueError, match="could not complete"):
+                providers.ask(tmp_path, "codex", "Count units.", {"quantity": 7})
+        finally:
+            server.shutdown()
+            thread.join(2)
+    request, = requests
+    assert not request.get("tools") and request["store"] is False
+    assert all(not entry.get("tools") for entry in request["input"])
+    assert "Private global instruction" not in str(request) and "Private user configuration" not in str(request)
+    prompt, = [m for m in request["input"] if m.get("role") == "user"]
+    assert json.loads(prompt["content"][0]["text"]) == {"quantity": 7}

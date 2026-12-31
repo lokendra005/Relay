@@ -27,15 +27,38 @@ Replace the placeholders and omit any entries you do not need.
 | Assignment | Backend |
 | --- | --- |
 | `local` | The local model configured in Connections |
-| `codex` | [GPT-5.3-Codex](https://developers.openai.com/api/docs/models/gpt-5.3-codex) through OpenAI Responses |
+| `codex` | Codex CLI with ChatGPT on an opted-in Mac, or [GPT-5.3-Codex](https://developers.openai.com/api/docs/models/gpt-5.3-codex) through OpenAI Responses |
 | `openai` | GPT-5.4 mini through [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create/) |
 | `claude` | Claude Sonnet 5.6 through [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create) |
 
-The Codex integration uses the API because the host CLI has no verified
-switch to disable every tool. A Codex desktop login alone cannot enable it.
+### Local Codex sign-in on a trusted Mac
+
+For a trusted Personal workspace, the operator can replace `codex_key` with `"codex": true`
+to run [Codex CLI](https://developers.openai.com/codex/noninteractive/) using
+the host account's ChatGPT subscription. Check `codex --version` and
+`codex login status` as that account. Use `codex login` if required. Never
+copy login tokens into Knotshift. Keep the other enabled providers in the file.
+Setting both Codex options disables Codex. This option still sends the
+approved brief to OpenAI and uses the host account's quota.
+
+The text worker requires macOS with `/usr/bin/sandbox-exec`, Codex CLI
+`0.153.4`, ChatGPT login and access to its bundled `gpt-5.6-luna` model.
+It runs in a temporary directory, limits the model's tool catalog to zero,
+blocks global AGENTS.md, disables hooks, plugins, shell, search and delegation,
+and accepts only one completed text answer. The login and installed CLI
+must be trusted. Use an API key for shared infrastructure or an unsupported
+CLI version. Before changing the pinned CLI version or model, run the
+loopback test in `tests/test_providers.py` to verify the request contains
+no tools or unrequested instructions, then run a synthetic handoff.
+
+### API model lifetime
+
+For the `codex_key` API path,
 OpenAI lists [April 1, 2027 as the shutdown date for GPT-5.3-Codex](https://developers.openai.com/api/docs/deprecations).
 Plan a migration before that date. The app will never silently substitute
 another provider.
+
+### Local Claude sign-in
 
 For a trusted personal desktop, the administrator can replace `claude_key`
 with `"claude": true` to opt into the host's signed-in

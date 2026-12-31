@@ -35,3 +35,15 @@ def test_stopping_and_restart_do_not_replay_work(tmp_path):
     assert j.start(b)
     j.recover()
     assert [j.read(i)["status"] for i in (a, b, c)] == ["cancelled", "failed", "failed"]
+
+
+@pytest.mark.parametrize("status", ["review", "failed", "blocked"])
+def test_human_decision_applies_to_one_reviewable_draft(tmp_path, status):
+    j = Journal(tmp_path)
+    key = j.create("sales", "Find leads", {})
+    j.start(key)
+    j.finish(key, status, {"draft": "version one"})
+    assert j.decide(key, True, "Jo", "Read it") == (status == "review")
+    assert not j.decide(key, False, "Kay", "stale")
+    if status == "review":
+        assert j.read(key)["decision"]["reviewer"] == "Jo"

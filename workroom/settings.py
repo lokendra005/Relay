@@ -1,11 +1,13 @@
 """Local credentials stay outside the checkout and never enter API responses."""
 import json
 import os
-from threading import Lock
+import stat
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from uuid import UUID
+from tempfile import NamedTemporaryFile
+from threading import Lock
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
@@ -33,27 +35,94 @@ def register_root():
     return home() if personal else root
 
 
+_RESOURCES = ("workspace", "general", "sales", "procurement")
+
+
+def _checkpoint(path, state):
+    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
+        pending = Path(f.name)
+        try:
+            json.dump(state, f)
+            f.flush()
+            os.fsync(f.fileno())
+            pending.replace(path)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
+def _read_channels(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as f:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_size > 4096:
+            raise ValueError("Invalid Knuten mapping.")
+        return json.load(f)
+
+
+def _validated_ids(settings, ids):
+    # Accept only a prefix of the provisioning sequence. A partial mapping must
+    # never be passed to model_copy, which would retain missing personal IDs.
+    if set(ids) != set(_RESOURCES[:len(ids)]):
+        raise ValueError("Invalid Knuten resources.")
+    parsed = {k: UUID(v) for k, v in ids.items()}
+    reserved = {getattr(settings, k) for k in _RESOURCES} | {UUID(int=0)}
+    if len(set(parsed.values())) != len(parsed) or reserved.intersection(parsed.values()):
+        raise ValueError("Knuten resources must belong to a separate workspace.")
+    return parsed
+
+
+def _provision(client, name, body, recover):
+    route = "workspaces" if name == "workspace" else "channels"
+    if recover:
+        # A previous POST may have succeeded despite a timeout or interrupted
+        # checkpoint. Never adopt an unrelated workspace by display name.
+        params = {} if name == "workspace" else {"workspace_id": body["workspace_id"]}
+        rows = client.get(route, params=params).raise_for_status().json()["data"]
+        if not isinstance(rows, list):
+            raise ValueError("Knuten did not return its resource list.")
+        candidates = [row for row in rows if row.get("description") == body["description"]]
+        if candidates:
+            candidate, = candidates
+            if (any(candidate[k] != v for k, v in body.items())
+                    or (name == "workspace" and candidate["role"] != "owner")):
+                raise ValueError("Unexpected Knuten resource.")
+            return candidate["id"]
+    item = client.post(route, json=body).raise_for_status().json()["data"]
+    if (any(k in item and item[k] != v for k, v in body.items())
+            or (name == "workspace" and item.get("role", "owner") != "owner")):
+        raise ValueError("Unexpected Knuten resource.")
+    return item["id"]
+
+
 def _channels(settings, root):
     from .knuten import connect
     path = root / "channels.json"
     with _setup_lock:
-        if path.is_file():
-            ids = json.loads(path.read_bytes())
-        else:
-            with connect(settings) as client:
-                def create(route, **body):
-                    return client.post(route, json=body).raise_for_status().json()["data"]["id"]
-
-                workspace = create("workspaces", name="Knotlane " + root.name)
-                ids = {"workspace": workspace}
-                for name in ("general", "sales", "procurement"):
-                    ids[name] = create("channels", name=name, visibility="private", workspace_id=workspace)
-            pending = path.with_suffix(".tmp")
-            pending.write_text(json.dumps(ids))
-            pending.replace(path)
-    if not isinstance(ids, dict) or set(ids) != {"workspace", "general", "sales", "procurement"}:
-        raise ValueError("Incomplete Knuten workspace.")
-    return {name: UUID(value) for name, value in ids.items()}
+        try:
+            state = _read_channels(path)
+            recover = True
+        except FileNotFoundError:
+            state = {"tenant": root.name, "setup": uuid4().hex}
+            _checkpoint(path, state)
+            recover = False
+        if not isinstance(state, dict) or state.get("tenant", root.name) != root.name:
+            raise ValueError("Invalid Knuten tenant.")
+        ids = {k: v for k, v in state.items() if k not in ("tenant", "setup")}
+        parsed = _validated_ids(settings, ids)
+        if len(ids) == len(_RESOURCES):
+            return parsed  # Also accepts legacy complete mappings without metadata.
+        if state.get("tenant") != root.name or UUID(state["setup"]).hex != state["setup"]:
+            raise ValueError("Incomplete Knuten workspace.")
+        with connect(settings) as client:
+            for name in _RESOURCES[len(ids):]:
+                body = (dict(name="Knotshift " + root.name) if name == "workspace" else
+                        dict(name=name, visibility="private", workspace_id=ids["workspace"]))
+                body["description"] = f"Knotshift {state['setup']} {name}"
+                ids[name] = _provision(client, name, body, recover)
+                parsed = _validated_ids(settings, ids)
+                _checkpoint(path, state | ids)
+                recover = False
+        return parsed
 
 
 class Settings(BaseModel):

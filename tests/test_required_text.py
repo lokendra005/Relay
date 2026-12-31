@@ -188,3 +188,44 @@ def test_repeated_count_mismatch_is_blocked(monkeypatch):
     monkeypatch.setattr(teams, "generate", lambda *a: "K-218 needs a technician review.")
     state, out = teams.run(None, request, [WARRANTY], lambda *a: None)
     assert state == "blocked" and "Found 1" in out["missing"][0]
+
+
+@pytest.mark.parametrize("state", ["changed", "cancelled", "unchanged"])
+def test_queued_parallel_specialists_refresh_only_before_dispatch(monkeypatch, state):
+    from threading import Event
+
+    decision = dict(WARRANTY, summary="Required text: K-218")
+    started = {"Writer": Event(), "Editor": Event()}
+    cancelled = Event()
+    calls, reads = [], []
+
+    def specialize(settings, assignment, packet):
+        calls.append(assignment.role)
+        if assignment.role in started:
+            started[assignment.role].set()
+            assert all(event.wait(3) for event in started.values())
+        return "Case K-218 is pending."
+
+    def memories(settings, channel):
+        assert all(event.is_set() for event in started.values())
+        reads.append(channel)
+        if state == "cancelled":
+            cancelled.set()  # The run stopped while the queued worker was refreshing memory.
+        return [dict(decision, summary="Stop work.")] if state == "changed" else [decision]
+
+    def record(*args):
+        if cancelled.is_set():
+            raise InterruptedError("This run is no longer active.")
+
+    monkeypatch.setattr(teams, "specialize", specialize)
+    monkeypatch.setattr(teams.knuten, "memories", memories)
+    request = brief("Writer", "Editor", "Analyst", "Reviewer")
+    if state == "unchanged":
+        assert teams.run(None, request, [decision], record)[0] == "review"
+        assert reads == ["general", "general"]
+        assert len(calls) == 4
+    else:
+        with pytest.raises(ValueError if state == "changed" else InterruptedError):
+            teams.run(None, request, [decision], record)
+        assert reads
+        assert sorted(calls) == ["Editor", "Writer"]

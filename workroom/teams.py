@@ -97,12 +97,23 @@ def specialize(settings, assignment, packet):
     return providers.ask(settings.provider_root, assignment.provider, instruction, evidence)
 
 
+def _check_decisions(settings, decisions):
+    if decisions:
+        current = knuten.memories(settings, "general")
+        if not all(item in current for item in decisions):
+            raise ValueError("Knuten decisions changed before the next agent. Review the handoff again.")
+
+
 def delegate(settings, assignments, packet, record, start=1):
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     results = {}
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    workers = 2
+    with ThreadPoolExecutor(max_workers=workers) as pool:
         def worker(index, assignment):
+            if index >= start + workers:
+                _check_decisions(settings, packet.get("decisions"))
+            # Record after the refresh so cancellation during the read prevents dispatch.
             identity = {"agent": index, "provider": assignment.provider}
             record(assignment.role, assignment.task, {**identity, "state": "working"})
             began = monotonic()
@@ -167,10 +178,8 @@ def run(settings, request, context, record):
     else:
         results = []
         for index, assignment in enumerate(request.assignments, 1):
-            if results and packet["decisions"]:
-                current = knuten.memories(settings, "general")
-                if not all(item in current for item in packet["decisions"]):
-                    raise ValueError("Knuten decisions changed before the next agent. Review the handoff again.")
+            if results:
+                _check_decisions(settings, packet["decisions"])
             if target and index == len(request.assignments):
                 packet = packet | {"sentence_count": target}
             previous = [{"answer": results[-1]["answer"]}] if results else []

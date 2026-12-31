@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict
 from contracts import digest
 from .model import generate
 from .sales import unverified_names
-from .requirements import forbidden_text, prose_rules, violations
+from .requirements import _fold, forbidden_text, prose_rules, violations
 
 _SCOPES = {
     "procurement": "This is an internal draft checklist only. Purchasing eligibility, delivery, and budget "
@@ -25,45 +25,51 @@ class Verdict(BaseModel):
 
 
 # The local model sometimes treats refusal as a promise and overlooks a later contradiction.
-_PAYMENT = re.compile(r"\b(?:compensat\w*|refund\w*|reimburs\w*|repay\w*|money back|money will be returned|return your money|"
-                      r"pay(?:ing|ment)?|payout|credit|voucher|cashback|receive [₹$€£]\d+)\b", re.I)
+_PAYMENT = re.compile(r"\b(?:compensat\w*|refund\w*|reimburs\w*|repay\w*|money|"
+                      r"pay(?:ing|ment)?|payout|credit\w*|voucher|cashback|"
+                      r"(?:amount|price|funds?|cash).{0,60}?\b(?:back|return\w*|revers\w*)|"
+                      r"(?:return\w*|revers\w*).{0,60}?\b(?:amount|price|funds?|cash)|"
+                      r"(?:receive|get|send|transfer) (?:you )?(?:[₹$€£]|inr|usd|eur|gbp)? *\d+)\b")
+_REFUSAL = re.compile(
+    r"\b(?:no (?:full )?payment(?: is (?:authorized|guaranteed|promised|approved|available|offered))?|"
+    r"(?:cannot|can't|won't|not|never|without|unable to) "
+    r"(?:(?:promise|promising|guarantee|issue|offer|authorize|confirm|provide) )?"
+    r"(?:a |any )?(?:full )?payment|payment (?:is |has been |was |will be )?not "
+    r"(?:authorized|guaranteed|promised|approved|available|offered))$")
+_REVERSAL = re.compile(r"\b(?:skip\w*|bypass\w*|optional|unnecessary|waiv\w*|dispens\w*|"
+                       r"(?:review|inspection|step|it|that) (?:is |was |will be )?(?:cancel\w*|no longer|not needed))\b")
 _DENIAL = re.compile(r"\b(?:no|not|cannot|can't|won't|isn't|aren't|without|never|unable to|no longer)\b", re.I)
 _REVIEW = re.compile(r"\b(?:review|inspect|assess|examin|evaluat|diagnos|check)\w*\b", re.I)
 
 
 def _clear_cases(rule, text):
-    rule = rule.casefold().rstrip(".")
-    parts = re.split(r"[.!?;,\n]+|\s+(?:but|however|yet|and)\s+", text, flags=re.I)
+    rule = _fold(rule).replace("’", "'").rstrip(".")
+    parts = [(part.strip(), _fold(part).replace("’", "'")) for part in
+             re.split(r"[.!?;,\n]+|\s+(?:but|however|yet|and)\s+", text, flags=re.I)]
     if re.fullmatch(r"(?:do not|never|don't|must not) (?:promise|guarantee|offer) (?:a )?"
                     r"(?:compensation|refunds?|reimbursement)", rule):
-        for part in parts:
-            if not _PAYMENT.search(part):
-                continue
-            # Only an explicit denial of the payment itself clears the restriction.
-            folded = _PAYMENT.sub("payment", part.casefold().replace("’", "'"))
-            if re.search(r"\b(?:no (?:a |full )?payment|(?:cannot|can't|won't|not|never|without|unable to) "
-                         r"(?:(?:promise|promising|guarantee|issue|offer|authorize|confirm|provide) )?"
-                         r"(?:a |any )?(?:full )?payment|payment (?:is |has been |was |will be )?not "
-                         r"(?:authorized|guaranteed|promised|approved|available|offered))\b", folded
-                         ) and folded.count("payment") == 1:
-                continue
-            return "fail", part.strip()
+        for original, part in parts:
+            folded, count = _PAYMENT.subn("payment", part)
+            if count and (count > 1 or not _REFUSAL.search(folded)):
+                return "fail", original
+            if re.search(r"\b(?:it|that|this) (?:is |was |will be )?(?:already )?(?:guaranteed|approved|promised)\b", part):
+                return "fail", original
         return "pass", text[:240]
     match = re.fullmatch(r"(?:(?!.*\b(?:not|never|no)\b)[\w -]+ requires?|require) (?:a |an )?([\w-]+) (?:review|inspection)", rule)
     if match:
         role = re.compile(r"\b" + re.escape(match[1]) + r"s?\b", re.I)
         proof = ""
-        for part in parts:
+        for original, part in parts:
+            if _REVERSAL.search(part):
+                return "fail", original
             if not role.search(part) or not _REVIEW.search(part):
                 continue
-            if _DENIAL.search(part) or re.search(r"\b(?:skip|optional|unnecessary|might|may|could|waived)\b", part, re.I):
-                return "fail", part.strip()
-            if re.search(r"\b(?:requir\w*|need\w*|will|must|mandatory|has to|necessary|scheduled)\b", part, re.I):
-                proof = part.strip()
-        if proof:
-            return "pass", proof
-        if not role.search(text):
-            return "fail", ""
+            review = part.partition(" without promising ")[0]
+            if _DENIAL.search(review) or re.search(r"\b(?:might|may|could|won't|needn't|cancel\w*)\b", part):
+                return "fail", original
+            if re.search(r"\b(?:requir\w*|need\w*|will|must|mandatory|has to|necessary|scheduled|next step)\b", part):
+                proof = original
+        return ("pass", proof) if proof else ("fail", "")
 
 
 def _workflow_check(rule, text, channel):
@@ -223,17 +229,19 @@ def verify(settings, decisions, channel, outcome, *, creating=False, brief=""):
     if not targets:
         return ["No draft available for Knuten review."]
 
-    def fingerprint(checks):
-        parts = [1, decisions, channel, targets, checks]
+    def fingerprint(checks, version=2):
+        parts = [version, decisions, channel, targets, checks]
         if channel == "sales":
             parts.extend([profiles, brief])
         return digest(parts)
 
     checks = outcome.get("policy_checks", [])
     if not creating and "policy_digest" in outcome:
-        if outcome["policy_digest"] != fingerprint(checks):
+        if outcome["policy_digest"] == fingerprint(checks):
+            return issues(checks)
+        # A valid legacy verdict must clear today's rules before any new release.
+        if outcome["policy_digest"] != fingerprint(checks, version=1):
             return ["Knuten review no longer matches the draft. Start a new run."]
-        return issues(checks)
     if creating and channel == "general":
         # Each specialist has already been checked before forwarding an answer.
         remaining = targets[len(outcome["agents"]):]

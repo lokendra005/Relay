@@ -244,7 +244,7 @@ def test_final_approval_rechecks_policy_on_the_entire_email(tmp_path, actor, pro
     def review(settings, rules, text, source, channel="general"):
         assert rules == [rule] and channel == "general"
         calls.append(text)
-        status = "pass" if len(calls) == 1 else "uncertain"
+        status = "pass" if len(calls) <= 2 else "uncertain"
         return [dict(source=source, rule=rule, status=status, evidence="")]
 
     monkeypatch.setattr("workroom.actions.Settings.load", lambda: None)
@@ -254,7 +254,39 @@ def test_final_approval_rechecks_policy_on_the_entire_email(tmp_path, actor, pro
     preview = web.post(url, json=action).raise_for_status().json()
     denied = execute(web, preview)
     assert denied.status_code == 409 and rule in denied.json()["detail"]
-    assert calls == [action["title"] + "\n" + action["body"]] * 2
+    message = action["title"] + "\n" + action["body"]
+    assert calls == [message, action["body"], message]
+    assert web.get(url).json() == [preview] and not provider.writes
+
+
+def test_required_review_cannot_be_supplied_only_in_subject(tmp_path, actor, provider, monkeypatch):
+    monkeypatch.setattr("workroom.actions.Settings.load", lambda: None)
+    web = client(tmp_path, actor, lambda job: [])
+    url = run(tmp_path, policy="Returns require a technician review.")
+    action = EMAIL | dict(title="A technician review is required", body="Your case is open.")
+    assert web.post(url, json=action).status_code == 409
+    assert web.get(url).json() == [] and not provider.writes
+
+
+def test_policy_change_during_connection_blocks_claim(tmp_path, actor, provider, monkeypatch):
+    stale = False
+
+    def check(job):
+        if stale:
+            raise HTTPException(409, "Source changed")
+
+    web = client(tmp_path, actor, check)
+    url = run(tmp_path)
+    preview = web.post(url, json=ISSUE).raise_for_status().json()
+    connect = connectors.connect
+
+    def changed(*args, **kwargs):
+        nonlocal stale
+        stale = True
+        return connect(*args, **kwargs)
+
+    monkeypatch.setattr(connectors, "connect", changed)
+    assert execute(web, preview).status_code == 409
     assert web.get(url).json() == [preview] and not provider.writes
 
 

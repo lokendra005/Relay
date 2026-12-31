@@ -107,11 +107,13 @@ def routes(root, principal, preflight=None):
                     raise HTTPException(409, issue + " Revise the message.")
                 decisions = next((s["detail"] for s in job["steps"] if s["actor"] == "Knuten"), [])
                 if decisions:
-                    message = title + "\n" + body if title else body
-                    checks = policy.screen(Settings.load(), decisions, message, "Message", job["channel"])
-                    failures = policy.issues(checks)
-                    if failures:
-                        raise HTTPException(409, failures[0] + ". Revise the message.")
+                    settings = Settings.load()
+                    # A subject can contradict the body, but cannot supply a missing obligation.
+                    for text in ([title + "\n" + body, body] if title else [body]):
+                        checks = policy.screen(settings, decisions, text, "Message", job["channel"])
+                        failures = policy.issues(checks)
+                        if failures:
+                            raise HTTPException(409, failures[0] + ". Revise the message.")
         return job
 
     def fingerprint(job, actor, payload):
@@ -237,6 +239,9 @@ def routes(root, principal, preflight=None):
             if (via != payload.get("via") or account != payload["account"]
                     or fingerprint(job, actor, payload) != request.digest):
                 raise HTTPException(409, "The account or reviewed work changed. Preview again.")
+            if preflight:
+                # The model review and provider connection can take long enough for policy to change.
+                preflight(job)
             # Commit the claim before any write to a provider. Even after a crash,
             # this exact action must never be automatically dispatched a second time.
             with journal.db() as db:

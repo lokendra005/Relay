@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relay · Payables review</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="review.css">
+  <script src="review.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <img src="mark.svg" width="31" height="31" alt="">
+      <strong>Relay</strong>
+      <span class="product">Cutover</span>
+      <span class="local">On this device</span>
+      <button data-action="new" class="mint">＋ New review</button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="error" role="alert" hidden></div>
+    <section id="heading" aria-label="Review controls"></section>
+    <section id="verdict" aria-label="Check results" aria-live="polite">Checking exports…</section>
+    <section id="records" aria-label="Review evidence">
+      <div class="toolbar">
+        <nav aria-label="Review sections"></nav>
+        <div id="tools">
+          <input type="search" id="search" aria-label="Search invoices or suppliers" placeholder="Invoice or supplier">
+          <select id="filter" aria-label="Invoice status">
+            <option>All invoices</option><option>Open</option><option>New issue</option><option>Resolved</option><option>Verified</option>
+          </select>
+        </div>
+      </div>
+      <div id="content"></div>
+    </section>
+    <footer>Relay Cutover <span>Read-only comparison · No changes to your ERP</span></footer>
+  </main>
+  <dialog aria-labelledby="dialog-title"><article></article></dialog>
+  <div id="notice" role="status" hidden></div>
+</body>
+</html>

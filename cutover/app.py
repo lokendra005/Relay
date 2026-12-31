@@ -1,0 +1,261 @@
+"""Local-only review journal. Isolated from the agent console and sandbox."""
+import csv
+import io
+import json
+import os
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from contracts import Conflict, Invalid, NotFound, RelayError, canonical, digest
+from journal import new_id
+from .checks import LEDGER, MAP, compare, parse
+
+WEB = Path(__file__).parent / "web"
+EXAMPLES = ("import.csv", "retry.csv", "corrected.csv")
+
+
+class Export(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    text: str = Field(max_length=4_194_304)
+    columns: dict[str, str] = Field(default_factory=dict, max_length=5)
+
+    def read(self, fields):
+        if not self.name.isprintable():
+            raise Invalid("Rename the file using printable characters.")
+        return parse(self.name, self.text, fields, self.columns)
+
+
+class Review(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    company: str = Field(min_length=1, max_length=90)
+    source: Export
+    approved: Export
+    target: Export
+
+
+class Recheck(BaseModel):
+    revision: int
+    target: Export
+
+
+class Approval(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    revision: int
+    reviewer: str = Field(min_length=1, max_length=80)
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def sample(revision):
+    if not 1 <= revision <= len(EXAMPLES):
+        raise NotFound("Unknown rehearsal.")
+
+    def read(name, fields):
+        return parse(name, (WEB / "examples" / name).read_text(), fields, {})
+
+    source, approved = read("source.csv", LEDGER), read("approved.csv", MAP)
+    result = None
+    for name in EXAMPLES[:revision]:
+        result = compare(source, approved, read(name, LEDGER), result)
+    return dict(result, id="sample", company="Aster Industries", revision=revision,
+                latest=len(EXAMPLES), created="Fictional rehearsal", reviewer=None)
+
+
+def packet(report):
+    def cell(value):
+        value = str(value)
+        return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
+
+    sheet = io.StringIO(newline="")
+    writer = csv.writer(sheet)
+    writer.writerow(["invoice_id", "issues", "change", "related_invoice", "source_lines",
+                     "approval_lines", "expected_supplier", "ERP_lines", "ERP_supplier",
+                     "source_amount", "ERP_amount", "source_currency", "ERP_currency",
+                     "source_due", "ERP_due"])
+    for row in report["items"]:
+        if not row["reasons"]:
+            continue
+        def values(side, key):
+            return " | ".join(str(r[key]) for r in row[side])
+        writer.writerow(map(cell, [row["id"], " / ".join(row["reasons"]), row["change"],
+                                   row.get("pair", ""), values("source", "line"),
+                                   values("mapping", "line"), row["expected"] or "",
+                                   values("target", "line"), values("target", "supplier_id"),
+                                   *(values(side, field) for field in LEDGER[2:]
+                                     for side in ("source", "target"))]))
+    status = "HOLD" if report["issues"] else "Reviewed" if report["reviewer"] else "Checks passed"
+    summary = [
+        f'Relay  /  {report["company"]}  /  Run {report["revision"]}',
+        f'{report["created"]}  |  {status}  |  {report["issues"]} open invoice IDs',
+        f'Reviewer record: {report["reviewer"] or "None"} {report.get("signed") or ""}',
+        "Applies only to this snapshot. Check the latest export before release.",
+        "Scope: invoice ID, approved supplier ID, outstanding amount, currency and due date.",
+        "Approval and export completeness require independent confirmation.",
+        "", "Evidence (file SHA-256)",
+        *(f'{f["name"]}  {f["sha256"]}' for f in report["files"]),
+        "", "Exceptions",
+        *(f'{r["id"]}  /  {", ".join(r["reasons"])}' for r in report["items"] if r["reasons"]),
+    ]
+    data = io.BytesIO()
+    with ZipFile(data, "w", ZIP_DEFLATED) as z:
+        z.writestr("review.txt", "\n".join(summary))
+        z.writestr("exceptions.csv", sheet.getvalue().encode("utf-8-sig"))
+        z.writestr("evidence.json", json.dumps(report, ensure_ascii=False, indent=2))
+    return Response(data.getvalue(), media_type="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="Relay-{report["id"]}-run-{report["revision"]}.zip"'})
+
+
+def create_app(directory=None):
+    root = Path(directory or os.getenv("RELAY_CUTOVER_DIR") or Path.home() / ".relay-cutover")
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+    def connect():
+        db = sqlite3.connect(root / "reviews.db", timeout=10)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA secure_delete=ON")
+        return db
+
+    with closing(connect()) as db:
+        db.executescript("""
+        CREATE TABLE IF NOT EXISTS reviews (
+          id TEXT PRIMARY KEY, company TEXT, source TEXT, approved TEXT);
+        CREATE TABLE IF NOT EXISTS runs (
+          id TEXT, revision INTEGER, created TEXT, fingerprint TEXT, result TEXT,
+          reviewer TEXT, signed TEXT, PRIMARY KEY(id, revision));
+        """)
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    @app.middleware("http")
+    async def local(request: Request, call_next):
+        origin = request.headers.get("origin")
+        if origin and origin != f'http://{request.headers.get("host")}':
+            return Response(status_code=403)
+        if request.method == "POST":
+            if request.headers.get("content-type") != "application/json":
+                return Response(status_code=415)
+            if int(request.headers.get("content-length", 0)) > 16_000_000:
+                return JSONResponse({"error": "Combined files exceed the request limit."}, 413)
+        response = await call_next(request)
+        response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                                 "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"})
+        return response
+
+    @app.exception_handler(RelayError)
+    async def report_error(request, exc):
+        return JSONResponse({"error": str(exc)}, exc.status)
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_input(request, exc):
+        return JSONResponse({"error": "Check required fields, lengths and the 4 MB file limit."}, 422)
+
+    def head(db, key):
+        row = db.execute("SELECT * FROM runs WHERE id=? ORDER BY revision DESC LIMIT 1", (key,)).fetchone()
+        if not row:
+            raise NotFound("Review no longer exists. Refresh the workspace.")
+        return row
+
+    def get_report(key, revision):
+        if key == "sample":
+            return sample(revision)
+        with closing(connect()) as db:
+            row = db.execute("""SELECT runs.*,company,(SELECT max(revision) FROM runs WHERE id=?) latest
+                FROM runs JOIN reviews USING(id) WHERE id=? AND revision=?""", (key, key, revision)).fetchone()
+            if not row:
+                raise NotFound("Run not found.")
+            fields = dict(row)
+            return json.loads(fields.pop("result")) | fields
+
+    @app.post("/api/columns")
+    def columns(body: Export):
+        try:
+            fields = next(csv.reader([body.text.removeprefix("\ufeff")], strict=True), [])
+        except csv.Error:
+            raise Invalid("Use a single line of comma-separated column headings.")
+        if not 1 <= len(fields) <= 150 or any(len(c) > 120 for c in fields):
+            raise Invalid("Check the CSV header. Use up to 150 columns.")
+        return [c.strip() for c in fields]
+
+    @app.get("/api/reviews")
+    def reviews():
+        with closing(connect()) as db:
+            return [dict(r) for r in db.execute("""SELECT id,company,max(revision) revision
+                FROM reviews JOIN runs USING(id) GROUP BY id ORDER BY max(runs.rowid) DESC""")]
+
+    @app.get("/api/reviews/{key}/{revision}")
+    def read(key: str, revision: int):
+        return get_report(key, revision)
+
+    @app.get("/api/reviews/{key}/{revision}/packet")
+    def download(key: str, revision: int):
+        return packet(get_report(key, revision))
+
+    def save(db, key, revision, result):
+        db.execute("INSERT INTO runs VALUES(?,?,?,?,?,NULL,NULL)",
+                   (key, revision, now(), digest(result["files"]), canonical(result)))
+        return dict(id=key, revision=revision)
+
+    @app.post("/api/reviews")
+    def start(body: Review):
+        source, approved = body.source.read(LEDGER), body.approved.read(MAP)
+        result = compare(source, approved, body.target.read(LEDGER))
+        key = new_id("ap")
+        with closing(connect()) as db, db:
+            db.execute("INSERT INTO reviews VALUES(?,?,?,?)",
+                       (key, body.company, canonical(source), canonical(approved)))
+            return save(db, key, 1, result)
+
+    @app.post("/api/reviews/{key}/recheck")
+    def recheck(key: str, body: Recheck):
+        target = body.target.read(LEDGER)
+        with closing(connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            last = head(db, key)
+            prior = json.loads(last["result"])
+            prev = prior["files"][2]
+            if all(prev[k] == target[k] for k in ("sha256", "columns")):
+                return dict(id=key, revision=last["revision"], unchanged=True)
+            if last["revision"] != body.revision:
+                raise Conflict("A newer run exists. Reload before rechecking.")
+            entry = db.execute("SELECT * FROM reviews WHERE id=?", (key,)).fetchone()
+            result = compare(json.loads(entry["source"]), json.loads(entry["approved"]), target, prior)
+            return save(db, key, body.revision + 1, result)
+
+    @app.post("/api/reviews/{key}/approve")
+    def approve(key: str, body: Approval):
+        with closing(connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            last = head(db, key)
+            if last["revision"] != body.revision or last["reviewer"]:
+                raise Conflict("This review changed. Reload before recording a decision.")
+            if json.loads(last["result"])["issues"]:
+                raise Conflict("Resolve every exception in a fresh export before approval.")
+            db.execute("UPDATE runs SET reviewer=?,signed=? WHERE id=? AND revision=?",
+                       (body.reviewer, now(), key, body.revision))
+            return dict(id=key, revision=body.revision)
+
+    @app.delete("/api/reviews/{key}/{revision}")
+    def remove(key: str, revision: int):
+        with closing(connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if head(db, key)["revision"] != revision:
+                raise Conflict("A newer run exists. Reload before removing.")
+            db.execute("DELETE FROM runs WHERE id=?", (key,))
+            db.execute("DELETE FROM reviews WHERE id=?", (key,))
+            return {}
+
+    app.mount("/", StaticFiles(directory=WEB, html=True))
+    return app

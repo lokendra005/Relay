@@ -50,3 +50,25 @@ def test_mobile_delegation_and_revision(page):
     page.click("#monitor")
     page.fill("#search", "handoff")
     assert page.locator("#overview .run").count() == 1
+
+
+def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
+    (tmp_path / "suppliers.csv").write_text(
+        "vendor,name,purchasing\nV01,Aster Tools,yes\nV02,Aster Services,no\nV03,Harbor Supply,yes\n")
+    monkeypatch.setattr("workroom.model.generate", lambda *a: "Confirm availability.")
+    page.click('[href="#procurement"]')
+    page.click("#example")
+    page.click("#compose [type=submit]")
+    page.wait_for_selector("#decision form")
+    assert "Purchasing not authorized" in page.inner_text("#result")
+    assert "Late delivery" in page.inner_text("#result")
+    assert not page.locator('a[href$="/purchase"]').count()
+    page.fill("[name=reviewer]", "Test operator")
+    page.click('[value="yes"]')
+    with page.expect_download() as download:
+        page.click('a[href$="/purchase"]')
+    import json
+    data = json.loads(download.value.path().read_bytes())
+    assert data["status"] == "draft" and data["supplier"] == "V01"
+    page.reload()
+    page.get_by_text("Approved by Test operator").wait_for()

@@ -76,6 +76,17 @@ def remember(settings: Settings, channel: str, title: str, summary: str):
         return client.post("knowledge", json=data).raise_for_status().json()["data"]["id"]
 
 
+def private_channel(settings, channel):
+    target = channel_id(settings, channel)
+    with connect(settings) as client:
+        row = client.get("channels/" + target).raise_for_status().json()["data"]
+    if (not isinstance(row, dict) or row["id"] != target or row["workspace_id"] != str(settings.workspace)
+            or row["visibility"] != "private" or not isinstance(row["name"], str)
+            or not row["name"].strip() or not row["name"].isprintable()):
+        raise ValueError("Could not verify the private channel.")
+    return row
+
+
 def post(settings: Settings, channel: str, content: str, parent: str = ""):
     """Keep a private Knuten discussion for the operator's run."""
     data = dict(workspace_id=str(settings.workspace), channel_id=channel_id(settings, channel),

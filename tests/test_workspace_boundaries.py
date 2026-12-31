@@ -92,6 +92,7 @@ def test_members_can_read_but_cannot_approve_or_deliver(app, owner, tmp_path):
         member.headers["X-Workspace"] = profile["workspace"]
         assert profile["role"] == "member"
         assert member.get(JOBS + "/" + job).status_code == 200
+        assert member.get(JOBS + "/" + job + "/discuss").status_code == 403
         assert member.get(invoice + "/1").status_code == 200
         assert member.get(ACTIONS + "/services").status_code == 403
         assert member.get("/api/work/providers").json() == ["local"]

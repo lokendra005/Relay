@@ -888,9 +888,11 @@ function discussion(job,box){
   const btn=document.createElement('button')
   btn.textContent='Post approval to Knuten'
   btn.onclick=async()=>{
-    if(!confirm('Share the request and reviewer name in the private '+job.channel+' channel?'))return
     await action(btn,async()=>{
-      await api('jobs/'+job.id+'/discuss',{})
+      const path='jobs/'+job.id+'/discuss'
+      const receipt=await api(path)
+      if(!confirm('Post this approval to the private Knuten channel '+receipt.channel+'?\n\n'+receipt.content))return
+      await api(path,{confirmation:receipt.digest})
       btn.replaceWith(document.createTextNode('Posted to Knuten.'))
     })
   }

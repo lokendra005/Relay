@@ -10,7 +10,9 @@ from .requests import Memory, Decision, Purchase
 from . import purchasing, register
 import subprocess
 from . import erp
+from .model import ENDPOINT
 from .engine import inputs
+from .model import ENDPOINT
 from .engine import Engine, Request
 from .journal import Journal
 
@@ -96,5 +98,33 @@ def routes(root):
         if job["status"] in ("running", "queued"):
             raise HTTPException(409, "Wait for the active run to finish or stop it.")
         return {"id": runner.submit(inputs.validate_python(job["inputs"]), parent=key)}
+
+    @api.get("/services")
+    def services():
+        health = dict(knuten=False, model=False, tryton=erp.runtime().is_file(), suppliers=0)
+        try:
+            health["suppliers"] = len(register.read())
+        except (OSError, ValueError):
+            pass
+        try:
+            settings = Settings.load()
+        except (OSError, ValueError):
+            return health
+        try:
+            with knuten.connect(settings) as client:
+                result = client.get("channels", params={"workspace_id": str(settings.workspace)}, timeout=3)
+                visible = {row["id"] for row in result.raise_for_status().json()["data"]}
+                health["knuten"] = all(str(k) in visible for k in
+                                       (settings.general, settings.sales, settings.procurement))
+        except (httpx.HTTPError, KeyError, ValueError):
+            pass
+        try:
+            headers = {"Authorization": "Bearer " + settings.model_key.get_secret_value()}
+            models = httpx.get(ENDPOINT + "/models", headers=headers, timeout=3, trust_env=False)
+            if any(row["id"] == settings.model for row in models.raise_for_status().json()["data"]):
+                health["model"] = settings.model
+        except (httpx.HTTPError, KeyError, ValueError):
+            pass
+        return health
 
     return api

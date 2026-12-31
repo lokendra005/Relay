@@ -103,7 +103,7 @@ def test_review_flow(review_server, tmp_path):
         for key, name in [("source","source"), ("approved","approved"), ("target","import")]:
             pg.set_input_files("#"+key, WEB / "examples" / (name+".csv"))
             pg.wait_for_selector(f"#{key} + a")
-        pg.wait_for_function("document.querySelectorAll('.mapping').length===3")
+        pw.expect(pg.locator(".mapping")).to_have_count(3)
         pg.click("button[type=submit]")
         pg.wait_for_selector("#problem:has-text('3 distinct IDs')")
         pg.fill("#expected-count", "3")

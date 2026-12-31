@@ -119,6 +119,7 @@ function general(form){
     <label>Execution<select name="order"><option value="parallel">Parallel · Independent assignments</option><option value="sequential">In order · Pass each answer to the next agent</option></select></label>
     <div class="bar"><small>Up to four specialists · Runs locally</small><button class="action" type="submit">Start run →</button></div>`
   attachContext(form)
+  templates(form)
   const brief=form.elements.brief, context=form.elements.context
   $('#add').onclick=()=>person()
   $('#plan').onclick=e=>action(e.currentTarget,async()=>{
@@ -449,4 +450,47 @@ function attachContext(form){
     source.value=''
   })
   $('#plan').after(button)
+}
+
+function templates(form){
+  const key='relay.teams.v1'
+  const teams=JSON.parse(localStorage.getItem(key)||'[]')
+  const area=document.createElement('details')
+  area.className='templates'
+  area.innerHTML=`<summary>My teams</summary><p><small>Save roles and tasks in this browser. The shared brief and specialist notes stay out of templates.</small></p>
+    <div id="saved"></div><div class="bar"><button type="button">Save current team</button></div>`
+  function draw(){
+    const root=$('#saved',area)
+    root.replaceChildren()
+    teams.forEach((t,i)=>{
+      const row=document.createElement('div')
+      row.className='bar'
+      row.innerHTML='<button type="button"></button><button type="button">Remove</button>'
+      row.firstChild.textContent=t.name
+      row.firstChild.onclick=()=>{
+        if($('#team').childElementCount && !confirm('Replace current specialists and their notes?'))return
+        $('#team').replaceChildren()
+        t.roles.forEach(person)
+        form.elements.order.value=t.mode
+      }
+      row.lastChild.onclick=()=>{
+        teams.splice(i,1)
+        localStorage.setItem(key,JSON.stringify(teams))
+        draw()
+      }
+      root.append(row)
+    })
+  }
+  $('button',area).onclick=e=>action(e.currentTarget,async()=>{
+    const roles=[...form.querySelectorAll('.person')].map(el=>({role:$('.role',el).value,task:$('.task',el).value}))
+    if(!roles.length||roles.some(r=>r.role.length<2||r.task.length<5))throw Error('Fill in the role and task for each specialist.')
+    const name=prompt('Team name')?.trim()
+    if(!name)return
+    if(teams.some(t=>t.name===name))throw Error('Choose a different team name.')
+    teams.push({name,roles,mode:form.elements.order.value})
+    localStorage.setItem(key,JSON.stringify(teams))
+    draw()
+  })
+  $('#team').before(area)
+  draw()
 }

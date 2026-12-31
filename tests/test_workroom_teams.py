@@ -70,3 +70,18 @@ def test_unfinished_customer_reply_requires_revision(monkeypatch):
     monkeypatch.setattr(teams, "generate", lambda *args: "Hi Mia. Best, [Your Name]")
     state, result = teams.run(None, req, [], lambda *args: None)
     assert state == "blocked" and result["missing"] == ["[Your Name]"]
+
+
+def test_specialist_context_not_distributed_to_other_workers(monkeypatch):
+    from workroom import teams
+    seen = {}
+
+    def answer(settings, prompt, packet, *args):
+        a = packet["assignment"]
+        seen[a["role"]] = a["guidance"]
+        return "done"
+    monkeypatch.setattr(teams, "generate", answer)
+    team = [teams.Assignment(role="Writer", task="Draft reply", guidance="Use plain English"),
+            teams.Assignment(role="Editor", task="Check facts")]
+    teams.delegate(None, team, {"supplied": "Hi", "decisions": []}, lambda *a: None)
+    assert seen == {"Writer": "Use plain English", "Editor": ""}

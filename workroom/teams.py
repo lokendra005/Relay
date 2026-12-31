@@ -17,6 +17,7 @@ class Plan(BaseModel):
 def plan(settings, goal):
     schema = Plan.model_json_schema()
     schema["properties"]["assignments"]["items"] = schema.pop("$defs")["Assignment"]
+    schema["properties"]["assignments"]["items"]["properties"].pop("guidance")
     raw = generate(settings, "Design a small team for the supplied goal. Return JSON with assignments: "
                    "two or three distinct specialist roles, with one concrete parallel task each. "
                    "Restrict tasks to the user goal and available context. No historical research or extra "

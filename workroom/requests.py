@@ -25,6 +25,7 @@ class Sales(BaseModel):
 
 class Assignment(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    guidance: str = Field(default="", max_length=900)
     role: str = Field(min_length=2, max_length=60)
     task: str = Field(min_length=5, max_length=450)
 

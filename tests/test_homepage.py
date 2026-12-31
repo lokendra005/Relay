@@ -30,6 +30,9 @@ def test_signed_out_walkthrough(review_server):
                 assert abs(demo["x"] - panel["x"]) < 1
             if width == 390:
                 assert page.locator("#workflow").bounding_box()["height"] == 2 * height
+                examples = page.locator("#examples").bounding_box()
+                assert examples["height"] == height
+                assert page.locator("#footer").bounding_box()["y"] >= examples["y"] + height
         page.set_viewport_size({"width": 390, "height": 844})
         page.click("#menu")
         assert page.is_visible("#links")
@@ -85,6 +88,10 @@ def test_signed_out_walkthrough(review_server):
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.keyboard.press("Tab")
         assert page.locator("#files:focus").count() == 1
+        page.set_viewport_size({"width": 1249, "height": 700})
+        page.goto(review_server + "/#examples")
+        page.wait_for_selector("#workflow.is-live", state="attached")
+        assert abs(page.locator("#examples").bounding_box()["y"]) < 1
         page.goto(review_server + "/work#sales")
         page.wait_for_url("**/signin?next=work#sales")
         assert not errors

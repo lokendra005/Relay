@@ -73,7 +73,7 @@ h2{font-size:clamp(39px,4.6vw,68px);max-width:18ch}
 .footer-brand p{max-width:27ch;line-height:1.65;text-wrap:pretty}
 .footer-grid nav{display:flex;flex-direction:column;align-items:flex-start}
 .footer-grid h3{font-size:16px;font-weight:600;margin:4px 0 14px;color:var(--ink)}
-.site-footer a{display:inline-flex;align-items:center;min-height:40px;transition:color .18s}
+.site-footer a{display:inline-flex;align-items:center;min-height:40px;scroll-margin-block:28px;transition:color .18s}
 .site-footer a span{margin-left:6px;color:#aeb8fb}
 .footer-base{align-items:center;justify-items:start;border-top:1px solid #ffffff24;font-size:14px;padding-block:20px;color:#adb9d1}
 .footer-base>span{grid-column:1/-3}

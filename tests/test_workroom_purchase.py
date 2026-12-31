@@ -96,4 +96,5 @@ def test_buyer_references_stay_separate_from_supplier_checks(monkeypatch):
     monkeypatch.setattr("workroom.model.generate", checklist)
     context = [dict(id="private", title="Purchasing", summary="Verify stock.\n- Required text: PO-651")]
     state, out = purchasing.run(None, order(quote), context, lambda *a: None)
-    assert state == "review" and out["notes"] == "Buyer record\nPO-651\n\nIs stock confirmed?"
+    assert state == "review" and out["notes"].endswith("Buyer record\nPO-651\n\nIs stock confirmed?")
+    assert out["notes"].startswith("Draft purchase request. Awaiting operator review.")

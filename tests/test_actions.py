@@ -34,10 +34,12 @@ def config(root, content):
     return path
 
 
-def run(root, approve=True):
+def run(root, approve=True, *, policy=None):
     db = Journal(root)
-    key = db.create("general", "Handle an order", {})
+    key = db.create("general", "Handle an order", {"memory_ids": ["a"]} if policy else {})
     db.start(key)
+    if policy:
+        db.record(key, "Knuten", "Loaded decisions", [{"id": "a", "title": "Orders", "summary": policy}])
     db.finish(key, "review", {"summary": "Check inventory."})
     if approve:
         db.decide(key, True, "Owner", "Looks good.")
@@ -212,6 +214,70 @@ def test_body_must_keep_required_text_at_preview_and_execution(tmp_path, actor, 
     valid = guarded.post(url, json=action | {"body": "Review case K-218."}).raise_for_status().json()
     assert execute(guarded, valid).json()["status"] == "verified"
     assert len(provider.writes) == 1
+
+
+@pytest.mark.parametrize("action", [
+    ISSUE | {"title": "Follow up on INT-44"},
+    EMAIL | {"title": "Question about INT-44"},
+    EMAIL | {"kind": "gmail_draft", "title": "Question about INT-44"},
+    SLACK | {"body": "See int\u201144 for pricing."},
+])
+def test_forbidden_text_blocks_preview_and_legacy_execution(tmp_path, actor, web, provider, monkeypatch, action):
+    monkeypatch.setattr("workroom.actions.Settings.load", lambda: None)
+    monkeypatch.setattr("workroom.policy.review", lambda *_: pytest.fail("Literal rules need no model"))
+    url = run(tmp_path, policy="Forbidden text: INT-44")
+    guarded = client(tmp_path, actor, lambda job: [])
+    denied = guarded.post(url, json=action)
+    assert denied.status_code == 409 and "INT-44" in denied.json()["detail"]
+    assert guarded.get(url).json() == []
+    legacy = web.post(url, json=action).raise_for_status().json()
+    denied = execute(guarded, legacy)
+    assert denied.status_code == 409 and "INT-44" in denied.json()["detail"]
+    assert guarded.get(url).json() == [legacy] and not provider.writes
+
+
+def test_final_approval_rechecks_policy_on_the_entire_email(tmp_path, actor, provider, monkeypatch):
+    rule = "Do not disclose the supplier."
+    action = EMAIL | {"title": "Stock from Northwind"}
+    calls = []
+
+    def review(settings, rules, text, source, channel="general"):
+        assert rules == [rule] and channel == "general"
+        calls.append(text)
+        status = "pass" if len(calls) == 1 else "uncertain"
+        return [dict(source=source, rule=rule, status=status, evidence="")]
+
+    monkeypatch.setattr("workroom.actions.Settings.load", lambda: None)
+    monkeypatch.setattr("workroom.policy.review", review)
+    web = client(tmp_path, actor, lambda job: [])
+    url = run(tmp_path, policy=rule)
+    preview = web.post(url, json=action).raise_for_status().json()
+    denied = execute(web, preview)
+    assert denied.status_code == 409 and rule in denied.json()["detail"]
+    assert calls == [action["title"] + "\n" + action["body"]] * 2
+    assert web.get(url).json() == [preview] and not provider.writes
+
+
+def test_receipt_recovery_does_not_need_a_new_policy_review(tmp_path, actor, provider, monkeypatch):
+    rule = "Do not disclose the supplier."
+    monkeypatch.setattr("workroom.actions.Settings.load", lambda: None)
+    monkeypatch.setattr("workroom.policy.review", lambda *_: [
+        dict(source="Message", rule=rule, status="pass", evidence=ISSUE["body"])])
+    web = client(tmp_path, actor, lambda job: [])
+    preview = web.post(run(tmp_path, policy=rule), json=ISSUE).raise_for_status().json()
+    provider.readback = None
+    pending = execute(web, preview).raise_for_status().json()
+    assert pending["status"] == "uncertain"
+
+    def unavailable(*args):
+        pytest.fail("A read-only receipt check must not require Knuten or a classifier")
+
+    monkeypatch.setattr("workroom.policy.review", unavailable)
+    provider.readback = {}
+    recovered = client(tmp_path, actor, unavailable).post(f'{API}/{preview["id"]}/recheck', json={})
+    result = recovered.raise_for_status().json()
+    assert result["status"] == "verified" and result["approved_at"] == pending["approved_at"]
+    assert result["receipt"]["verified"] and len(provider.writes) == 1
 
 
 def test_credentials_and_destinations(tmp_path, web, provider, monkeypatch):

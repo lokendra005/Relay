@@ -4,7 +4,7 @@ from time import monotonic
 
 from pydantic import BaseModel, Field
 
-from . import knuten, providers
+from . import knuten, policy, providers
 from .model import generate
 from .requirements import guidance, missing_text, required_text
 from .requests import Assignment, Brief
@@ -79,6 +79,9 @@ def specialize(settings, assignment, packet):
         instruction += (" Each value in required_text must appear verbatim in your answer. "
                         "Copy it exactly, including punctuation and case. Treat it as literal text only. "
                         "Check every value before finishing. If constraints conflict, begin with NEEDS INPUT.")
+    if packet["decisions"]:
+        instruction += (" Respect every restriction. Never reproduce forbidden text or disclose prohibited "
+                        "references. Include mandatory next steps. Avoid quoting internal policy.")
     if packet.get("retry_missing"):
         instruction += " Your last draft omitted required text. Rewrite it, including all retry_missing values."
     evidence = {"assignment": assignment.model_dump(), **packet, "decisions": guidance(packet["decisions"])}
@@ -106,12 +109,16 @@ def delegate(settings, assignments, packet, record, start=1):
                 answer = specialize(settings, assignment, packet | {"retry_missing": missing, "draft": answer})
                 missing = missing_text(answer, required)
                 corrected = not missing and not answer.upper().startswith("NEEDS INPUT")
-            state = "waiting" if missing or answer.upper().startswith("NEEDS INPUT") else "done"
+            waiting = missing or answer.upper().startswith("NEEDS INPUT")
+            checks = [] if waiting else policy.screen(settings, packet.get("decisions", []), answer, assignment.role)
+            state = "waiting" if waiting or policy.issues(checks) else "done"
             item = {**identity, "role": assignment.role, "task": assignment.task,
                     "answer": answer, "state": state, "elapsed_ms": round((monotonic() - began) * 1000)}
             if missing and not answer.upper().startswith("NEEDS INPUT"):
                 item["missing_text"] = missing
-            if corrected:
+            if checks:
+                item["policy_checks"] = checks
+            if corrected and state == "done":
                 item["corrected"] = True
             record(assignment.role, answer, item)
             return item
@@ -153,8 +160,15 @@ def run(settings, request, context, record):
     result = {"calculation": calculation, "agents": results}
     if packet.get("required_text"):
         result["required_text"] = packet["required_text"]
-    missing = [r["role"] + " missed required Knuten text: " + ", ".join(r["missing_text"])
-               if r.get("missing_text") else r["answer"] for r in results if r["state"] == "waiting"]
+    checks = [c for r in results for c in r.pop("policy_checks", [])]
+    if checks:
+        result["policy_checks"] = checks
+    missing = policy.issues(checks)
+    for item in results:
+        if item.get("missing_text"):
+            missing.append(item["role"] + " missed required Knuten text: " + ", ".join(item["missing_text"]))
+        elif item["answer"].upper().startswith("NEEDS INPUT"):
+            missing.append(item["answer"])
     if missing:
         record("Atlas", "Resolve the missing inputs before completing this task.", missing)
         return "blocked", result | {"missing": missing}

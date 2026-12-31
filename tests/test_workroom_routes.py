@@ -174,3 +174,31 @@ def test_discussion_requires_explicit_approved_run(client, tmp_path, monkeypatch
     assert sent == [("general", f"Relay review {key} · New guidance\nApproved by Kim")]
     assert client.post(path, json={}).status_code == 409
     assert len(sent) == 1 and db.read(key)["discussion"] == "id"
+
+
+def test_crm_research_and_purchase_notes_cannot_leak_forbidden_text(client, tmp_path, monkeypatch):
+    from workroom.journal import Journal
+    decision = [dict(id="a", title="Private", summary="Forbidden text: confidential")]
+    monkeypatch.setattr("workroom.routes.Settings.load", lambda: None)
+    monkeypatch.setattr("workroom.knuten.memories", lambda *_: decision)
+    db = Journal(tmp_path)
+    key = db.create("sales", "Outreach", {})
+    db.start(key)
+    db.record(key, "Knuten", "Loaded", decision)
+    profile = dict(name="Buyer", handle="buyer", source="https://github.com/buyer")
+    db.finish(key, "review", dict(drafts=[dict(profile=profile, research="CONFIDENTIAL", draft="Hello")]))
+    db.decide(key, True, "Reviewer", "")
+    assert client.get(f"/api/work/jobs/{key}/prospects").status_code == 409
+    assert client.get(f"/api/work/jobs/{key}/emails").status_code == 200
+    quote = dict(vendor="Q", name="Quarry", amount=4000, lead_days=5)
+    body = dict(channel="procurement", brief="Buy tools", required_days=10, budget=4300, quotes=[quote])
+    (tmp_path / "suppliers.csv").write_text("vendor,name,purchasing\nQ,Quarry,yes\n")
+    key = db.create("procurement", body["brief"], body)
+    db.start(key)
+    db.record(key, "Knuten", "Loaded", decision)
+    db.finish(key, "review", dict(winner=quote, notes="Check the quote."))
+    payload = dict(reviewer="Buyer", approve=True, note="confidential")
+    assert client.post(f"/api/work/jobs/{key}/decide", json=payload).status_code == 409
+    db.decide(key, True, "Reviewer", "confidential")
+    assert client.get(f"/api/work/jobs/{key}/purchase").status_code == 409
+    assert client.get(f"/api/work/jobs/{key}/evidence").status_code == 200

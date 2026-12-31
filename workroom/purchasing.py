@@ -1,6 +1,6 @@
 """Use Relay's existing deterministic order and budget rules for every quote."""
 from rules import draft_po_v1, reserve_v1
-from .requirements import guidance, required_text
+from .requirements import forbidden_text, guidance, prose_rules, required_text
 
 
 def assess(request, suppliers):
@@ -56,12 +56,15 @@ def run(settings, request, context, record):
     required = required_text(context)
     # Render internal references separately so they cannot become conditions on a supplier's quote.
     heading = "Buyer record\n" + "\n".join(required) + "\n\n" if required else ""
+    if prose_rules(context):
+        heading = "Draft purchase request. Awaiting operator review.\n\n" + heading
     notes = heading + generate(settings, "You are a purchasing analyst. Write a short due diligence checklist "
                        "for the buyer based on this requirement, the policy and the eligible supplier. "
                        "List at most three questions. Do not change the selected vendor, quote amounts "
                        "or claim any approval.", dict(requirement=request.brief, supplier=winner["name"],
                                                     lead_days=winner["lead_days"],
-                                                    policies=guidance(context, separate_literals=True)))
+                                                    policies=guidance(context, separate_literals=True),
+                                                    forbidden_text=forbidden_text(context)))
     record("Forge", "Prepared a purchase request and a buyer checklist.", winner)
     verify(request, register.read(), winner)
     record("Relay", "Rechecked the selection against the original quotes and current register.")

@@ -101,3 +101,17 @@ def test_intro_does_not_establish_a_customer_relationship(monkeypatch):
     assert draft(*args)["draft"].endswith("How does your team review drafts?")
     with pytest.raises(ValueError, match="relationship"):
         draft(*args)
+
+
+def test_retry_preserves_policy_without_turning_a_list_of_brands_into_placeholders(monkeypatch):
+    from workroom.sales import draft
+    calls = []
+    def generate(settings, prompt, data, *args):
+        calls.append(data)
+        return ["Research", "What tools do you integrate with Gmail?", "How do you review work?"][len(calls) - 1]
+    monkeypatch.setattr("workroom.model.generate", generate)
+    brief = "We review work before sharing with GitHub, Gmail, and Slack."
+    context = [dict(title="Policy", summary="Do not suggest a relationship.")]
+    result = draft(None, brief, {"name":"Example"}, context)
+    assert calls[2]["goal"] == "We review work before sharing with software."
+    assert calls[2]["team_context"] == context and brief in result["draft"]

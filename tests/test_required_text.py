@@ -95,7 +95,7 @@ def test_correction_cannot_drop_another_requirement_or_reach_next_worker(monkeyp
 
 def test_parallel_workers_cannot_borrow_a_reference_from_another_answer_or_role(monkeypatch):
     def generate(settings, instruction, evidence, tokens):
-        return "Case K-218" if evidence["assignment"]["role"] == "Support" else "Review needed."
+        return "Case K-218 requires a technician review." if evidence["assignment"]["role"] == "Support" else "Review needed."
 
     monkeypatch.setattr(teams, "generate", generate)
     state, out = teams.run(None, brief("Support", "Desk K-218"), [WARRANTY], lambda *a: None)
@@ -144,7 +144,7 @@ def test_recheck_inspects_each_deliverable(channel, outcome):
 def test_decision_changed_between_specialists_stops_next_dispatch(monkeypatch):
     calls = []
     monkeypatch.setattr(teams.knuten, "memories", lambda *_: [dict(WARRANTY, summary="Hold this case")])
-    monkeypatch.setattr(teams, "generate", lambda *a: calls.append(1) or "Case K-218")
+    monkeypatch.setattr(teams, "generate", lambda *a: calls.append(1) or "Case K-218 requires a technician review.")
     with pytest.raises(ValueError, match="changed before the next agent"):
         teams.run(None, brief("Writer", "Editor", mode="sequential"), [WARRANTY], lambda *a: None)
     assert calls == [1]

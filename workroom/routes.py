@@ -6,7 +6,7 @@ from typing import Literal
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request as HTTPRequest
 
-from . import providers, erp, exports, knuten, purchasing, register
+from . import providers, erp, exports, knuten, policy, purchasing, register
 from .requests import General
 from .engine import Engine, Request, inputs
 from .github import repository
@@ -15,7 +15,7 @@ from .model import ENDPOINT
 from .requests import Decision, Memory, Purchase
 from .settings import Settings
 from .teams import Goal, plan
-from .requirements import check_outputs, required_text
+from .requirements import check_outputs, forbidden_text, required_text, violations
 
 
 def principal(request: HTTPRequest):
@@ -29,7 +29,7 @@ def owner(request: HTTPRequest):
     return actor
 
 
-def preflight(job):
+def preflight(job, *, fields=()):
     if job["channel"] == "procurement":
         try:
             purchasing.verify(Purchase(**job["inputs"]), register.read(), job["outcome"]["winner"])
@@ -45,7 +45,8 @@ def preflight(job):
         if not ids:
             return []
     try:
-        current = knuten.memories(Settings.load(), job["channel"])
+        settings = Settings.load()
+        current = knuten.memories(settings, job["channel"])
     except (OSError, ValueError, KeyError, httpx.HTTPError):
         raise HTTPException(503, "Could not verify the decisions for this run.")
     if job["channel"] == "general":
@@ -56,9 +57,14 @@ def preflight(job):
         raise HTTPException(409, "Knuten decisions changed. Review memory and start a fresh run.")
     try:
         required = required_text(snapshot)
+        forbidden = forbidden_text(snapshot)
+        if any(violations(field, forbidden) for field in fields):
+            raise HTTPException(409, "An export field contains text prohibited by Knuten.")
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
     issues = check_outputs(job["channel"], job["outcome"], required)
+    if not issues:
+        issues = policy.verify(settings, snapshot, job["channel"], job["outcome"], brief=job["brief"])
     if issues:
         raise HTTPException(409, issues[0] + ". Revise the run.")
     return required
@@ -139,7 +145,7 @@ def routes(root):
         if job["status"] != "review":
             raise HTTPException(409, "This run is not awaiting review.")
         if body.approve:
-            preflight(job)
+            preflight(job, fields=(job["brief"], body.note) if job["channel"] == "procurement" else ())
         if not db.decide(key, body.approve, actor.email, body.note):
             raise HTTPException(409, "The draft already has a decision.")
         return detail(key)
@@ -151,7 +157,7 @@ def routes(root):
             raise HTTPException(409, "Select a valid purchase request.")
         try:
             winner = job["outcome"]["winner"]
-            preflight(job)
+            preflight(job, fields=(job["brief"], winner["name"]))
             return erp.preview(job["brief"], winner)
         except (OSError, ValueError, subprocess.SubprocessError):
             raise HTTPException(409, "Could not verify the draft. Check Tryton and the current register.")
@@ -210,7 +216,9 @@ def routes(root):
         job = detail(key)
         if job["channel"] != "sales" or job["status"] != "approved":
             raise HTTPException(409, "Approve the campaign first.")
-        preflight(job)
+        fields = [field for d in job["outcome"]["drafts"]
+                  for field in (d["research"], d["profile"]["name"], d["profile"]["handle"], d["profile"]["source"])]
+        preflight(job, fields=fields)
         return exports.campaign(job)
 
     @api.get("/jobs/{key}/emails")
@@ -226,7 +234,8 @@ def routes(root):
         job = detail(key)
         if job["channel"] != "procurement" or job["status"] != "approved":
             raise HTTPException(409, "Approve the request first.")
-        required = preflight(job)
+        winner = job["outcome"]["winner"]
+        required = preflight(job, fields=(job["brief"], winner["name"], winner["vendor"], job["decision"]["note"]))
         return exports.purchase(job, required)
 
     @api.get("/jobs/{key}/deliverable")
@@ -253,7 +262,7 @@ def routes(root):
         job = detail(key)
         if job["status"] != "approved":
             raise HTTPException(409, "Only approved reviews can be shared.")
-        preflight(job)
+        preflight(job, fields=(job["brief"],))
         try:
             settings = Settings.load()
             content = f"Relay review {key} · {job['brief']}\nApproved by {job['decision']['reviewer']}"

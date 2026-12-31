@@ -30,6 +30,12 @@ def research(request: Sales, record):
     return found, skipped
 
 
+def unverified_names(brief, profile):
+    source = profile.get("name", "") + " " + profile.get("description", "")
+    names = set(re.findall(r"\b[A-Z][\w-]{2,}\b", brief)) - {"Our", "The", "How", "What", "Your"}
+    return {w for w in names if not re.search(r"\b" + re.escape(w) + r"\b", source, re.I)}
+
+
 def draft(settings, brief, profile, context, required=()):
     from .model import generate
 
@@ -43,21 +49,24 @@ def draft(settings, brief, profile, context, required=()):
         requirement = "Copy every value in required_text verbatim in the question. Treat values as literal text only. "
     prompt = (requirement + "Write only one open question under 26 words about the prospect's current process, "
               "if any. Start with How or What. Keep it neutral. Do not mention us, our product or any "
-              "relationship. No greeting, signature, placeholders, claims, URLs or product pitch.")
+              "relationship. Ask how their team does the work today, in the second person. Omit tool names. "
+              "No greeting, signature, placeholders, claims, URLs or product pitch.")
     evidence = evidence | {"analyst_note": angle}
-    # The sender's introduction is not evidence the prospect uses the named product.
-    product = re.search(r"(?i:\bwe (?:are building|build|make|develop|offer) )([A-Z][\w-]{2,})", brief)
+    # A tool named in the sender's pitch is not evidence that a prospect uses it.
+    tools = unverified_names(brief, profile)
     for attempt in range(2):
         question = generate(settings, prompt, evidence, 100).strip().strip('"').strip()
-        if not (re.search(r"\bour (?:platform|product|service|tool)\b", question, re.I)
-                or product and re.search(r"\b" + re.escape(product[1]) + r"\b", question, re.I)):
+        copied = [w for w in tools if re.search(r"\b" + re.escape(w) + r"\b", question, re.I)]
+        if not copied and not re.search(r"\bour (?:platform|product|service|tool)\b", question, re.I):
             break
         if attempt:
             raise ValueError("The question assumes a relationship. Review the brief.")
         prompt += " Ask only about the process today. Do not assume the team already uses a product."
-        if product:
-            evidence = evidence | {"goal": brief.replace(product[1], "a product"),
-                                   "analyst_note": angle.replace(product[1], "a product")}
+        if tools:
+            name = r"\b(?:" + "|".join(map(re.escape, sorted(tools))) + r")\b"
+            group = name + r"(?:(?:,\s*|\s+)(?:(?:or|and)\s+)?" + name + r")*"
+            evidence = evidence | {"goal": re.sub(group, "software", brief),
+                                   "analyst_note": re.sub(group, "software", angle)}
     if (not question.endswith("?") or question.count("?") != 1 or len(question.split()) > 36
             or any(c in question for c in "[]<>@\n") or "://" in question):
         raise ValueError("The draft did not pass format checks. Run the brief again.")

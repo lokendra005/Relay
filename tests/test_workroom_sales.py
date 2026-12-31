@@ -78,3 +78,15 @@ def test_named_accounts_survive_queue_roundtrip():
     from workroom.engine import Sales, inputs
     request = Sales(channel="sales", brief="Approach teams", accounts=["supabase"])
     assert inputs.validate_python(request.model_dump()) == request
+
+
+def test_repository_research_is_read_only_and_skips_pull_requests(monkeypatch):
+    def get(path, **params):
+        if path == "repos/company/code":
+            return dict(private=False, full_name="company/code", description=None, language="Go", pushed_at="today")
+        assert path == "repos/company/code/issues"
+        return [dict(number=3, title="Defect"), dict(number=4, title="Patch", pull_request={})]
+    monkeypatch.setattr(github, "get", get)
+    assert github.repository("company/code")["issues"] == [{"number": 3, "title": "Defect"}]
+    with pytest.raises(ValueError):
+        github.repository("x/../../private")

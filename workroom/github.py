@@ -48,3 +48,18 @@ def discover(topic: str, count: int = 3):
     if not matches:
         raise ValueError("No organizations found for that topic. Try a broader topic.")
     return matches
+
+
+def repository(slug):
+    owner, sep, name = slug.partition("/")
+    if not sep or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}", name) or name in {".", ".."}:
+        raise ValueError("Specify a public repository as owner/repo.")
+    path = f"repos/{handle(owner)}/{name}"
+    data = get(path)
+    if data.get("private") is not False or data["full_name"].lower() != slug.lower():
+        raise ValueError("Repository identity could not be verified.")
+    issues = get(path + "/issues", state="open", per_page=12)
+    return {"source": "https://github.com/" + slug, "language": data["language"],
+            "description": (data["description"] or "")[:240], "last_push": data["pushed_at"],
+            "issues": [{"number": item["number"], "title": item["title"][:160]}
+                       for item in issues if "pull_request" not in item][:6]}

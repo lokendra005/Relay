@@ -131,6 +131,26 @@ def _slack(client, action):
     return {"id": ts, "url": "", "verified": True}
 
 
+def _verify_mail(parsed, mail):
+    # Gmail may add a display name to the sender. Only the single approved mailbox may match.
+    for name in ("From", "To"):
+        values = parsed.get_all(name, [])
+        if (len(values) != 1 or values[0].defects or len(values[0].addresses) != 1
+                or values[0].addresses[0].addr_spec != mail[name]):
+            raise ValueError("Email address mismatch")
+    if any(name in parsed for name in ("Cc", "Bcc", "Resent-To", "Resent-Cc", "Resent-Bcc")):
+        raise ValueError("Unexpected email recipient")
+    if parsed.get_all("Subject") != [mail["Subject"]] or parsed["Subject"].defects:
+        raise ValueError("Email subject mismatch")
+    mime_headers = ("Content-Type", "Content-Transfer-Encoding", "Content-Disposition")
+    if (any(len(parsed.get_all(h, [])) > 1 for h in mime_headers)
+            or parsed.get_content_type() != "text/plain" or parsed.is_attachment()):
+        raise ValueError("Unexpected email format")
+    body = parsed.get_content(errors="strict")
+    if parsed.defects or body.replace("\r\n", "\n") != mail.get_content().replace("\r\n", "\n"):
+        raise ValueError("Email content mismatch")
+
+
 def _gmail(client, action):
     draft = action["kind"] == "gmail_draft"
     mail = EmailMessage(policy=policy.SMTP)
@@ -146,11 +166,9 @@ def _gmail(client, action):
     if saved["id"] != key or (not draft and "SENT" not in saved["labelIds"]):
         raise ValueError("Unexpected Gmail item")
     data = saved["message"] if draft else saved
-    parsed = BytesParser(policy=policy.default).parsebytes(base64.urlsafe_b64decode(data["raw"] + "==="))
-    expected = mail.get_content().replace("\r\n", "\n")
-    if (any(parsed[h] != mail[h] for h in ("Subject", "From", "To"))
-            or parsed.get_content().replace("\r\n", "\n") != expected):
-        raise ValueError("Email mismatch")
+    encoded = data["raw"]
+    saved_bytes = base64.b64decode(encoded + "=" * (-len(encoded) % 4), altchars=b"-_", validate=True)
+    _verify_mail(BytesParser(policy=policy.default).parsebytes(saved_bytes), mail)
     return {"id": key, "url": "", "verified": True}
 
 

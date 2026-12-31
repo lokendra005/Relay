@@ -11,6 +11,7 @@
   <link rel="preload" href="fonts/reddit-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="landing.css">
   <script type="module" src="landing.js"></script>
+  <script type="module" src="assets/moments/moments.js"></script>
 </head>
 <body>
   <header class="nav">
@@ -26,7 +27,7 @@
     <section class="hero hero--split" aria-label="Invoice checks for ERP migrations" data-enter>
       <div class="wrap"><div class="hero-text split"><div class="intro">
         <div class="kicker"><i></i> Accounts payable</div>
-        <h1>Catch invoice errors before <em>ERP go-live.</em></h1>
+        <h1>Catch invoice errors before ERP go-live.</h1>
         <p class="lead">Two bills can switch suppliers without changing either balance. Relay checks every bill against the supplier list finance approved.</p>
         <div class="actions">
           <a class="btn" href="/review#demo">Try the demo <span aria-hidden="true">→</span></a>
@@ -128,12 +129,14 @@
   <footer id="pilot" class="closing"><div class="wrap pair">
       <div>
         <div class="kicker">Partner pilot</div>
-        <h2 data-moment="liquid-type">An ERP pilot for your team.</h2>
+        <h2 data-moment="liquid-type" data-moment-opts='{"strength":0.35}'>An ERP pilot for your team.</h2>
         <p>Start with a redacted export. Compare the findings and time spent against your current review process.</p>
         <p class="price">₹15,000 <span>Proposed pilot fee</span></p>
         <p class="scope">One company, one rehearsal and one corrected export. Up to 10,000 open bills.</p>
-        <div class="actions"><a class="btn" href="/review#new">Start a review <span aria-hidden="true">→</span></a>
-          <a class="btn quiet" href="/review#demo">Try the demo</a></div>
+        <div class="actions">
+          <a class="btn" href="/review#demo">Try the demo <span aria-hidden="true">→</span></a>
+          <a class="btn quiet" href="/review#new">Check your files</a>
+        </div>
       </div>
       <div class="faq">
         <details open><summary>Which files can we use?</summary>

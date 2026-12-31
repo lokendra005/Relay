@@ -40,8 +40,20 @@ def test_review_flow(review_server, tmp_path):
         errors = []
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.goto(review_server)
+        pg.wait_for_selector('#pilot h2[data-moment-mounted="1"]', state="attached")
+        pg.evaluate("document.fonts.ready")
+        for target in ("demo", "new"):
+            links = pg.locator(f'a[href="/review#{target}"]')
+            assert links.count() == 2
+            assert links.first.inner_text() == links.last.inner_text()
+            assert links.first.get_attribute("class") == links.last.get_attribute("class")
         for width in (1440, 1024, 820, 768, 390, 320):
-            pg.set_viewport_size({"width":width, "height":900})
+            pg.set_viewport_size({"width":width, "height":844 if width == 390 else 900})
+            if width >= 768:
+                assert abs(pg.locator(".intro").bounding_box()["y"] -
+                           pg.locator(".stage").bounding_box()["y"]) < 2
+            if width == 390:
+                assert pg.locator(".hero").bounding_box()["height"] <= 844
             assert pg.evaluate("document.body.scrollWidth") == width
         pg.click("#menu")
         pg.click("a[href='#rehearsal']")
@@ -75,7 +87,7 @@ def test_review_flow(review_server, tmp_path):
         pg.click("[data-action=next]")
         pg.wait_for_selector("text=Checks passed")
         pg.click(".home")
-        pg.click("a[href='/review#new'].quiet")
+        pg.click("#pilot a[href='/review#new']")
         pg.fill("#expected-count", "4")
         pg.fill("#company", "ACME <West>")
         for key, name in [("source","source"), ("approved","approved"), ("target","import")]:

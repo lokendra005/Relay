@@ -1,5 +1,3 @@
-import liquidType from './assets/moments/liquid-type/moment.js';
-
 const mesh = document.querySelector('.mesh');
 for (let i = 0; i < 54; i++) {
   const curve = document.createElementNS(mesh.namespaceURI, 'path');
@@ -51,9 +49,3 @@ function showRun() {
 }
 runs.forEach(row => row.ontoggle = showRun);
 showRun();
-
-liquidType(document.querySelector('[data-moment="liquid-type"]'), {strength:0.35}, {
-  reduced: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
-  coarse: () => matchMedia('(pointer: coarse)').matches,
-  clamp: (n, low=0, high=1) => Math.max(low, Math.min(high, n))
-});

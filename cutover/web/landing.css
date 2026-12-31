@@ -23,7 +23,6 @@ button{font:inherit;border:0;background:none;padding:0}
 h1,h2,h3,p,dl,dd{margin:0}
 h1,h2,h3{font-weight:530;letter-spacing:-.052em;line-height:1.04;text-wrap:balance}
 h1{font-size:clamp(54px,5.65vw,88px);line-height:1.01;max-width:12ch}
-h1 em{font-style:normal;color:var(--p-accent);white-space:nowrap}
 h2{font-size:clamp(40px,4.1vw,65px);max-width:20ch}
 h3{font-size:clamp(21px,1.7vw,27px);letter-spacing:-.035em;line-height:1.18;font-weight:600}
 p{color:var(--p-muted);text-wrap:pretty}
@@ -46,7 +45,7 @@ nav{height:calc(var(--nav) - 1px)}
 .workspace{padding:9px 17px;min-height:44px;border:1px solid #b4c6bd}
 .workspace:hover,.quiet:hover{background:var(--p-surface)}
 #menu{display:none}
-.split,.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:center}
+.split,.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start;align-content:center}
 .hero{padding-top:var(--nav)}
 .split{min-height:calc(100svh - var(--nav));padding-block:clamp(36px,6vh,90px)}
 .kicker,.example,.files span,.run-title,.record b{font:500 12px/1.45 var(--font-mono);text-transform:uppercase;letter-spacing:.07em}
@@ -63,7 +62,7 @@ nav{height:calc(var(--nav) - 1px)}
 .quiet{color:inherit;border:1px solid #afc0b7;background:transparent}
 .note{font-size:14px;gap:7px;margin-top:21px}
 .note svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
-.stage{min-height:540px;height:min(78svh,750px);position:relative;border-radius:22px;overflow:hidden;background:radial-gradient(ellipse at 94% 110%,#a1e576 0%,#389772 24%,transparent 60%),radial-gradient(ellipse at 0 0,#4f9b79,transparent 53%),#0e4336;display:grid;place-items:center;isolation:isolate}
+.stage{min-height:clamp(550px,65svh,650px);align-self:stretch;position:relative;border-radius:22px;overflow:hidden;background:radial-gradient(ellipse at 94% 110%,#a1e576 0%,#389772 24%,transparent 60%),radial-gradient(ellipse at 0 0,#4f9b79,transparent 53%),#0e4336;display:grid;place-items:center;isolation:isolate}
 .mesh{position:absolute;width:100%;height:100%;inset:0;z-index:-1;stroke:#c8ffba;stroke-opacity:.32;fill:none;stroke-width:.85}
 .app-frame{background:white;width:min(81%,480px);border-radius:16px;box-shadow:0 26px 66px #06221b50,0 0 0 6px #ffffff24;font-size:16px;overflow:hidden}
 .app-head{padding:17px 6%;border-bottom:1px solid var(--line)}
@@ -110,7 +109,7 @@ dd{font-weight:570;text-align:right}
 .text-link{width:fit-content;gap:12px;color:var(--p-accent);min-height:44px}
 .proof{background:var(--p-ink);color:white}
 .proof .kicker{color:var(--lime)}
-.pair{gap:24px;align-items:start}.pair>div:first-child{padding-right:7%}
+.pair>div:first-child{padding-right:7%}
 .pair p{font-size:19px;max-width:42ch;margin-top:23px}
 .proof p{color:#d4e7dd}
 .proof .source{font-size:15px;color:#b7cec3}
@@ -152,7 +151,7 @@ details[open] summary:after{content:"−"}
 @media(max-width:920px){
  .links{gap:17px}.links a,.workspace{font-size:15px}
  .split{grid-template-columns:45% 51%;gap:4%}
- h1{font-size:5.7vw}.stage{height:65svh;min-height:500px;max-height:670px}
+ h1{font-size:5.7vw}.stage{min-height:500px}
  .actions .btn{font-size:15px;min-height:48px;padding-inline:11px;gap:7px}
  .lane{font-size:13px}.flow{grid-template-columns:32% 40%}.flow svg{width:30%;left:28%}
  .steps{gap:2%}.paper,.files{font-size:13px;height:215px}
@@ -171,7 +170,7 @@ details[open] summary:after{content:"−"}
  .links{position:absolute;top:100%;width:100%;border:1px solid var(--line);border-radius:8px;background:white;display:none;padding:12px 22px;box-shadow:0 12px 24px #192e2914}
  .links.open{display:grid;gap:0}.links a{display:flex;align-items:center;min-height:48px}
  .split,.pair,.steps{grid-template-columns:100%;gap:34px}
- .split{padding-block:23px;gap:20px;align-content:center}
+ .split{padding-block:15px;gap:16px}
  .intro .kicker{display:none}
  .hero .note{margin-top:9px}
  .hero .lead{margin-top:12px}
@@ -182,7 +181,7 @@ details[open] summary:after{content:"−"}
  .lead{font-size:17px;line-height:1.43;margin-top:17px}
  .actions{margin-top:22px}.actions .btn{flex:1;font-size:16px}
  .note{font-size:13px;margin-top:15px}
- .stage{min-height:370px;height:auto;padding-block:19px;border-radius:14px}
+ .stage{min-height:370px;padding-block:17px;border-radius:14px}
  .app-frame{width:min(87%,400px);font-size:14px;border-radius:11px}
  .app-head{padding:10px 5%}.mini{font-size:14px}
  .check-body{padding:4% 5% 5%}.readout{font-size:13px;margin-bottom:12px}

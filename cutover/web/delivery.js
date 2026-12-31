@@ -108,6 +108,15 @@ export function delivery({api,action,esc,account,error}){
           link.textContent='View issue ↗'
           box.append(link)
         }
+        if(a.status==='uncertain' && a.via==='codex_apps' && a.receipt?.id && owner && a.creator===account.user_id){
+          const btn=document.createElement('button')
+          btn.textContent='Recheck receipt without resending'
+          btn.onclick=()=>action(btn,async()=>{
+            await call(a.id+'/recheck',{})
+            await refresh()
+          })
+          box.append(btn)
+        }
         if(a.status==='preview' && owner && a.creator===account.user_id){
           const btn=document.createElement('button')
           btn.className='action execute'

@@ -60,7 +60,7 @@ def _timestamp(result, channel):
     return f"{seconds}.{fraction}"
 
 
-def deliver(client, action):
+def deliver(client, action, checkpoint=None):
     body, channel = action["body"], action["target"]
     validate_body(body)
     _, _, user = action["account"].partition(" · ")
@@ -68,7 +68,18 @@ def deliver(client, action):
         raise ValueError("Unexpected Slack action")
     result = client.call("slack.slack_send_message", channel_id=channel, message=body, unfurl_app_links=False)
     ts = _timestamp(result, channel)
-    saved = _read(client, channel, ts)
-    if saved.get("user") != user or saved["text"] != body:
+    ref = {"id": ts}
+    if checkpoint:
+        checkpoint(ref)
+    return verify(client, action, ref)
+
+
+def verify(client, action, ref):
+    user = action["account"].split(" · ")[1]
+    ts = ref["id"]
+    if not re.fullmatch(r"[0-9]{1,16}\.[0-9]{1,6}", ts):
+        raise ValueError("Invalid Slack timestamp")
+    saved = _read(client, action["target"], ts)
+    if saved.get("user") != user or saved["text"] != action["body"]:
         raise ValueError("Slack message mismatch")
     return {"id": ts, "url": "", "verified": True}

@@ -136,4 +136,11 @@ def routes(root):
     def evidence(key: str):
         return exports.evidence(detail(key))
 
+    @api.get("/jobs/{key}/prospects")
+    def prospects(key: str):
+        job = detail(key)
+        if job["channel"] != "sales" or job["status"] != "approved":
+            raise HTTPException(409, "Approve the campaign first.")
+        return exports.campaign(job)
+
     return api

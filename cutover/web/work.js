@@ -115,6 +115,10 @@ function general(form){
   form.innerHTML=`
     <label>Goal<textarea name="brief" required minlength="5" maxlength="900" rows="3" placeholder="Review our incident timeline and draft an action plan."></textarea></label>
     <label>Knowledge handoff<textarea name="context" rows="4" maxlength="6000" placeholder="Paste the facts, documents, constraints and acceptance criteria your team should use."></textarea></label>
+    <details><summary>Calculate a CSV total</summary>
+      <label>Column name<input name="total_column" maxlength="80" placeholder="amount"></label>
+      <small>Use only CSV in the handoff. Enter the exact column header for a decimal sum.</small>
+    </details>
     <div class="bar"><button type="button" id="plan">Suggest a team</button><button type="button" id="add">+ Add agent</button></div>
     <div id="team"></div>
     <label>Execution<select name="order"><option value="parallel">Parallel · Independent assignments</option><option value="sequential">In order · Pass each answer to the next agent</option></select></label>
@@ -135,7 +139,7 @@ function general(form){
     if(!assignments.length)throw Error('Suggest a team or add an agent first.')
     const memory_ids=new FormData(form).getAll("memory")
     if(memory_ids.length>5)throw Error("Select at most five decisions.")
-    return {brief:brief.value,context:context.value,assignments,memory_ids,mode:form.elements.order.value}
+    return {brief:brief.value,context:context.value,assignments,memory_ids,total_column:form.elements.total_column.value.trim(),mode:form.elements.order.value}
   }
 }
 function compose(channel){
@@ -259,9 +263,11 @@ function resultView(job){
   if(job.channel==="procurement")return purchaseView(out)
   if(job.channel==="sales")return campaign(out)
   if(job.channel==='general'){
+    const c=out.calculation
+    const total=c?.rows?'<h3>Calculated from CSV</h3><h2>'+esc(c.column)+' · '+esc(c.sum)+'</h2><p>'+c.rows+' rows · Range '+esc(c.minimum)+' to '+esc(c.maximum)+'</p>':''
     const issues=out.missing?.map(note=>'<p class="blocked">'+esc(note)+'</p>').join('')||''
     const final=out.summary?'<h3>Team draft</h3><div class="copy">'+esc(out.summary)+'</div>':''
-    return '<div class="panel">'+issues+final+'</div><h3>Individual contributions</h3>'+
+    return '<div class="panel">'+total+issues+final+'</div><h3>Individual contributions</h3>'+
       out.agents.map(a=>'<details><summary>'+esc(a.role)+'</summary><p>'+esc(a.task)+'</p><div class="copy">'+esc(a.answer)+'</div></details>').join('')
   }
   return '<pre>'+esc(JSON.stringify(out,null,2))+'</pre>'
@@ -379,6 +385,10 @@ async function restore(form,id,loaded){
   const data=job.inputs
   form.elements.brief.value=data.brief
   form.elements.context.value=data.context
+  if(data.total_column){
+    form.elements.total_column.value=data.total_column
+    form.elements.total_column.closest('details').open=true
+  }
   form.elements.order.value=data.mode||"parallel"
   data.assignments.forEach(person)
   if(data.memory_ids?.length){

@@ -477,3 +477,15 @@ def test_monitor_aggregates_one_query_and_evidence_matches_history(tmp_path, act
     assert snapshot["delivery"] == counts and snapshot["actions"] == web.get(url).json()
     assert not journal.read(key, action_workspace="other")["actions"]
     assert not journal.jobs("other")[-1]["delivery"]
+
+
+def test_edited_body_respects_final_sentence_count(tmp_path, actor, provider):
+    journal = Journal(tmp_path)
+    key = journal.create("general", "Draft a two-sentence reply.", {"mode": "sequential"})
+    journal.start(key)
+    journal.finish(key, "review", {"summary": "The case is open. The technician will review it."})
+    journal.decide(key, True, "Owner", "")
+    web = client(tmp_path, actor, lambda job: [])
+    url = API + "/jobs/" + key
+    assert web.post(url, json=EMAIL | {"body": "Only one sentence."}).status_code == 409
+    assert web.get(url).json() == [] and not provider.writes

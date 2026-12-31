@@ -1,4 +1,4 @@
-import {delivery,deliverySummary} from '/delivery.js'
+import {delivery,deliverySummary,rupees} from '/delivery.js'
 import {account, scopedFetch} from '/account.js'
 const isOwner = account.role === 'owner'
 const $ = (s, root=document) => root.querySelector(s)
@@ -303,7 +303,6 @@ function sales(form){
   }
 }
 
-const rupees = n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n/100)
 function paise(value){
   if(!/^\d{1,11}(\.\d{1,2})?$/.test(value))throw Error('Enter rupees with at most two decimal places.')
   const [whole,cents='']=value.split('.')

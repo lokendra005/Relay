@@ -28,3 +28,14 @@ def remember(settings: Settings, channel: str, title: str, summary: str):
                 knowledge_type="decision", title=title, summary=summary)
     with connect(settings) as client:
         return client.post("knowledge", json=data).raise_for_status().json()["data"]["id"]
+
+
+def post(settings: Settings, channel: str, content: str, parent: str = ""):
+    """Keep a private Knuten discussion for the operator's run."""
+    data = dict(workspace_id=str(settings.workspace), channel_id=str(getattr(settings, channel)),
+                content=content, thread_id=parent)
+    with connect(settings) as client:
+        result = client.post("messages", json=data).raise_for_status().json()["data"]
+    if result["channel_id"] != data["channel_id"] or result["content"] != content:
+        raise ValueError("Knuten returned a different message.")
+    return result["id"]

@@ -10,7 +10,8 @@ from .requests import Assignment, Brief
 
 class Goal(BaseModel):
     brief: Brief
-    context: str = Field(default='', max_length=6000)
+    context: str = Field(default="", max_length=6000)
+    memory_ids: list[str] = Field(default_factory=list, max_length=5)
 
 
 class Plan(BaseModel):
@@ -18,6 +19,11 @@ class Plan(BaseModel):
 
 
 def plan(settings, goal):
+    decisions = []
+    if goal.memory_ids:
+        from .knuten import memories
+        selected = {m["id"]: m for m in memories(settings, "general")}
+        decisions = [selected[key] for key in dict.fromkeys(goal.memory_ids)]
     schema = Plan.model_json_schema()
     schema["properties"]["assignments"]["items"] = schema.pop("$defs")["Assignment"]
     schema["properties"]["assignments"]["items"]["properties"].pop("guidance")
@@ -27,7 +33,7 @@ def plan(settings, goal):
                    "requirements. Use short professional role names. They can reason over provided information, "
                    "analyze data and write outputs. They cannot call other services or take real-world "
                    "actions. Do not assign a manager or final editor. Write in the user's language.",
-                   goal.model_dump(), 420, schema=schema)
+                   dict(goal=goal.brief, context=goal.context, policies=decisions), 420, schema=schema)
     return Plan.model_validate_json(raw)
 
 

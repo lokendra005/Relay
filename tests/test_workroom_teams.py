@@ -125,3 +125,14 @@ def test_warranty_draft_missing_recipient_is_flagged(monkeypatch):
     monkeypatch.setattr(teams, "generate", lambda *args: "Hello [Customer Name], case K-218.")
     state, result = teams.run(None, req, [], lambda *a: None)
     assert state == "blocked" and result["missing"] == ["[Customer Name]"]
+
+
+def test_only_selected_decisions_reach_planning(monkeypatch):
+    from workroom import teams
+    monkeypatch.setattr("workroom.knuten.memories", lambda *a: [{"id": "first"}, {"id": "second"}])
+
+    def generate(settings, prompt, data, *a, **kw):
+        assert data["policies"] == [{"id": "second"}]
+        return '{"assignments":[{"role":"Analyst", "task":"Review the agreement"}]}'
+    monkeypatch.setattr(teams, "generate", generate)
+    teams.plan(None, teams.Goal(brief="Review terms", memory_ids=["second"]))

@@ -133,6 +133,7 @@ function connections(open){
   $('#connections').hidden=!open
   $('#status').setAttribute('aria-expanded',String(open))
   if(open){
+    $('#status').focus({preventScroll:true})
     window.scrollTo(0,0)
     Promise.all([services(),outbox.connect()]).catch(error)
   }
@@ -572,7 +573,7 @@ function monitor(jobs,version){
     <div class="bar launch">${Object.entries(channels).map(([key,label])=>'<a href="#'+key+'">+ '+label+'</a>').join('')}</div>
     <label>Find a run<input id="search" type="search" placeholder="Search requests or channels"></label>
     <div id="overview"></div>`
-  let current=jobs
+  let current=jobs,previousMarkup
   $('#search').oninput=()=>render(current)
   function render(list){
     current=list
@@ -585,10 +586,19 @@ function monitor(jobs,version){
       ['Ready for review',['review']],
       ['Closed',['approved','rejected','cancelled']]
     ]
-    root.innerHTML=groups.map(([label,states])=>{
+    const markup=groups.map(([label,states])=>{
       const rows=list.filter(j=>states.includes(activityState(j)))
       return rows.length?'<h3>'+label+' · '+rows.length+'</h3>'+rows.map(row).join(''):''
     }).join('')||(term?'<p>No matching requests.</p>':'<p>No runs yet. Choose a channel above to start.</p>')
+    if(markup===previousMarkup)return
+    previousMarkup=markup
+    const focused=$('.run:focus',root)?.href
+    root.innerHTML=markup
+    if(focused){
+      const run=[...root.querySelectorAll('.run')].find(a=>a.href===focused)
+      const target=run||$('#search')
+      target.focus()
+    }
   }
   async function refresh(){
     if(version!==view)return

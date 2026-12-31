@@ -47,3 +47,10 @@ def test_independent_readback_rejects_stale_approvals():
     suppliers["a"]["purchasing"] = False
     with pytest.raises(ValueError):
         verify(req, suppliers, quote)
+
+
+def test_blocked_purchase_skips_model(monkeypatch):
+    from workroom import purchasing
+    monkeypatch.setattr("workroom.register.read", lambda: {})
+    state, out = purchasing.run(None, order(quote), [], lambda *a: None)
+    assert state == "blocked" and "winner" not in out

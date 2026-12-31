@@ -100,7 +100,7 @@ function general(form){
   }
 }
 function compose(channel){
-  const render={general}[channel]
+  const render={general,sales}[channel]
   if(!render)return
   const form=document.createElement('form')
   form.className='panel'
@@ -112,5 +112,33 @@ function compose(channel){
       const job=await api('jobs',{channel,...collect()})
       if(form.isConnected)location.hash='run/'+job.id
     })
+  }
+}
+
+function sales(form){
+  $('h1',page).textContent='Research prospects'
+  form.innerHTML=`
+    <label>Opening paragraph<textarea required minlength="5" maxlength="900" name="brief" rows="3" placeholder="Introduce your product in your own words. Relay will add a question for each team."></textarea></label>
+    <label>Public GitHub source<select name="mode"><option value="accounts">Known organizations</option><option value="topic">Discover by project topic</option></select></label>
+    <label id="known">Organization handles<input name="accounts" placeholder="supabase, posthog" maxlength="220"></label>
+    <div id="discovery" hidden><label>Project topic<input name="topic" placeholder="developer-tools" maxlength="50"></label>
+    <label>Maximum organizations<input type="number" min="1" max="5" name="limit" value="3"></label></div>
+    <div class="bar"><small>Up to five organizations · Drafts only</small><button type="submit" class="action">Research and draft →</button></div>`
+  const f=form.elements
+  f.mode.onchange=()=>{
+    $('#known').hidden=f.mode.value!=='accounts'
+    $('#discovery').hidden=!$('#known').hidden
+    f.limit.disabled=$('#discovery').hidden
+  }
+  f.mode.onchange()
+  return ()=>{
+    if(f.mode.value==='topic'){
+      const topic=f.topic.value.trim().toLowerCase()
+      if(!/^[a-z0-9][a-z0-9-]{0,49}$/.test(topic))throw Error('Use one GitHub topic, such as developer-tools.')
+      return {brief:f.brief.value,topic,limit:Number(f.limit.value)}
+    }
+    const accounts=f.accounts.value.trim().split(/[,\s]+/).filter(Boolean)
+    if(!accounts.length || accounts.length>5)throw Error('Enter 1–5 organization handles.')
+    return {brief:f.brief.value,accounts}
   }
 }

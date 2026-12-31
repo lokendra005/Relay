@@ -2,7 +2,7 @@
 import csv
 import io
 
-from .settings import home
+from .settings import register_root
 
 
 def parse(text):
@@ -25,7 +25,7 @@ def parse(text):
 
 
 def read():
-    path = home() / "suppliers.csv"
+    path = register_root() / "suppliers.csv"
     if not path.exists():
         raise ValueError("Install a supplier register before running procurement.")
     return parse(path.read_text(encoding="utf-8-sig"))

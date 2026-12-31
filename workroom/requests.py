@@ -25,9 +25,18 @@ class Sales(BaseModel):
 
 class Assignment(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    provider: Literal["local", "codex", "claude", "openai"] = "local"
     guidance: str = Field(default="", max_length=900)
     role: str = Field(min_length=2, max_length=60)
     task: str = Field(min_length=5, max_length=450)
+
+
+class ApprovedDecision(BaseModel):
+    """Snapshot of the exact Knuten decision displayed before off-device sharing."""
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=128)
+    title: str = Field(max_length=500)
+    summary: str = Field(max_length=500)
 
 
 class General(BaseModel):
@@ -39,6 +48,21 @@ class General(BaseModel):
     mode: Literal["parallel", "sequential"] = "parallel"
     total_column: str = Field(default="", max_length=80)
     memory_ids: list[str] = Field(default_factory=list, max_length=5)
+    remote_consent: bool = Field(default=False, strict=True)
+    approved_decisions: list[ApprovedDecision] = Field(default_factory=list, max_length=5)
+
+    @property
+    def remote(self):
+        return any(a.provider != "local" for a in self.assignments)
+
+    @model_validator(mode="after")
+    def validate_consent(self):
+        if self.remote:
+            if not self.remote_consent:
+                raise ValueError("Confirm sharing this handoff with the selected providers.")
+            if sorted(item.id for item in self.approved_decisions) != sorted(set(self.memory_ids)):
+                raise ValueError("Review and confirm the selected decisions before sharing.")
+        return self
 
 
 class Quote(BaseModel):
@@ -73,6 +97,6 @@ class Memory(BaseModel):
 
 class Decision(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
-    reviewer: str = Field(min_length=1, max_length=80)
+    reviewer: str = Field(min_length=1, max_length=254)
     approve: bool = Field(strict=True)
     note: str = Field(default="", max_length=500)

@@ -1,4 +1,5 @@
 """Run one operator-approved team with live local services."""
+from contextvars import copy_context
 from functools import partial
 from typing import Annotated
 from concurrent.futures import ThreadPoolExecutor
@@ -22,7 +23,7 @@ class Engine:
 
     def submit(self, request, parent=None):
         key = self.journal.create(request.channel, request.brief, request.model_dump(), parent)
-        self.pool.submit(self.execute, key)
+        self.pool.submit(copy_context().run, self.execute, key)
         return key
 
     def execute(self, key):

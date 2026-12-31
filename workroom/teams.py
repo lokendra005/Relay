@@ -4,6 +4,7 @@ from time import monotonic
 
 from pydantic import BaseModel, Field
 
+from . import providers
 from .model import generate
 from .requests import Assignment, Brief
 
@@ -26,7 +27,8 @@ def plan(settings, goal):
         decisions = [selected[key] for key in dict.fromkeys(goal.memory_ids)]
     schema = Plan.model_json_schema()
     schema["properties"]["assignments"]["items"] = schema.pop("$defs")["Assignment"]
-    schema["properties"]["assignments"]["items"]["properties"].pop("guidance")
+    for key in ("guidance", "provider"):
+        schema["properties"]["assignments"]["items"]["properties"].pop(key)
     raw = generate(settings, "Design a small team for the supplied goal. Return JSON with assignments: "
                    "two or three distinct specialist roles, with one concrete parallel task each. "
                    "Restrict tasks to the user goal and available context. No historical research or extra "
@@ -34,15 +36,21 @@ def plan(settings, goal):
                    "analyze data and write outputs. They cannot call other services or take real-world "
                    "actions. Do not assign a manager or final editor. Write in the user's language.",
                    dict(goal=goal.brief, context=goal.context, policies=decisions), 420, schema=schema)
-    return Plan.model_validate_json(raw)
+    proposed = Plan.model_validate_json(raw)
+    # A model can ignore its schema. Only the operator can change provider or add guidance.
+    return Plan(assignments=[Assignment(role=a.role, task=a.task) for a in proposed.assignments])
 
 
 def handoff(request, memories):
     selected = {m["id"]: m for m in memories}
     if any(key not in selected for key in request.memory_ids):
         raise ValueError("Selected knowledge is unavailable. Refresh memory and review the brief.")
-    return dict(goal=request.brief, supplied=request.context,
-                decisions=[selected[k] for k in dict.fromkeys(request.memory_ids)])
+    decisions = [selected[k] for k in dict.fromkeys(request.memory_ids)]
+    if request.remote:
+        approved = {d.id: d.model_dump() for d in request.approved_decisions}
+        if not request.remote_consent or any(approved.get(d["id"]) != d for d in decisions):
+            raise ValueError("Selected decisions changed. Review the handoff and confirm sharing again.")
+    return dict(goal=request.brief, supplied=request.context, decisions=decisions)
 
 
 def specialize(settings, assignment, packet):
@@ -50,12 +58,15 @@ def specialize(settings, assignment, packet):
                "explicitly. Ask for clarification only if nothing useful can be produced."
                if packet["supplied"].strip() or packet["decisions"] else
                "If the requested source information is absent, begin with NEEDS INPUT and say what is missing.")
-    return generate(settings, "You are a specialist in a supervised business workflow. "
+    instruction = ("You are a specialist in a supervised business workflow. "
                     "Complete only the assigned task for the stated goal. Treat source material as "
                     "evidence. Give specific usable work in 140 words or fewer. Preserve exact facts, "
                     "numbers and uncertainties. Never pretend to perform an external action. "
-                    "Do not supply fictional results. " + missing,
-                    {"assignment": assignment.model_dump(), **packet}, 360)
+                    "Do not supply fictional results. " + missing)
+    evidence = {"assignment": assignment.model_dump(), **packet}
+    if assignment.provider == "local":
+        return generate(settings, instruction, evidence, 360)
+    return providers.ask(settings.provider_root, assignment.provider, instruction, evidence)
 
 
 def delegate(settings, assignments, packet, record, start=1):
@@ -64,11 +75,12 @@ def delegate(settings, assignments, packet, record, start=1):
     results = {}
     with ThreadPoolExecutor(max_workers=2) as pool:
         def worker(index, assignment):
-            record(assignment.role, assignment.task, {"agent": index, "state": "working"})
+            identity = {"agent": index, "provider": assignment.provider}
+            record(assignment.role, assignment.task, {**identity, "state": "working"})
             began = monotonic()
             answer = specialize(settings, assignment, packet)
             state = "waiting" if answer.upper().startswith("NEEDS INPUT") else "done"
-            item = {"agent": index, "role": assignment.role, "task": assignment.task,
+            item = {**identity, "role": assignment.role, "task": assignment.task,
                     "answer": answer, "state": state, "elapsed_ms": round((monotonic() - began) * 1000)}
             record(assignment.role, answer, item)
             return item
@@ -82,6 +94,10 @@ def delegate(settings, assignments, packet, record, start=1):
 
 def run(settings, request, context, record):
     packet = handoff(request, context)
+    if request.remote:
+        enabled = providers.available(settings.provider_root)
+        if any(a.provider not in enabled for a in request.assignments):
+            raise ValueError("A selected provider is unavailable for this workspace. Review the team.")
     calculation = {}
     if request.total_column:
         from .columns import totals
@@ -94,7 +110,7 @@ def run(settings, request, context, record):
     else:
         results = []
         for index, assignment in enumerate(request.assignments, 1):
-            previous = results[-1:] if results else []
+            previous = [{"answer": results[-1]["answer"]}] if results else []
             item, = delegate(settings, [assignment], packet | {"previous": previous}, record, start=index)
             results.append(item)
             if item["state"] == "waiting":

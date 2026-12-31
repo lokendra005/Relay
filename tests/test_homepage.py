@@ -33,6 +33,13 @@ def test_signed_out_walkthrough(review_server):
                 examples = page.locator("#examples").bounding_box()
                 assert examples["height"] == height
                 assert page.locator("#footer").bounding_box()["y"] >= examples["y"] + height
+        page.set_viewport_size({"width": 619, "height": 828})
+        page.click("#menu")
+        page.click('#links a[href="#demo"]')
+        assert page.locator("#demo").bounding_box()["y"] >= 0
+        approve = page.locator("#try").bounding_box()
+        assert approve["y"] + approve["height"] <= 828
+        page.goto(review_server)
         page.set_viewport_size({"width": 390, "height": 844})
         page.click("#menu")
         assert page.is_visible("#links")
@@ -100,6 +107,11 @@ def test_signed_out_walkthrough(review_server):
         for path in ("/work#sales", "/work.html#sales", "/work/#sales"):
             page.goto(review_server + path)
             page.wait_for_url("**/signin?next=work#sales")
+        run = "e1" * 16
+        page.goto(review_server + "/work#run/" + run)
+        page.wait_for_url("**/signin?next=work#run/" + run)
+        page.goto(review_server + "/work#run/" + run + "/extra")
+        page.wait_for_url("**/signin")
         page.goto(review_server + "/review.html#new")
         page.wait_for_url("**/signin?next=review#new")
         page.goto(review_server + "/index.html")

@@ -1,3 +1,5 @@
+import { workFragment } from './work-fragment.js'
+
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('knotshift-account') : null
 if (channel) channel.onmessage = () => redirect('/work')
 window.addEventListener('pagehide', mask)
@@ -9,8 +11,8 @@ function mask() {
 
 function signInPath() {
   if (location.pathname === '/review') return '/signin?next=review' + (location.hash === '#new' ? '#new' : '')
-  const valid = ['#sales', '#procurement', '#general', '#monitor'].includes(location.hash)
-  return location.pathname === '/work' && valid ? '/signin?next=work' + location.hash : '/signin'
+  const section = workFragment(location.hash)
+  return location.pathname === '/work' && section ? '/signin?next=work' + section : '/signin'
 }
 
 function redirect(url) {

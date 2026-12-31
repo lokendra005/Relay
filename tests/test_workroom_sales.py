@@ -72,3 +72,9 @@ def test_empty_campaign_is_blocked(monkeypatch):
     state, result = sales.run(None, None, [], lambda *args: None)
     assert state == "blocked"
     assert result == {"drafts": [], "skipped": ["missing"]}
+
+
+def test_named_accounts_survive_queue_roundtrip():
+    from workroom.engine import Sales, inputs
+    request = Sales(channel="sales", brief="Approach teams", accounts=["supabase"])
+    assert inputs.validate_python(request.model_dump()) == request

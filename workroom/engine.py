@@ -7,10 +7,10 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 from pydantic import Field, TypeAdapter
 
-from . import knuten, purchasing, sales, teams
+from . import knuten, policy, purchasing, sales, teams
 from .requests import General, Purchase, Sales
 from .settings import Settings
-from .requirements import check_outputs, required_text
+from .requirements import check_outputs, forbidden_text, required_text
 
 Request = Annotated[General | Purchase | Sales, Field(discriminator="channel")]
 inputs = TypeAdapter(Request)
@@ -43,12 +43,17 @@ class Engine:
             status, outcome = workers[request.channel].run(settings, request, context, record)
             if required:
                 outcome["required_text"] = required
-                if status == "review":
-                    issues = check_outputs(request.channel, outcome, required)
-                    if issues:
-                        record("Knuten check", "Revise the draft before approval.", issues)
-                        outcome["missing"] = issues
-                        status = "blocked"
+            forbidden = forbidden_text(context)
+            if forbidden:
+                outcome["forbidden_text"] = forbidden
+            if status == "review":
+                issues = check_outputs(request.channel, outcome, required)
+                if not issues:
+                    issues = policy.verify(settings, context, request.channel, outcome, creating=True, brief=request.brief)
+                if issues:
+                    record("Knuten check", "Revise the draft before approval.", issues)
+                    outcome["missing"] = issues
+                    status = "blocked"
             db.finish(key, status, outcome)
         except InterruptedError:
             return

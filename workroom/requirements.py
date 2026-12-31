@@ -1,5 +1,6 @@
-"""Literal checks for operator-selected Knuten decisions. Prose still needs review."""
+"""Literal checks and remaining prose from operator-selected Knuten decisions."""
 import re
+import unicodedata
 
 
 # Recognize direct identifier instructions, not IDs mentioned in background prose.
@@ -8,10 +9,11 @@ _REFERENCE = re.compile(
     r"(?:use|include|mention|cite|quote|reference|share|disclose) (?:the )?"
     r"(?:(?:case|ticket|incident|order|invoice|quote|contract|request|project|shipment|return|purchase order) )?"
     r"(?:(?:reference|ref|id|number|code)\b[ :#]*)?)"
-    r"(?P<id>[A-Z][A-Z0-9]{0,15}(?:[-_][A-Z0-9]+)+)"
+    r"(?P<id>(?ai:[A-Z][A-Z0-9]{0,15}(?:[-_][A-Z0-9]+)+))"
     r"(?i:(?: (?:in|on|with) (?:the |your |each |every )?(?:reply|response|draft|email|message|report|update|handoff|output))?)"
 )
-_MARKER = re.compile(r"(?:required text|must include)\s*:\s*(.*)", re.I)
+_MARKER = re.compile(r"(required text|must include|forbidden text)\s*:\s*(.*)", re.I)
+_DASHES = str.maketrans({c: "-" for c in "‐‑‒–—―−"})
 
 
 def guidance(decisions, *, separate_literals=False):
@@ -24,28 +26,62 @@ def guidance(decisions, *, separate_literals=False):
     return policies
 
 
-def required_text(decisions):
-    required, forbidden = [], set()
+def _fold(text):
+    # Prohibitions cover common typographic variants. Required text stays exact.
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    text = unicodedata.normalize("NFKC", text).translate(_DASHES).casefold()
+    return " ".join(text.split())
+
+
+def violations(text, forbidden):
+    if not forbidden:
+        return []
+    folded = _fold(text)
+    return [value for value in forbidden if present(folded, _fold(value))]
+
+
+def _rules(decisions):
+    required, forbidden, prose = [], [], []
     for decision in decisions:
         for line in decision.get("summary", "").splitlines():
             line = line.strip().removeprefix("- ").strip()
             marker = _MARKER.fullmatch(line)
             if marker:
-                literal = marker[1].strip()
+                literal = marker[2].strip()
                 if not literal or not literal.isprintable() or len(literal) > 160:
-                    raise ValueError("Use one nonempty Required text line of up to 160 characters per value.")
-                required.append(literal)
+                    raise ValueError(f"Use one nonempty {marker[1]} line of up to 160 characters per value.")
+                target = forbidden if marker[1].lower() == "forbidden text" else required
+                target.append(literal)
                 continue
             for sentence in re.split(r"(?<=[.!?;])\s+", line):
                 match = _REFERENCE.fullmatch(sentence.rstrip(".!;"))
-                if match and any(ch.isdigit() for ch in match["id"]):
-                    if match["negative"]:
-                        forbidden.add(match["id"])
-                    else:
-                        required.append(match["id"])
-    if any(present(value, token) for value in required for token in forbidden):
-        raise ValueError("Knuten decisions both require and prohibit a reference. Resolve them before starting.")
-    return list(dict.fromkeys(required))
+                if (match and (match["negative"] or match["id"].isupper())
+                        and any(ch.isdigit() for ch in match["id"])):
+                    target = forbidden if match["negative"] else required
+                    target.append(match["id"])
+                elif sentence:
+                    prose.append(sentence)
+    prohibited = {}
+    for value in forbidden:
+        prohibited.setdefault(_fold(value), value)
+    if prohibited and any(present(value, token) for value in map(_fold, required) for token in prohibited):
+        raise ValueError("Knuten decisions both require and prohibit text. Resolve them before starting.")
+    prose = list(dict.fromkeys(prose))
+    if len(prose) > 32:
+        raise ValueError("Shorten the Knuten guidance to 32 distinct prose instructions before review.")
+    return list(dict.fromkeys(required)), list(prohibited.values()), prose
+
+
+def required_text(decisions):
+    return _rules(decisions)[0]
+
+
+def forbidden_text(decisions):
+    return _rules(decisions)[1]
+
+
+def prose_rules(decisions):
+    return _rules(decisions)[2]
 
 
 def present(text, literal):

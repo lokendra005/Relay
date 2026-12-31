@@ -170,6 +170,7 @@ def test_worker_uses_its_workspace_memory_and_supplier_authority(owner, tmp_path
         return httpx.Client(base_url="https://knuten.example.org/", transport=httpx.MockTransport(knuten_api))
 
     monkeypatch.setattr(knuten, "connect", connection)
+    monkeypatch.setattr("workroom.policy._assess", lambda _, rule, text, channel: ("pass", text))
     monkeypatch.setattr("workroom.model.generate", lambda settings, prompt, data: data["policies"][0]["title"])
     memory = "/api/work/memory/procurement"
     assert [row["title"] for row in owner.get(memory).json()] == ["Private policy"]
@@ -187,7 +188,7 @@ def test_worker_uses_its_workspace_memory_and_supplier_authority(owner, tmp_path
             break
         time.sleep(.01)
     assert job["status"] == "review", job
-    assert job["outcome"]["notes"] == "Operations policy"
+    assert job["outcome"]["notes"].endswith("Operations policy")
     assert "Private policy" not in json.dumps(job)
     approval = owner.post(key + "/decide", json=DECISION).raise_for_status().json()
     assert approval["decision"]["reviewer"] == "reviewer@example.org"
@@ -198,6 +199,7 @@ def test_worker_uses_its_workspace_memory_and_supplier_authority(owner, tmp_path
 
 def test_changed_knuten_decision_blocks_every_delivery(owner, tmp_path, monkeypatch):
     db = Journal(tmp_path)
+    monkeypatch.setattr("workroom.policy._assess", lambda _, rule, text, channel: ("pass", text))
     memory = [{"id": "a", "title": "Policy", "summary": "Use 30 days."}]
     key = db.create("general", "Renewal", {"memory_ids":["a"]})
     assert db.start(key)

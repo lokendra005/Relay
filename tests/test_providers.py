@@ -97,6 +97,7 @@ def test_sequential_disclosure_and_monitoring(tmp_path, monkeypatch):
                       assignments=[dict(SPECIALIST, guidance="Private instructions"), remote])
     log, sent = [], []
     monkeypatch.setattr(teams.knuten, "memories", lambda *_: [DECISION])
+    monkeypatch.setattr(teams.policy, "_assess", lambda _, rule, text, channel: ("pass", text))
 
     def ask(root, provider, instruction, evidence):
         assert root == tmp_path and provider == "claude"

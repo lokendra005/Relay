@@ -52,6 +52,7 @@ function thread(job) {
     $('#result').innerHTML=resultView(job)
     rehearsal(job)
     review(job)
+    reuse(job)
   }
 }
 let view=0
@@ -135,7 +136,9 @@ function compose(channel){
   form.className='panel'
   $('#compose').append(form)
   const collect=render(form)
-  memory(form,channel)
+  const loaded=memory(form,channel)
+  const edit=location.hash.match(/^#general\/edit\/([a-f0-9]{32})$/)
+  if(edit)restore(form,edit[1],loaded).catch(error)
   memoryEditor(channel)
   form.onsubmit=e=>{
     e.preventDefault()
@@ -352,4 +355,26 @@ function memoryEditor(channel){
       $('.knowledge',form).open=true
     })
   }
+}
+
+function reuse(job){
+  if(job.channel!=='general')return
+  const el=document.createElement('button')
+  el.textContent='Edit handoff'
+  el.onclick=()=>{location.hash='general/edit/'+job.id}
+  $('#controls').prepend(el)
+}
+async function restore(form,id,loaded){
+  const [job]=await Promise.all([api('jobs/'+id),loaded])
+  if(!form.isConnected || job.channel!=='general')return
+  const data=job.inputs
+  form.elements.brief.value=data.brief
+  form.elements.context.value=data.context
+  data.assignments.forEach(person)
+  if(data.memory_ids?.length){
+    $('.knowledge',form).open=true
+    for(const box of form.querySelectorAll('[name=memory]'))box.checked=data.memory_ids.includes(box.value)
+    if(new FormData(form).getAll('memory').length!==data.memory_ids.length)error(Error('Some memory is unavailable. Review your selection.'))
+  }
+  form.elements.context.focus()
 }

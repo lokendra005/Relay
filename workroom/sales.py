@@ -26,3 +26,17 @@ def research(request: Sales, record):
             found.append(profile)
             record("Scout", f"Verified {profile['name']} against GitHub.", profile)
     return found, skipped
+
+
+def draft(settings, brief, profile, context):
+    from .model import generate
+
+    evidence = dict(goal=brief, organization=profile, team_context=context)
+    angle = generate(settings, "You are a sales analyst. Suggest one relevant question about this "
+                     "organization based on its public description and our goal. Give the reasoning in "
+                     "one sentence. State uncertainty. Do not infer a pain point as a fact.", evidence, 140)
+    text = generate(settings, "Write a concise, natural first email to the organization's team, under "
+                    "70 words. Use the goal and the research question. Do not guess personal names, "
+                    "products or contacts. No subject, signature, URLs or placeholders. End with a question.",
+                    evidence | {"analyst_note": angle})
+    return {"profile": profile, "research": angle, "draft": text}

@@ -44,3 +44,16 @@ def test_missing_profile_does_not_hide_good_account(monkeypatch):
     monkeypatch.setattr(github, "organization", org)
     req = Sales(channel="sales", brief="Find sales leads", accounts=["good", "missing"])
     assert research(req, lambda *a: None) == ([{"name": "good"}], ["missing"])
+
+
+def test_writer_uses_research_and_knuten_policy(monkeypatch):
+    from workroom.sales import draft
+    seen = []
+
+    def model(settings, prompt, data, *args):
+        seen.append(data)
+        return "research" if len(seen) == 1 else "How do you onboard customers?"
+    monkeypatch.setattr("workroom.model.generate", model)
+    result = draft(None, "Intro", {"name": "Ada"}, ["Stay concise."])
+    assert seen[1]["analyst_note"] == result["research"]
+    assert seen[1]["team_context"] == ["Stay concise."]

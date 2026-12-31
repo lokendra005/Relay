@@ -86,3 +86,5 @@ input[type=checkbox]{margin:3px 0;width:18px;height:18px;accent-color:var(--acce
 .launch{margin:22px 0 36px}.launch a{padding:10px 16px;background:var(--accent);color:white;border-radius:9px;text-decoration:none;font-weight:550}
 .launch a:hover{background:var(--ink)}#overview h3{margin-top:36px}
 .templates{margin-top:14px}.templates .bar{margin-top:12px}.templates button{overflow-wrap:anywhere}
+.agent{padding:14px 0;border-bottom:1px solid var(--line)}
+.agent small{float:right;color:var(--accent)}.agent p{font-size:14px;clear:both;margin-top:4px}

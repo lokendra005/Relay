@@ -1,0 +1,46 @@
+# A first shift with Relay
+
+Start at the [agent workspace](http://127.0.0.1:8765/work). Select the connection summary to check Knuten and local inference. The example workflows below produce local work for a human to review.
+
+## Give the right knowledge to the right team
+
+1. Choose General and describe the deliverable. In **Knowledge handoff**, paste facts and constraints, attach a small text file, or fetch a public GitHub issue snapshot. Inspect any external content before sharing it. The combined limit is 6,000 characters.
+2. Use **Knuten memory** for relevant, human-authored decisions. Save new guidance below the composer. General shares only the decisions you select. The specialized workflows load recent channel decisions automatically. Model-generated Knuten summaries are excluded.
+3. Choose **Suggest a team** or add agents manually. Edit each task and give role-specific context under **Specialist handoff**. An agent sees its instructions plus shared evidence. Its output can carry that information into downstream work, so this is not a confidentiality boundary.
+4. Choose parallel execution for independent work or sequential execution for a chain. The latter sends each answer to the next specialist. The coordinator receives the results and prepares a final draft.
+5. Select **Start run**. Open **All activity** to switch between running teams, blocked jobs, reviews and closed work. Review the evidence against the source before relying on a model answer. The model can omit facts or invent details.
+
+### Three requests to try
+
+| Goal | Knowledge handoff | What to inspect |
+| --- | --- | --- |
+| Draft an engineering incident review and two follow-ups | Version 4.2 deployed at 09:12. Checkout returned 503 on 18% of requests at 09:15. Rollback at 09:23. Normal at 09:27. Root cause unknown. | Preserve the chronology. Treat causes as hypotheses. |
+| Draft a support reply and an escalation note | Mia's order R-493 is two days late after a warehouse outage. Offer a tracking update by Friday. No refund is authorized. | Check the deadline and avoid unsupported promises. |
+| Prepare a warehouse handover | B4 needs 80 units by noon. 56 available. Another 24 arrive at 15:00. | Flag the noon shortfall of 24 units. |
+
+For exact arithmetic, paste the following into the handoff. Set **Calculate a CSV total** to `amount` and request a report in INR. The computed total should be 12.50.
+
+```csv
+item,amount
+service,15.00
+credit,-2.50
+```
+
+## Research prospects
+
+Choose Sales. Enter a short introduction written for the prospect. Use handles such as `supabase, posthog` or discover companies using a GitHub topic. Only the search terms and handles go to GitHub. The local model receives your brief and public evidence. Check the public source and draft for each account. GitHub organization records do not prove buying intent or verify individual contacts.
+
+After approval, export CRM CSV or open the downloaded unsent EML files in a mail client. Files have no recipients. There is no automated sending.
+
+## Compare offers
+
+Choose Procurement. Click **Load example** when using the sample supplier register. Check that Aster Tools wins at ₹45,000, Aster Services lacks purchasing permission and Harbor Supply is late. Use **Rehearse in Tryton** if installed. A human decision releases a draft request for export. No budget is reserved and no supplier is contacted.
+
+For a private register, keep the exact header `vendor,name,purchasing`. Use unique codes and `yes` or `no`. Keep the register separate from vendor quotes and have an authorized person maintain it. Prices are all-in totals. The ranker chooses the least expensive eligible offer, then earlier delivery, then supplier code.
+
+## Fix or finish
+
+- **Edit handoff** lets you add missing facts or change the team. **Reassign this task** opens just one contribution. A submitted revision links back to the previous run.
+- **Run again** starts a fresh evaluation. Model outputs, GitHub sources and channel decisions may change.
+- **Download record** includes private inputs. For approved general work, **Download deliverable** contains just the final text.
+- The review name is self-reported. Approval never sends a message automatically. **Post approval to Knuten** separately asks for confirmation before sharing the original request, reviewer's name and run ID. Check channel membership first.

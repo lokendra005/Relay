@@ -11,3 +11,11 @@ def test_exact_signed_total():
 def test_unclear_data_fails_closed(text):
     with pytest.raises(ValueError):
         totals(text, "a")
+
+
+def test_no_invented_currency_or_missing_total():
+    from workroom.columns import check_summary
+    calc = {"sum": "1250.00"}
+    assert check_summary("$1,250", calc, "Sum these amounts")
+    assert not check_summary("₹1,250.0", calc, "Sum INR amounts")
+    assert check_summary("Total is 1,210", calc, "Totals")

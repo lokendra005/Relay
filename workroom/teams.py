@@ -1,4 +1,6 @@
 """Plan specialist roles locally. Only a user-submitted team can start work."""
+import re
+
 from pydantic import BaseModel, Field
 
 from .model import generate
@@ -97,12 +99,14 @@ def run(settings, request, context, record):
     summary = generate(settings, "Produce the final deliverable for the user's goal. Use the original "
                        "source as authoritative over the specialist drafts. Resolve disagreements "
                        "and explicitly flag uncertainty. Give the actual requested output, not a "
-                       "description of the work. Omit signatures and placeholders. Stay under 220 words. Never claim external actions.",
+                       "description of the work. Never add a currency unless supplied. Include any verified sum exactly. Omit signatures and placeholders. Stay under 220 words. Never claim external actions.",
                        packet | {"contributions": results}, 540)
-    import re
-    placeholders = re.findall(r"\[(?:your|insert|company|recipient|contact|name)[^\]\n]{0,70}\]", summary, re.I)
-    if placeholders:
-        record("Relay", "Unfinished placeholders need attention.", placeholders)
-        return "blocked", {"calculation": calculation, "agents": results, "summary": summary, "missing": placeholders}
+    issues = re.findall(r"\[(?:your|insert|company|recipient|contact|name)[^\]\n]{0,70}\]", summary, re.I)
+    if calculation:
+        from .columns import check_summary
+        issues += check_summary(summary, calculation, request.brief + "\n" + request.context)
+    if issues:
+        record("Relay", "Review the draft checks before proceeding.", issues)
+        return "blocked", {"calculation": calculation, "agents": results, "summary": summary, "missing": issues}
     record("Atlas", "Combined the team's work into one draft for review.")
     return "review", {"calculation": calculation, "agents": results, "summary": summary}

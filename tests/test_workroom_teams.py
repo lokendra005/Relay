@@ -100,3 +100,18 @@ def test_sequential_workers_receive_completed_output(monkeypatch):
     state, out = teams.run(None, req, [], lambda *a: None)
     assert seen[1][0]["answer"] == "draft"
     assert state == "blocked" and len(out["agents"]) == 2
+
+
+def test_worker_sees_verified_sum(monkeypatch):
+    from workroom import teams
+    data = []
+
+    def answer(settings, prompt, packet, *args):
+        data.append(packet["verified_calculation"]["sum"])
+        return "Total 0.30"
+    monkeypatch.setattr(teams, "generate", answer)
+    req = General(channel="general", brief="Add the payments", total_column="paid", context="paid\n0.1\n0.20",
+                  assignments=[dict(role="Accountant", task="Check the sum")])
+    state, result = teams.run(None, req, [], lambda *a: None)
+    assert data == ["0.30", "0.30"]
+    assert result["calculation"]["sum"] == "0.30"

@@ -72,6 +72,12 @@ def delegate(settings, assignments, packet, record, start=1):
 
 def run(settings, request, context, record):
     packet = handoff(request, context)
+    calculation = {}
+    if request.total_column:
+        from .columns import totals
+        calculation = totals(request.context, request.total_column)
+        packet["verified_calculation"] = calculation
+        record("Calculator", f"Summed {calculation['rows']} rows using decimal arithmetic.", calculation)
     record("Atlas", f"Assigned {len(request.assignments)} specialists.", packet)
     if request.mode == "parallel":
         results = delegate(settings, request.assignments, packet, record)
@@ -86,7 +92,7 @@ def run(settings, request, context, record):
     missing = [r["answer"] for r in results if r["state"] == "waiting"]
     if missing:
         record("Atlas", "Resolve the missing inputs before completing this task.")
-        return "blocked", {"agents": results, "missing": missing}
+        return "blocked", {"calculation": calculation, "agents": results, "missing": missing}
     record("Atlas", "Checking the specialists’ work against your handoff.")
     summary = generate(settings, "Produce the final deliverable for the user's goal. Use the original "
                        "source as authoritative over the specialist drafts. Resolve disagreements "
@@ -97,6 +103,6 @@ def run(settings, request, context, record):
     placeholders = re.findall(r"\[(?:your|insert|company|recipient|contact|name)[^\]\n]{0,70}\]", summary, re.I)
     if placeholders:
         record("Relay", "Unfinished placeholders need attention.", placeholders)
-        return "blocked", {"agents": results, "summary": summary, "missing": placeholders}
+        return "blocked", {"calculation": calculation, "agents": results, "summary": summary, "missing": placeholders}
     record("Atlas", "Combined the team's work into one draft for review.")
-    return "review", {"agents": results, "summary": summary}
+    return "review", {"calculation": calculation, "agents": results, "summary": summary}

@@ -256,6 +256,10 @@ def create_app(directory=None):
     def workspace():
         return FileResponse(WEB / "review.html")
 
+    @app.get("/work")
+    def work():
+        return FileResponse(WEB / "work.html")
+
     from workroom.routes import routes
     app.include_router(routes(root))
     app.mount("/", StaticFiles(directory=WEB, html=True))

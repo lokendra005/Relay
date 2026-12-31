@@ -29,7 +29,7 @@ Open **Local policy checks** to compare each instruction with the draft. KaryaTr
 
 The approval, export and delivery checks use the saved decisions and compare them with Knuten. The checks are tied to the reviewed content. Older drafts without check records are assessed before release. Edited subjects and message bodies are checked at preview and again before execution. Edited message bodies must retain required wording even if the subject includes it. If a decision changes or disappears, review the current guidance and start a fresh run. The historical record remains available. Oversized handoffs and incomplete decision lists stop processing.
 
-For one General reply, use wording such as “Draft a two-sentence response” or “Reply in exactly 2 sentences.” KaryaTrail checks common English requests for one through ten sentences on a single specialist’s draft or the last answer in a chain. This check uses plain-text punctuation and can miscount unusual abbreviations or lists.
+For a General reply, use wording such as “Draft a two-sentence response” or “Reply in exactly 2 sentences.” KaryaTrail checks common English requests for one through ten sentences on each parallel answer or the last answer in a chain. This check uses plain-text punctuation and can miscount unusual abbreviations or lists.
 
 A passing result is evidence for the reviewer. Automated checks can misunderstand qualification, negation, context and scope. Inspect the original decisions and the entire draft, especially before making promises to customers. If a rule is unclear, make it more specific and run the handoff again. Use an exact requirement or prohibition for wording that must always be checked.
 

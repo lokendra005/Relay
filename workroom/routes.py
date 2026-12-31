@@ -10,6 +10,7 @@ from .requests import Memory, Decision, Purchase
 from . import purchasing, register
 import subprocess
 from . import erp
+from .engine import inputs
 from .engine import Engine, Request
 from .journal import Journal
 
@@ -88,5 +89,12 @@ def routes(root):
             return erp.preview(job["brief"], winner)
         except (OSError, ValueError, subprocess.SubprocessError):
             raise HTTPException(409, "Could not verify the draft. Check Tryton and the current register.")
+
+    @api.post("/jobs/{key}/retry", status_code=202)
+    def retry(key: str):
+        job = detail(key)
+        if job["status"] in ("running", "queued"):
+            raise HTTPException(409, "Wait for the active run to finish or stop it.")
+        return {"id": runner.submit(inputs.validate_python(job["inputs"]), parent=key)}
 
     return api

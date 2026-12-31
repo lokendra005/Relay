@@ -58,3 +58,14 @@ def test_erp_does_not_accept_arbitrary_orders(client, tmp_path):
     db = Journal(tmp_path)
     key = db.create("sales", "Sample", {})
     assert client.post(f"/api/work/jobs/{key}/rehearse", json={"winner": {}}).status_code == 409
+
+
+def test_retry_links_to_immutable_history(client, tmp_path):
+    from workroom.journal import Journal
+    db = Journal(tmp_path)
+    key = db.create("sales", "Research tools", dict(channel="sales", brief="Research tools", topic="tools"))
+    path = f"/api/work/jobs/{key}/retry"
+    assert client.post(path, json={}).status_code == 409
+    db.cancel(key)
+    new = client.post(path, json={}).json()["id"]
+    assert db.read(new)["parent"] == key and db.read(key)["status"] == "cancelled"

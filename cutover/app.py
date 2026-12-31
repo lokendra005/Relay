@@ -3,9 +3,11 @@ import csv
 import io
 import json
 import os
+import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
@@ -13,7 +15,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from contracts import Conflict, Invalid, NotFound, RelayError, canonical, digest
@@ -23,6 +25,44 @@ from .summary import printable
 
 WEB = Path(__file__).parent / "web"
 EXAMPLES = ("import.csv", "retry.csv", "corrected.csv")
+PUBLIC_PAGES = {
+    "/": ("welcome.html", "KaryaTrail", "agents"),
+    "/workflows": ("workflows.html", "AI agent workflows by team", "workflows"),
+    "/cutover": ("index.html", "Invoice checks for ERP migrations", "invoices"),
+}
+
+
+def discovery_tags(origin, path):
+    _, name, image = PUBLIC_PAGES[path]
+    url = origin + path
+    card = f"{origin}/share-{image}.jpg"
+    site = {"@context": "https://schema.org", "@type": "WebSite" if path == "/" else "WebPage",
+            "name": name, "url": url, "image": card}
+    return f"""<link rel="canonical" href="{url}">
+  <meta property="og:url" content="{url}">
+  <meta property="og:site_name" content="KaryaTrail">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="{card}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{name}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="{card}">
+  <script type="application/ld+json">{json.dumps(site)}</script>
+</head>"""
+
+
+def pilot_destination():
+    url = os.getenv("RELAY_PILOT_URL")
+    if not url:
+        return ""
+    try:
+        form = HttpUrl(url)
+        if form.scheme != "https" or form.username or form.password:
+            raise ValueError
+    except ValueError:
+        raise ValueError("RELAY_PILOT_URL must be an HTTPS link without credentials.") from None
+    return f'href="{escape(str(form))}" rel="noreferrer"'
 
 
 class Export(BaseModel):
@@ -113,14 +153,26 @@ def create_app(directory=None):
     from workroom.settings import workspace_scope
 
     root = Path(directory or os.getenv("RELAY_CUTOVER_DIR") or Path.home() / ".relay-cutover")
-    identity = Identity(root)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     public_host = os.getenv("RELAY_PUBLIC_HOST")
+    pilot = pilot_destination()
+    # A private team's HTTPS hostname alone is not permission to advertise it.
+    index_site = os.getenv("RELAY_INDEX_PUBLIC_SITE") == "1"
+    if index_site and not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", public_host or ""):
+        raise ValueError("Set RELAY_PUBLIC_HOST to the public DNS hostname before enabling indexing.")
+
+    def public_origin(request):
+        if (index_site and request.url.scheme == "https"
+                and request.headers["host"] in (public_host, f"{public_host}:443")):
+            return "https://" + public_host
+
+    identity = Identity(root)
     static = StaticFiles(directory=WEB, html=True)
     spaces = {"personal": _workspace_app(root)}
     # Redirect document aliases before the static mount. Auth uses the canonical path.
-    aliases = {"/index.html": "/", "/welcome.html": "/", "/site-footer.html": "/#footer"}
-    for route in ("/work", "/review", "/signin", "/cutover"):
+    aliases = {"/index.html": "/", "/welcome.html": "/", "/site-footer.html": "/#footer",
+               "/share.jpg": "/share-agents.jpg"}
+    for route in ("/work", "/review", "/signin", "/cutover", "/workflows"):
         aliases[route + ".html"] = aliases[route + "/"] = route
 
     @app.middleware("http")
@@ -157,9 +209,11 @@ def create_app(directory=None):
             target = aliases[path]
             if request.url.query and "#" not in target:
                 target += "?" + request.url.query
-            response = RedirectResponse(target)
+            response = RedirectResponse(target, status_code=308)
         else:
             response = await call_next(request)
+        if not public_origin(request) or path in ("/work", "/signin", "/review") or path.startswith("/api/"):
+            response.headers["X-Robots-Tag"] = "noindex, nofollow"
         response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                                  "Referrer-Policy": "same-origin",
                                  "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"})
@@ -178,22 +232,39 @@ def create_app(directory=None):
     def sample_packet(revision: int):
         return packet(rehearsal(revision))
 
-    def site_page(name):
+    @app.get("/robots.txt")
+    def robots(request: Request):
+        origin = public_origin(request)
+        rules = f"Disallow: /api/\nSitemap: {origin}/sitemap.xml" if origin else "Disallow: /"
+        return Response(f"User-agent: *\n{rules}\n", media_type="text/plain")
+
+    @app.get("/sitemap.xml")
+    def sitemap(request: Request):
+        origin = public_origin(request)
+        if not origin:
+            raise HTTPException(404)
+        urls = "".join(f"<url><loc>{origin}{path}</loc></url>" for path in PUBLIC_PAGES)
+        return Response(f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
+                        media_type="application/xml")
+
+    def site_page(request: Request):
+        path = request.scope["path"]
+        name = PUBLIC_PAGES[path][0]
         page = (WEB / name).read_text(encoding="utf-8")
+        if origin := public_origin(request):
+            page = page.replace("</head>", discovery_tags(origin, path))
         footer = (WEB / "site-footer.html").read_text(encoding="utf-8")
+        if pilot:
+            page = page.replace('href="/work">Open workspace', f'{pilot}>Request a pilot', 1)
+            footer = footer.replace("<!-- pilot-link -->", f'<a {pilot}>Request a pilot <span aria-hidden="true">↗</span></a>')
         return HTMLResponse(page.replace("<!-- site-footer -->", footer))
 
-    @app.get("/")
-    def homepage():
-        return site_page("welcome.html")
+    for path in PUBLIC_PAGES:
+        app.add_api_route(path, site_page, methods=["GET", "HEAD"])
 
     @app.get("/signin")
     def signin():
         return FileResponse(WEB / "signin.html")
-
-    @app.get("/cutover")
-    def guide():
-        return site_page("index.html")
 
     @app.get("/review")
     def review():

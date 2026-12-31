@@ -100,7 +100,7 @@ function general(form){
   }
 }
 function compose(channel){
-  const render={general,sales}[channel]
+  const render={general,sales,procurement}[channel]
   if(!render)return
   const form=document.createElement('form')
   form.className='panel'
@@ -140,5 +140,57 @@ function sales(form){
     const accounts=f.accounts.value.trim().split(/[,\s]+/).filter(Boolean)
     if(!accounts.length || accounts.length>5)throw Error('Enter 1–5 organization handles.')
     return {brief:f.brief.value,accounts}
+  }
+}
+
+const rupees = n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n/100)
+function paise(value){
+  if(!/^\d{1,11}(\.\d{1,2})?$/.test(value))throw Error('Enter rupees with at most two decimal places.')
+  const [whole,cents='']=value.split('.')
+  return Number(whole)*100+Number(cents.padEnd(2,'0'))
+}
+function addQuote(q={}){
+  const div=document.createElement('div')
+  div.className='quote'
+  div.innerHTML=`<label>Supplier ID<input required maxlength="32" placeholder="V01"></label>
+    <label>Registered name<input required maxlength="100" placeholder="Aster Tools"></label>
+    <label>Total ₹<input required inputmode="decimal" placeholder="45000"></label>
+    <label>Lead days<input type="number" required min="0" max="365"></label>
+    <button type="button" aria-label="Remove quote">×</button>`
+  const fields=div.querySelectorAll('input')
+  ;[q.vendor,q.name,q.amount/100,q.lead_days].forEach((v,i)=>fields[i].value=v===undefined || Number.isNaN(v)?'':v)
+  $('button',div).onclick=()=>{div.remove();$('#quote').disabled=false}
+  $('#quotes').append(div)
+  $('#quote').disabled=$('#quotes').childElementCount>=12
+}
+function procurement(form){
+  $('h1',page).textContent='Compare supplier quotes'
+  form.innerHTML=`<label>Purchase request<textarea name="brief" required rows="2" minlength="5" maxlength="900" placeholder="What do you need and in what quantity?"></textarea></label>
+    <div class="pair"><label>Maximum total ₹<input name="budget" required inputmode="decimal"></label>
+    <label>Needed within (days)<input name="days" required type="number" min="0" max="365"></label></div>
+    <div id="quotes"></div>
+    <div class="bar"><button id="quote" type="button">+ Quote</button><button id="example" type="button">Load example</button>
+    <button type="submit" class="action">Check offers →</button></div>
+    <p><small>Use all-in prices. Relay checks the local supplier register and never places orders.</small></p>`
+  const f=form.elements
+  $('#quote').onclick=()=>addQuote()
+  $('#example').onclick=()=>{
+    if([...form.querySelectorAll('input,textarea')].some(el=>el.value) && !confirm('Replace your entries with the sample quotes?'))return
+    f.brief.value='Source 15 calibrated tool kits for assembly.'
+    f.budget.value='50000'
+    f.days.value='7'
+    $('#quotes').replaceChildren()
+    addQuote({vendor:'V01',name:'Aster Tools',amount:4500000,lead_days:6})
+    addQuote({vendor:'V02',name:'Aster Services',amount:3800000,lead_days:4})
+    addQuote({vendor:'V03',name:'Harbor Supply',amount:4125000,lead_days:12})
+  }
+  addQuote()
+  return ()=>{
+    const quotes=[...form.querySelectorAll('.quote')].map(q=>{
+      const [vendor,name,amount,days]=[...q.querySelectorAll('input')].map(el=>el.value)
+      return {vendor,name,amount:paise(amount),lead_days:Number(days)}
+    })
+    if(!quotes.length)throw Error('Add at least one quote.')
+    return {brief:f.brief.value,budget:paise(f.budget.value),required_days:Number(f.days.value),quotes}
   }
 }

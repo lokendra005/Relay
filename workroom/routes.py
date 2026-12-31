@@ -161,4 +161,11 @@ def routes(root):
             raise HTTPException(409, "The register changed. Recheck quotes before exporting.")
         return exports.purchase(job)
 
+    @api.get("/jobs/{key}/deliverable")
+    def deliverable(key: str):
+        job = detail(key)
+        if job["channel"] != "general" or job["status"] != "approved":
+            raise HTTPException(409, "Approve the team's work first.")
+        return exports.deliverable(job)
+
     return api

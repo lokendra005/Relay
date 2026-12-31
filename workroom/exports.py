@@ -55,3 +55,7 @@ def purchase(job):
                 supplier_name=q["name"], total_paise=q["amount"], currency="INR",
                 lead_days=q["lead_days"], decision=job["decision"], status="draft")
     return download("purchase-request.json", json.dumps(body, ensure_ascii=False, indent=2), "application/json")
+
+
+def deliverable(job):
+    return download(f"relay-{job['id']}.txt", job["outcome"]["summary"], "text/plain")

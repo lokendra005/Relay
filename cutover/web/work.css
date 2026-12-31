@@ -72,3 +72,6 @@ details{border-top:1px solid var(--line);padding:15px 0}
 summary{font-weight:590}
 details p,details .copy{margin-top:10px}
 details[open] summary{color:var(--accent)}
+article.panel+article.panel{margin-top:18px}
+article.panel p{margin:12px 0}
+article.panel a{display:inline-block;margin-top:8px}

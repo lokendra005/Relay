@@ -235,6 +235,7 @@ function controls(job,active){
 function resultView(job){
   const out=job.outcome
   if(out.error)return '<p class="panel failed">'+esc(out.error)+'</p>'
+  if(job.channel==="sales")return campaign(out)
   if(job.channel==='general'){
     const issues=out.missing?.map(note=>'<p class="blocked">'+esc(note)+'</p>').join('')||''
     const final=out.summary?'<h3>Team draft</h3><div class="copy">'+esc(out.summary)+'</div>':''
@@ -242,4 +243,16 @@ function resultView(job){
       out.agents.map(a=>'<details><summary>'+esc(a.role)+'</summary><p>'+esc(a.task)+'</p><div class="copy">'+esc(a.answer)+'</div></details>').join('')
   }
   return '<pre>'+esc(JSON.stringify(out,null,2))+'</pre>'
+}
+
+function campaign(out){
+  const skipped=out.skipped.length?'<p class="blocked">No draft for '+esc(out.skipped.join(', '))+'</p>':''
+  return skipped+out.drafts.map(d=>{
+    const p=d.profile
+    return `<article class="panel"><h2>${esc(p.name)}</h2>
+      <a href="https://github.com/${encodeURIComponent(p.handle)}" target="_blank" rel="noreferrer">GitHub profile ↗</a>
+      <p>${esc(p.description)}</p>
+      <details><summary>Research note</summary><p>${esc(d.research)}</p></details>
+      <h3>Unsent draft</h3><div class="copy">${esc(d.draft)}</div></article>`
+  }).join('')
 }

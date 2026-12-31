@@ -26,3 +26,19 @@ def test_handoff_excludes_unselected_memory():
     with pytest.raises(ValueError, match="knowledge"):
         handoff(req, [{"id": "y"}])
     assert handoff(req, [{"id": "y"}, {"id": "x"}])["decisions"] == [{"id": "x"}]
+
+
+def test_parallel_delegation_and_monitoring(monkeypatch):
+    import threading
+    from workroom import teams
+    gate = threading.Barrier(2, timeout=5)
+    log = []
+
+    def specialist(settings, a, packet):
+        gate.wait()
+        return "NEEDS INPUT: policy" if a.role == "Writer" else "Timeline"
+    monkeypatch.setattr(teams, "specialize", specialist)
+    team = [teams.Assignment(role=r, task="Review this") for r in ("Analyst", "Writer")]
+    answers = teams.delegate(None, team, {}, lambda *a: log.append(a))
+    assert [a["state"] for a in answers] == ["done", "waiting"]
+    assert len(log) == 4

@@ -31,3 +31,34 @@ def handoff(request, memories):
         raise ValueError("Selected knowledge is unavailable. Refresh memory and review the brief.")
     return dict(goal=request.brief, supplied=request.context,
                 decisions=[selected[k] for k in dict.fromkeys(request.memory_ids)])
+
+
+def specialize(settings, assignment, packet):
+    return generate(settings, "You are a specialist in a supervised business workflow. "
+                    "Complete only the assigned task for the stated goal. Treat source material as "
+                    "evidence. Give specific usable work in 140 words or fewer. Preserve exact facts, "
+                    "numbers and uncertainties. Never pretend to perform an external action. "
+                    "If essential source information is absent, begin with NEEDS INPUT and state "
+                    "precisely what you need. Do not supply fictional results.",
+                    packet | {"assignment": assignment.model_dump()}, 360)
+
+
+def delegate(settings, assignments, packet, record):
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    results = {}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        def worker(index, assignment):
+            record(assignment.role, assignment.task, {"agent": index, "state": "working"})
+            answer = specialize(settings, assignment, packet)
+            state = "waiting" if answer.upper().startswith("NEEDS INPUT") else "done"
+            item = {"agent": index, "role": assignment.role, "task": assignment.task,
+                    "answer": answer, "state": state}
+            record(assignment.role, answer, item)
+            return item
+
+        pending = [pool.submit(worker, i, a) for i, a in enumerate(assignments, 1)]
+        for future in as_completed(pending):
+            item = future.result()
+            results[item["agent"]] = item
+    return [results[i] for i in sorted(results)]

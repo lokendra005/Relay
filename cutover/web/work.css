@@ -54,3 +54,16 @@ textarea{resize:vertical}textarea:focus,input:focus{outline-color:#72ad91}
 .quote button{margin-bottom:16px}
 .bar+p{margin-top:16px}
 @media(max-width:1000px){.quote{grid-template-columns:1fr 1fr}.quote button{justify-self:end;grid-column:2}}
+.bar h3{margin:0}.back{display:inline-block;margin:0 0 24px}
+.brief{font-size:clamp(24px,2.3vw,36px);text-wrap:pretty;max-width:48ch}
+.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(260px,1fr);gap:clamp(18px,3vw,46px);margin-top:30px}
+.layout h3:first-child{margin-top:0}
+.feed{padding:0;list-style:none;margin:20px 0}
+.feed li{display:flex;gap:12px;position:relative;padding-bottom:24px}
+.feed li:not(:last-child):before{content:'';position:absolute;top:35px;bottom:0;left:16px;width:1px;background:var(--line)}
+.feed i{background:#dcede0;flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font:600 16px Reddit}
+.feed div{min-width:0}.feed small{margin-left:8px;font-size:12px}.feed p{font-size:15px;margin-top:4px;white-space:pre-wrap}
+.pending{padding:22px;background:var(--tint);border-radius:10px}
+pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:1000px){.layout{grid-template-columns:100%}}
+@media(max-width:650px){.bar small{flex-basis:100%}.bar button{flex:auto;min-height:46px}}

@@ -48,8 +48,69 @@ async function route(){
   }else{
     const items=jobs.filter(j=>j.channel===channel)
     page.innerHTML='<h1>'+channels[channel]+'</h1><div id="compose"></div><h3>Channel activity</h3>'+(items.map(row).join('')||'<p>No runs yet.</p>')
+    compose(channel)
   }
 }
 api('services').then(s=>$('#status').textContent=(s.model||'Model offline')+' · Knuten '+(s.knuten?'connected':'offline')).catch(error)
 addEventListener('hashchange',()=>route().catch(error))
 route().catch(error)
+
+async function action(button, work){
+  const title=button.textContent
+  $('#error').hidden=true
+  button.textContent='Working…'
+  button.disabled=true
+  try {await work()} catch(e){error(e)}
+  finally {button.disabled=false;button.textContent=title}
+}
+function person(data={}){
+  if($('#team').childElementCount>=4)return
+  const el = document.createElement('div')
+  el.className='person'
+  el.innerHTML='<label>Role<input class="role" required maxlength="60" placeholder="Analyst"></label>'+
+    '<label>Assignment<textarea rows="2" class="task" required minlength="5" maxlength="450" placeholder="Review the supplied evidence"></textarea></label>'+
+    '<button type="button" aria-label="Remove specialist">×</button>'
+  $('.role',el).value=data.role||''
+  $('.task',el).value=data.task||''
+  $('button',el).onclick=()=>{el.remove();$('#add').disabled=false}
+  $('#team').append(el)
+  $('#add').disabled=$('#team').childElementCount>=4
+}
+function general(form){
+  $('h1',page).textContent='What should your team do?'
+  form.innerHTML=`
+    <label>Goal<textarea name="brief" required minlength="5" maxlength="900" rows="3" placeholder="Review our incident timeline and draft an action plan."></textarea></label>
+    <label>Knowledge handoff<textarea name="context" rows="4" maxlength="6000" placeholder="Paste the facts, documents, constraints and acceptance criteria your team should use."></textarea></label>
+    <div class="bar"><button type="button" id="plan">Suggest a team</button><button type="button" id="add">+ Add agent</button></div>
+    <div id="team"></div>
+    <div class="bar"><small>Up to four specialists · Runs locally</small><button class="action" type="submit">Start run →</button></div>`
+  const brief=form.elements.brief, context=form.elements.context
+  $('#add').onclick=()=>person()
+  $('#plan').onclick=e=>action(e.currentTarget,async()=>{
+    if(!brief.reportValidity())return
+    const result=await api('plan',{brief:brief.value,context:context.value})
+    if(!form.isConnected)return
+    $('#team').replaceChildren()
+    result.assignments.forEach(person)
+  })
+  return ()=>{
+    const assignments=[...form.querySelectorAll('.person')].map(el=>({role:$('.role',el).value,task:$('.task',el).value}))
+    if(!assignments.length)throw Error('Suggest a team or add an agent first.')
+    return {brief:brief.value,context:context.value,assignments}
+  }
+}
+function compose(channel){
+  const render={general}[channel]
+  if(!render)return
+  const form=document.createElement('form')
+  form.className='panel'
+  $('#compose').append(form)
+  const collect=render(form)
+  form.onsubmit=e=>{
+    e.preventDefault()
+    action($('[type=submit]',form),async()=>{
+      const job=await api('jobs',{channel,...collect()})
+      if(form.isConnected)location.hash='run/'+job.id
+    })
+  }
+}

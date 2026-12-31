@@ -150,4 +150,15 @@ def routes(root):
             raise HTTPException(409, "Approve the campaign first.")
         return exports.email_drafts(job)
 
+    @api.get("/jobs/{key}/purchase")
+    def purchase(key: str):
+        job = detail(key)
+        if job["channel"] != "procurement" or job["status"] != "approved":
+            raise HTTPException(409, "Approve the request first.")
+        try:
+            purchasing.verify(Purchase(**job["inputs"]), register.read(), job["outcome"]["winner"])
+        except (OSError, ValueError):
+            raise HTTPException(409, "The register changed. Recheck quotes before exporting.")
+        return exports.purchase(job)
+
     return api

@@ -45,3 +45,17 @@ def test_setup_never_replaces_live_connections(settings, tmp_path):
     with pytest.raises(FileExistsError):
         provision(key)
     assert Settings.load() == settings
+
+
+def test_model_rejects_truncated_drafts(monkeypatch, settings):
+    import httpx
+    from workroom.model import generate
+
+    def post(url, **kwargs):
+        assert url.startswith("http://127.0.0.1:18081/")
+        assert kwargs["trust_env"] is False
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "choices": [{"message": {"content": "partial"}, "finish_reason": "length"}]})
+    monkeypatch.setattr(httpx, "post", post)
+    with pytest.raises(ValueError, match="incomplete"):
+        generate(settings, "Find risks", {"amount": 42})

@@ -637,6 +637,14 @@ function sources(job){
   const box=document.createElement('details')
   box.innerHTML='<summary>Inputs and evidence</summary>'+facts+
     '<h3>Original request</h3><pre>'+esc(JSON.stringify(job.inputs,null,2))+'</pre>'
+  if(job.channel==='general' && job.status==='review' && /[0-9]/.test(job.outcome.summary||'')){
+    const check=document.createElement('div')
+    check.className='panel'
+    const hint=job.outcome.calculation?.rows?'The CSV total is calculated separately. Check the other figures against your sources.':'Check the figures against your sources. Agent calculations can be wrong.'
+    check.innerHTML='<strong>Check the numbers</strong><p>'+hint+'</p>'+
+      (job.inputs.context?'<details><summary>Compare with the original handoff</summary><div class="copy">'+esc(job.inputs.context)+'</div></details>':'')
+    $('#result').append(check)
+  }
   $('#result').after(box)
 }
 

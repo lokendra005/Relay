@@ -108,13 +108,14 @@ def test_worker_sees_verified_sum(monkeypatch):
     data = []
 
     def answer(settings, prompt, packet, *args):
-        data.append(packet.get("original_evidence", packet)["verified_calculation"]["sum"])
+        data.append(packet["verified_calculation"]["sum"])
         return "Total 0.30"
     monkeypatch.setattr(teams, "generate", answer)
     req = General(channel="general", brief="Add the payments", total_column="paid", context="paid\n0.1\n0.20",
                   assignments=[dict(role="Accountant", task="Check the sum")])
     state, result = teams.run(None, req, [], lambda *a: None)
-    assert data == ["0.30", "0.30"]
+    assert data == ["0.30"]
+    assert state == "review" and result["summary"] == "Total 0.30"
     assert result["calculation"]["sum"] == "0.30"
 
 
@@ -138,15 +139,39 @@ def test_only_selected_decisions_reach_planning(monkeypatch):
     teams.plan(None, teams.Goal(brief="Review terms", memory_ids=["second"]))
 
 
-def test_final_editor_separates_suggestions_from_sources(monkeypatch):
+def test_sequential_summary_preserves_the_last_specialists_correction(monkeypatch):
     from workroom import teams
-    req = General(channel="general", brief="Incident report", context="Cause unconfirmed.",
-                  assignments=[dict(role="Triage", task="Check errors")])
-    monkeypatch.setattr(teams, "specialize", lambda *args: "Release caused it.")
+    req = General(channel="general", brief="Allocate six units", mode="sequential",
+                  assignments=[dict(role=r, task="Check stock") for r in ("Planner", "Allocator")])
+    answers = iter(["Allocate nine units.", "B gets 3, C gets 2.\nOne unit remains."])
+    monkeypatch.setattr(teams, "specialize", lambda *args: next(answers))
+    state, out = teams.run(None, req, [], lambda *args: None)
+    assert state == "review"
+    assert out["summary"] == out["agents"][-1]["answer"] == "B gets 3, C gets 2.\nOne unit remains."
+    assert out["agents"][0]["answer"] == "Allocate nine units."
 
-    def edit(settings, instruction, packet, *args):
-        assert packet["drafts"] == ["Release caused it."]
-        assert packet["original_evidence"]["supplied"] == "Cause unconfirmed."
-        return "Cause unconfirmed."
-    monkeypatch.setattr(teams, "generate", edit)
-    assert teams.run(None, req, [], lambda *args: None)[1]["summary"] == "Cause unconfirmed."
+
+def test_parallel_summary_preserves_each_answer_with_attribution(monkeypatch):
+    from workroom import teams
+    answers = {"Reliability": "From 1% to 6%, up 5 percentage points.\nCause unknown.",
+               "Release": "Consider pausing the release."}
+    req = General(channel="general", brief="Incident report", context="Cause unconfirmed.",
+                  assignments=[dict(role=r, task="Check errors") for r in answers])
+    monkeypatch.setattr(teams, "specialize", lambda _, assignment, packet: answers[assignment.role])
+    state, out = teams.run(None, req, [], lambda *args: None)
+    assert state == "review"
+    assert out["summary"] == "Reliability\n" + answers["Reliability"] + "\n\nRelease\n" + answers["Release"]
+
+
+def test_role_or_superseded_draft_cannot_supply_a_missing_csv_total(monkeypatch):
+    from workroom import teams
+    req = General(channel="general", brief="Add the costs", total_column="cost", context="cost\n10\n20",
+                  assignments=[dict(role=r, task="Add costs") for r in ("Desk 30", "Review")])
+    monkeypatch.setattr(teams, "specialize", lambda *args: "Costs are available.")
+    state, out = teams.run(None, req, [], lambda *args: None)
+    assert state == "blocked" and "omits" in out["missing"][0]
+    answers = iter(["Total 30", "Costs are available."])
+    monkeypatch.setattr(teams, "specialize", lambda *args: next(answers))
+    req.mode = "sequential"
+    state, out = teams.run(None, req, [], lambda *args: None)
+    assert state == "blocked" and "omits" in out["missing"][0]

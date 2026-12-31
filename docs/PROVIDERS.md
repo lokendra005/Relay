@@ -1,7 +1,7 @@
 # Choose a provider for each specialist
 
-The General workflow defaults to local inference. Its planner and final editor
-always run locally. A workspace owner can choose a different provider for each
+The General workflow defaults to local inference. Its planner runs locally.
+The review page preserves the specialists’ answers without another model pass. A workspace owner can choose a different provider for each
 of up to four specialists. Two can work concurrently. Each result records the
 provider, state, answer and elapsed time.
 

@@ -61,11 +61,14 @@ function thread(job) {
 let view=0
 async function route(){
   const version=++view
+  page.innerHTML='<p role="status">Opening workspace…</p>'
   $('#error').hidden=true
   const [key,id]=location.hash.slice(1).split('/')
   const jobs=await api('jobs')
   if(version!==view)return
-  const selected=key==='run'?jobs.find(j=>j.id===id)?.channel:key
+  const target=key==='run' && /^[a-f0-9]{32}$/.test(id)?await api('jobs/'+id):null
+  if(version!==view)return
+  const selected=target?.channel||key
   const channel=Object.hasOwn(channels,selected)?selected:'general'
   $('#channels').innerHTML=Object.entries(channels).map(([k,name])=>'<a href="#'+k+'" aria-current="'+(channel===k)+'">'+name+'</a>').join('')
   $('#recent').innerHTML=jobs.slice(0,7).map(j=>'<a href="#run/'+j.id+'" aria-current="'+(id===j.id)+'">'+esc(j.brief)+'</a>').join('')||'<small>No runs yet</small>'
@@ -75,9 +78,8 @@ async function route(){
     $("#channels [aria-current=true]")?.removeAttribute("aria-current")
     return monitor(jobs,version)
   }
-  if(key==='run' && /^[a-f0-9]{32}$/.test(id)){
-    const job=await api('jobs/'+id)
-    if(version===view)thread(job)
+  if(target){
+    thread(target)
   }else{
     const items=jobs.filter(j=>j.channel===channel)
     page.innerHTML='<h1>'+channels[channel]+'</h1><div id="compose"></div><h3>Channel activity</h3>'+(items.map(row).join('')||'<p>No runs yet.</p>')

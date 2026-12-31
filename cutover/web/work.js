@@ -256,6 +256,11 @@ function controls(job,active){
     else location.hash='run/'+result.id
   })
   controls.append(btn)
+  const evidence=document.createElement("a")
+  evidence.href="/api/work/jobs/"+job.id+"/evidence"
+  evidence.textContent="Download record"
+  evidence.title="Includes original inputs and agent outputs"
+  controls.append(evidence)
 }
 
 function resultView(job){

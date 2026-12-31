@@ -86,3 +86,15 @@ def test_desktop_serves_agent_workspace(client):
 
 def test_invalid_repo_rejected_without_general_url_fetch(client):
     assert client.get("/api/work/research/repository", params={"slug": "https://localhost"}).status_code == 422
+
+
+def test_portable_run_includes_history_without_settings(client, tmp_path):
+    from workroom.journal import Journal
+    db = Journal(tmp_path)
+    key = db.create("general", "Example", {})
+    db.start(key)
+    db.record(key, "Scout", "Found it")
+    result = client.get(f"/api/work/jobs/{key}/evidence")
+    assert result.headers["content-disposition"].startswith("attachment")
+    assert result.json()["steps"][0]["message"] == "Found it"
+    assert "token" not in result.text

@@ -4,9 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#101628">
-  <title>Knotshift · Run agents across tools with human approval</title>
-  <meta name="description" content="Give agents a shared brief, follow each handoff and approve the exact action. Knotshift reads the result back from GitHub, Slack or Gmail.">
-  <meta property="og:title" content="Knotshift · Work you can verify">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <title>KaryaTrail · Run agents across tools with human approval</title>
+  <meta name="description" content="Give agents a shared brief, follow each handoff and approve the exact action. KaryaTrail reads the result back from GitHub, Slack or Gmail.">
+  <meta property="og:title" content="KaryaTrail · Work you can verify">
   <meta property="og:description" content="Coordinate specialists across providers and verify the action they took.">
   <link rel="icon" href="/mark.svg">
   <link rel="preload" as="font" type="font/woff2" href="/fonts/reddit-sans.woff2" crossorigin>
@@ -22,8 +24,11 @@
   <header class="nav nav-cards">
     <div class="wrap">
       <a class="skip" href="#main">Skip to content</a>
-      <a href="/" class="logo"><img src="/mark.svg" width="42" height="42" alt="">Knotshift</a>
-      <nav class="nav__links" aria-label="Main">
+      <a href="/" class="logo"><img src="/mark.svg" width="42" height="42" alt="">KaryaTrail</a>
+      <button id="menu" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="links">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg>
+      </button>
+      <nav id="links" class="nav__links" aria-label="Main">
         <a href="#workflow">How it works</a>
         <a href="#examples">Workflows</a>
         <a href="/cutover">Invoice checks</a>
@@ -36,14 +41,27 @@
       <div class="wrap"><div class="hero-text split">
         <div class="pitch span-6">
           <h1>Agent work <em>you can verify.</em></h1>
-          <p class="lead">Brief your AI agents. Review each handoff, approve the action and verify it in GitHub, Slack or Gmail.</p>
+          <p class="lead">Give AI agents a shared brief. Approve exactly what goes to GitHub, Slack or Gmail, then see what each tool saved.</p>
           <div class="btn-row"><a class="btn primary" href="/work">Open workspace <span aria-hidden="true">↗</span></a>
             <a class="more" href="#workflow">How it works <span aria-hidden="true">↓</span></a></div>
-          <p class="legend">Self-hosted <span>·</span> Local models, Claude, Codex and OpenAI</p>
+          <p class="legend">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6Z M8 12l3 3 5-6"/></svg>
+            Self-hosted workspace<br>Local models, Claude, Codex and OpenAI
+          </p>
         </div>
         <div class="hero__media console app-frame span-6 start-7" id="demo" role="group" data-ui="approval" aria-label="Interactive example">
-          <div class="trace"><div><span class="dot"></span>Example run</div><button id="motion" type="button" aria-label="Pause animation" aria-pressed="false">Ⅱ</button></div>
-          <b class="sample-title">Escalate a checkout bug</b>
+          <div class="trace">
+            <div class="scenarios" role="group" aria-label="Choose a demo">
+              <button type="button" data-case="engineering" aria-pressed="true">Engineering</button>
+              <button type="button" data-case="sales" aria-pressed="false">Sales</button>
+              <button type="button" data-case="procurement" aria-pressed="false">Procurement</button>
+            </div>
+            <button id="motion" type="button" aria-label="Pause animation" aria-pressed="false">
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4 2h3v12H4zM10 2h3v12h-3z"/></svg>
+            </button>
+          </div>
+          <div class="run"><span class="dot"></span>Interactive example</div>
+          <b class="sample-title" aria-live="polite">Escalate a checkout bug</b>
           <div class="map">
             <svg class="wires" viewBox="0 0 600 210" fill="none" aria-hidden="true" preserveAspectRatio="none">
               <defs>
@@ -55,11 +73,14 @@
             </svg>
             <div class="hub"><img src="/mark.svg" width="60" height="60" alt=""></div>
           </div>
-          <div class="agents"><div><b>Local analyst</b><span>Read the report</span></div><div><b>Claude</b><span>Drafted the issue</span></div></div>
+          <div class="agents">
+            <div><b>Local analyst</b><span>Read the report</span></div>
+            <div><b>Claude</b><span>Drafted the issue</span></div>
+          </div>
           <div class="preview">
-            <div class="destination"><b>GitHub issue</b><span>acme / checkout</span></div>
-            <p>Payment retries create duplicate orders. Block the second submission and add a regression test.</p>
-            <label><input type="checkbox" id="drift"> Change the release policy before approval</label>
+            <div class="destination"><b>GitHub issue</b><span>acme/checkout</span></div>
+            <p>Block duplicate orders on payment retry. Add a test for repeat submissions.</p>
+            <label><input type="checkbox" id="drift"> <span>Change release policy before approval</span></label>
             <div class="outcome" aria-live="polite"><span id="outcome">Ready for review</span>
             <button id="try" type="button">Approve example</button></div>
           </div>
@@ -73,8 +94,8 @@
           <h2>Inside an agent handoff</h2>
           <ol class="mo-pc__steps">
             <li class="mo-pc__step">
-              <h3>Team policies in Knuten</h3>
-              <p>Choose the records from Knuten that matter. Review the brief and each specialist’s instructions before sharing them with a provider.</p>
+              <h3>Choose what agents can see</h3>
+              <p>Attach the relevant decisions from Knuten. Check each agent’s instructions before sharing your brief with a provider.</p>
               <figure class="mo-pc__visual"><div class="window">
                 <small>Knuten memory</small><b>Checkout recovery</b>
                 <div class="memo">✓ &nbsp; Release policy<br><span>Route duplicate payment reports to engineering. Remove personal details.</span></div>
@@ -82,20 +103,20 @@
               </div></figure>
             </li>
             <li class="mo-pc__step">
-              <h3>Agent activity and revisions</h3>
-              <p>Run independent tasks together or pass one answer to the next agent. If a specialist needs more information, revise the brief and keep the first run.</p>
+              <h3>Follow each agent’s work</h3>
+              <p>Run tasks together or pass one agent’s answer to the next. If the brief needs work, revise it without losing the first run.</p>
               <figure class="mo-pc__visual"><div class="window">
                 <small>Agent activity</small><b>Two specialists</b>
                 <div class="memo">Local analyst <i>Finished</i><br><span>Found two orders with the same payment reference.</span></div>
-                <div class="memo">Claude <i>Finished</i><br><span>Drafted a regression test for repeat submissions.</span></div>
+                <div class="memo">Claude <i>Finished</i><br><span>Drafted a GitHub issue with a test request.</span></div>
               </div></figure>
             </li>
             <li class="mo-pc__step">
-              <h3>Delivery receipts from your tools</h3>
-              <p>Review the destination, account and wording. Knotshift rechecks the selected decisions before sending, then reads the saved item back. An uncertain result stays unconfirmed.</p>
+              <h3>Verify the delivery receipt</h3>
+              <p>Review the exact action. If a selected decision has changed, KaryaTrail stops the delivery. Otherwise it checks the saved result against your approval.</p>
               <figure class="mo-pc__visual"><div class="window">
                 <small>Example receipt</small><b>GitHub issue <i>Verified</i></b>
-                <div class="memo">acme / checkout<br><span>Prevent duplicate orders on payment retry</span></div>
+                <div class="memo">acme/checkout<br><span>Prevent duplicate orders on payment retry</span></div>
                 <div class="matched">✓ &nbsp; Title and body match the approval</div>
               </div></figure>
             </li>
@@ -108,15 +129,15 @@
   <footer id="examples" class="footer closing">
     <div class="wrap">
       <div class="closing__cta close--type">
-        <h2>Workflows for your team</h2>
+        <h2>Choose a workflow</h2>
         <div class="examples">
           <a href="/work#general"><b>Engineering</b><span>Turn a bug report into a reviewed GitHub issue.</span><i>↗</i></a>
-          <a href="/work#sales"><b>Sales</b><span>Research a prospect and prepare a Gmail draft.</span><i>↗</i></a>
-          <a href="/work#procurement"><b>Procurement</b><span>Check quotes against your supplier register and share the shortlist in Slack.</span><i>↗</i></a>
+          <a href="/work#sales"><b>Sales</b><span>Research a prospect on GitHub and review a Gmail draft.</span><i>↗</i></a>
+          <a href="/work#procurement"><b>Procurement</b><span>Check supplier eligibility, price and delivery before sharing a recommendation in Slack.</span><i>↗</i></a>
         </div>
         <a class="btn primary" href="/work">Open workspace <span aria-hidden="true">↗</span></a>
       </div>
-      <div class="closing__links"><a class="logo" href="/"><img src="/mark.svg" alt="" width="36" height="36">Knotshift</a>
+      <div class="closing__links"><a class="logo" href="/"><img src="/mark.svg" loading="lazy" alt="" width="36" height="36">KaryaTrail</a>
     <a href="/review#demo">Invoice demo</a><a href="https://github.com/lokendra005/Relay">GitHub</a><a href="/signin#join">Join a workspace</a>
       </div>
     </div>

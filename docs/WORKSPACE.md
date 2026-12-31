@@ -1,6 +1,6 @@
-# Run Knotshift on a trusted host
+# Run KaryaTrail on a trusted host
 
-Knotshift combines Relay’s workflow journal with a private Knuten workspace. Run a single web process on an encrypted host. The launcher listens on loopback. Create the initial owner before exposing a team endpoint. Only the host operator can enable providers and service accounts. See [account setup](IDENTITY.md), [provider consent](PROVIDERS.md), [source permissions](SOURCES.md) and [action verification](ACTIONS.md).
+KaryaTrail combines Relay’s workflow journal with a private Knuten workspace. Run a single web process on an encrypted host. The launcher listens on loopback. Create the initial owner before exposing a team endpoint. Only the host operator can enable providers and service accounts. See [account setup](IDENTITY.md), [provider consent](PROVIDERS.md), [source permissions](SOURCES.md) and [action verification](ACTIONS.md).
 
 ## Requirements
 
@@ -33,7 +33,7 @@ cp -n examples/suppliers.csv "$HOME/.relay/suppliers.csv"
 .venv/bin/python -m cutover
 ```
 
-Open [Knotshift](http://127.0.0.1:8765/). On macOS you can also double-click **Start Relay.command**. An optional executable `~/.relay/start-knuten` can start already installed local dependencies. Only install a script you trust. **Stop Relay.command** stops the Relay process started by that launcher. Manage Knuten separately. Stop both before unplugging external storage.
+Open [KaryaTrail](http://127.0.0.1:8765/). On macOS you can also double-click **Start Relay.command**. An optional executable `~/.relay/start-knuten` can start already installed local dependencies. Only install a script you trust. **Stop Relay.command** stops the Relay process started by that launcher. Manage Knuten separately. Stop both before unplugging external storage.
 
 ## Storage and recovery
 

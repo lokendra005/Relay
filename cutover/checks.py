@@ -13,18 +13,30 @@ LEDGER = ("invoice_id", "supplier_id", "outstanding", "currency", "due_date")
 MAP = ("legacy_supplier", "erp_supplier")
 CURRENCIES = "INR USD GBP EUR AED SGD CAD AUD".split()
 LIMIT = 10000
+MAX_BYTES = 4 * 1024 * 1024
+
+
+def read_header(name, reader):
+    fields = next(reader, [])
+    if not 1 <= len(fields) <= 150 or any(len(c) > 120 or "\r" in c or "\n" in c for c in fields):
+        raise Invalid(f"{name}, line 1 — Use one header line with up to 150 columns of 120 characters each.")
+    header = [c.strip() for c in fields]
+    if "" in header or len(set(header)) != len(header):
+        raise Invalid(f"{name}, line 1 — Use a header with distinct, non-empty column names.")
+    return header
 
 
 def parse(name, text, fields, columns):
     def fail(message):
         raise Invalid(f"{name}, line {reader.line_num or 1} — {message}")
 
+    raw = text.encode("utf-8")
+    if len(raw) > MAX_BYTES:
+        raise Invalid(f"{name} exceeds the 4 MiB file limit.")
     reader = csv.reader(io.StringIO(text.removeprefix("\ufeff"), newline=""), strict=True)
     rows = []
     try:
-        header = [x.strip() for x in next(reader, [])]
-        if not header or "" in header or len(set(header)) != len(header):
-            fail("Use a header with distinct, non-empty column names.")
+        header = read_header(name, reader)
         selected = [columns.get(k, k) for k in fields]
         if len(set(selected)) != len(fields) or not set(selected) <= set(header):
             fail(f"Choose a different column for each of {', '.join(fields)}.")
@@ -57,7 +69,7 @@ def parse(name, text, fields, columns):
         fail(str(exc))
     if not rows:
         fail("No data rows. Check the export filters.")
-    return dict(name=name, sha256=hashlib.sha256(text.encode()).hexdigest(),
+    return dict(name=name, sha256=hashlib.sha256(raw).hexdigest(),
                 columns=dict(zip(fields, selected)), rows=rows)
 
 

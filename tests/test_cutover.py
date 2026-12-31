@@ -56,6 +56,31 @@ def test_bad_money(value):
         parse("x", ",".join(LEDGER) + f"\n1,a,{value},USD,2026-01-01", LEDGER, {})
 
 
+@pytest.mark.parametrize("extra", [
+    [f"column{i}" for i in range(146)], ["x" * 121], ['"two\nlines"'], ["invoice_id"], [" "],
+])
+def test_header_limits_apply_to_preview_upload_and_recheck(client, payload, extra):
+    header = ",".join([*LEDGER, *extra])
+    file = dict(name="ledger.csv", text=header + "\n001,V01,1,USD,2027-01-01" + "," * len(extra))
+    assert client.post("/api/columns", json=file | {"text": header}).status_code == 422
+    assert client.post("/api/reviews", json=payload | {"target": file}).status_code == 422
+    assert client.get("/api/reviews").json() == []
+    key = start(client, payload)
+    assert client.post(key + "/recheck", json=dict(revision=1, target=file)).status_code == 422
+    assert client.get(key + "/1").json()["latest"] == 1
+
+
+def test_csv_limit_counts_utf8_bytes_including_unselected_columns():
+    extra = ["x" * 120] + [f"memo{i}" for i in range(144)]
+    header = ",".join([*LEDGER, *extra]) + "\n"
+    line = "001,V01,1,USD,2027-01-01" + "," * len(extra)
+    text = header + (line + "漢" * 32_000 + "\n") * 43 + line
+    text += "a" * (4_194_304 - len(text.encode()))
+    assert parse("x", text, LEDGER, {})["sha256"] == hashlib.sha256(text.encode()).hexdigest()
+    with pytest.raises(Invalid, match="4 MiB"):
+        parse("x", text + "a", LEDGER, {})
+
+
 def test_mapped_columns_exact_money_and_evidence(client, payload):
     text = "\ufeff" + ",".join(LEDGER).replace("invoice_id", "Bill #")
     text += "\r\n001,Aster Tools,99999999999999.99,USD,2026-01-01\r\n1,Aster Tools,0.02,USD,2026-01-01"

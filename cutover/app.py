@@ -18,7 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from contracts import Conflict, Invalid, NotFound, RelayError, canonical, digest
 from journal import new_id
-from .checks import LEDGER, LIMIT, MAP, compare, parse
+from .checks import LEDGER, LIMIT, MAP, MAX_BYTES, compare, parse, read_header
 from .summary import printable
 
 WEB = Path(__file__).parent / "web"
@@ -27,7 +27,7 @@ EXAMPLES = ("import.csv", "retry.csv", "corrected.csv")
 
 class Export(BaseModel):
     name: str = Field(min_length=1, max_length=255)
-    text: str = Field(max_length=4_194_304)
+    text: str = Field(max_length=MAX_BYTES)
     columns: dict[str, str] = Field(default_factory=dict, max_length=5)
 
     def read(self, fields):
@@ -269,12 +269,9 @@ def _workspace_app(root):
     @app.post("/api/columns")
     def columns(body: Export):
         try:
-            fields = next(csv.reader([body.text.removeprefix("\ufeff")], strict=True), [])
+            return read_header(body.name, csv.reader([body.text.removeprefix("\ufeff")], strict=True))
         except csv.Error:
             raise Invalid("Use a single line of comma-separated column headings.")
-        if not 1 <= len(fields) <= 150 or any(len(c) > 120 for c in fields):
-            raise Invalid("Check the CSV header. Use up to 150 columns.")
-        return [c.strip() for c in fields]
 
     @app.get("/api/reviews")
     def reviews():

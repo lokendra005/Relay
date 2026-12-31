@@ -55,6 +55,138 @@ def test_mobile_delegation_and_revision(page):
     assert page.locator("#overview .run").count() == 1
 
 
+def test_team_channels_examples_decisions_exports_and_activity(page, monkeypatch):
+    from workroom.channels import STARTERS
+    actions = dict(engineering="github", support="gmail_draft", finance="slack", operations="slack",
+                   marketing="gmail_draft", product="slack", people="gmail_draft")
+    assert page.locator("#channels a").count() == 10
+
+    def memories(_, channel):
+        return [dict(id=channel, title=channel, summary="Required text: " + channel.upper() + "-101")]
+
+    def answer(_, instruction, packet, *args):
+        ref = ", ".join(packet["required_text"])
+        if "verified_calculation" in packet:
+            return f"{ref}. Total: {packet['verified_calculation']['sum']} INR."
+        return f"Case {ref}. A technician will review it."
+
+    monkeypatch.setattr("workroom.knuten.memories", memories)
+    monkeypatch.setattr("workroom.teams.generate", answer)
+    for item in STARTERS:
+        channel, example = item["channel"], item["example"]
+        page.click(f'#channels [href="#{channel}"]')
+        page.wait_for_selector(f'#channels [href="#{channel}"][aria-current=true]')
+        page.click("#example")
+        assert page.input_value("[name=context]") == example["context"]
+        assert page.input_value("[name=total_column]") == example["total_column"]
+        assert page.input_value("[name=must_include]").splitlines() == example.get("must_include", [])
+        assert page.input_value("[name=order]") == example["mode"]
+        assert page.locator(".provider").evaluate_all("xs => xs.map(x => x.value)") == ["local", "local"]
+        page.click(".knowledge summary")
+        page.check(f'[name=memory][value="{channel}"]')
+        page.click("#compose [type=submit]")
+        page.wait_for_selector("#decision form")
+        assert channel.upper() + "-101" in page.locator(".decisions code").all_inner_texts()
+        assert page.get_attribute(".back", "href") == "#" + channel
+        page.click('#decision [value="yes"]')
+        page.wait_for_selector(".proposal")
+        assert page.input_value(".proposal [name=kind]") == actions[channel]
+        assert page.input_value(".proposal [name=target]") == ""
+        with page.expect_download() as download:
+            page.click('a[href$="/deliverable"]')
+        assert channel.upper() + "-101" in download.value.path().read_text()
+
+    page.click("#monitor")
+    page.select_option("#scope", "people")
+    page.fill("#search", "People Ops")
+    assert page.locator("#overview .run").count() == 1
+    assert page.get_attribute(".launch a", "href") == "#people"
+    page.click("#overview .run")
+    page.get_by_text("Edit handoff", exact=True).click()
+    page.wait_for_selector(".person")
+    assert "#people/edit/" in page.url and page.is_checked('[value="people"]')
+    assert page.input_value("[name=must_include]").splitlines() == example.get("must_include", [])
+    page.goto(page.url.replace("#people/edit/", "#support/edit/"))
+    page.get_by_text("Open the original channel", exact=False).wait_for()
+    assert page.input_value("[name=context]") == "" and page.locator("#compose form[inert]").count()
+
+
+def test_busy_channel_cannot_hide_another_channels_history_or_approved_work(page, tmp_path):
+    from workroom.journal import Journal
+
+    journal = Journal(tmp_path)
+    key = journal.create("support", "Warranty case", {})
+    journal.start(key)
+    journal.finish(key, "review", {"summary": "Technician review for K-218."})
+    journal.decide(key, True, "Reviewer", "")
+    with journal.db() as db:
+        db.executemany("""INSERT INTO jobs (id,channel,brief,status,created,inputs)
+                       VALUES (?, 'operations', 'Inventory', 'approved', '2099-01-01', '{}')""",
+                       [(uuid4().hex,) for _ in range(200)])
+    page.click('#channels [href="#support"]')
+    page.wait_for_selector(f'#page .run[href="#run/{key}"]')
+    select = page.get_by_label("Pass in a previously approved deliverable")
+    select.select_option(key)
+    pw.expect(select.locator("option")).to_have_count(2)
+    pw.expect(page.locator("[name=context]")).to_have_value(f"Approved run {key}\nTechnician review for K-218.")
+    page.click("#monitor")
+    page.select_option("#scope", "support")
+    pw.expect(page.locator("#overview .run")).to_have_count(1)
+    assert page.get_attribute("#overview .run", "href") == "#run/" + key
+
+
+def test_people_example_replacement_and_plan_use_channel_and_selection(page, monkeypatch):
+    page.set_viewport_size({"width": 320, "height": 700})
+    monkeypatch.setattr("workroom.knuten.memories", lambda *_: [dict(id="onboarding", title="Day one", summary="Confirm access")])
+    monkeypatch.setattr("workroom.teams.generate", lambda *_a, **_kw: '{"assignments":[{"role":"Coach","task":"Plan introductions"}]}')
+    page.click("#menu")
+    page.click('[href="#people"]')
+    page.wait_for_selector("#example")
+    page.click(".knowledge summary")
+    page.check('[value="onboarding"]')
+    page.fill('[name="brief"]', "Private first-day checklist")
+    page.once("dialog", lambda d: d.dismiss())
+    page.click("#example")
+    assert page.input_value('[name="brief"]') == "Private first-day checklist"
+    page.once("dialog", lambda d: d.accept())
+    page.click("#example")
+    assert page.is_checked('[value="onboarding"]')
+    page.once("dialog", lambda d: d.accept())
+    with page.expect_request("**/api/work/plan") as planned:
+        page.click("#plan")
+    assert planned.value.post_data_json["channel"] == "people"
+    assert planned.value.post_data_json["memory_ids"] == ["onboarding"]
+    pw.expect(page.locator(".role")).to_have_count(1)
+    pw.expect(page.locator(".role")).to_have_value("Coach")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_run_wording_validation_remote_disclosure_and_no_silent_submit(page, monkeypatch, review_server):
+    monkeypatch.setattr("workroom.providers.available", lambda *_: ["local", "codex"])
+    page.goto(page.url + "#engineering")
+    page.reload()
+    page.click("#example")
+    wording = page.locator("[name=must_include]")
+    if not wording.is_visible():
+        page.get_by_text("Keep exact wording", exact=True).click()
+    for invalid in ["X"*161, "\n".join(str(i) for i in range(11)), "bad\tvalue"]:
+        wording.fill(invalid)
+        page.click("#compose [type=submit]")
+        assert "160 printable characters" in page.inner_text("#error")
+    wording.fill("INC-44\n\n  v1.7  ")
+    page.locator(".provider").first.select_option("codex")
+    page.click("#compose [type=submit]")
+    page.wait_for_selector(".handoff[open]")
+    assert "INC-44\nv1.7" in page.inner_text(".handoff")
+    page.get_by_text("Go back", exact=True).click()
+    page.click("#compose [type=submit]")
+    page.wait_for_selector(".handoff[open]")
+    page.evaluate("location.hash='support'")
+    page.wait_for_selector('#channels [href="#support"][aria-current=true]')
+    assert not page.locator(".handoff").count()
+    assert page.request.get(review_server + "/api/work/jobs").json() == []
+
+
 def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     (tmp_path / "suppliers.csv").write_text(
         "vendor,name,purchasing\nV01,Aster Tools,yes\nV02,Aster Services,no\nV03,Harbor Supply,yes\n")

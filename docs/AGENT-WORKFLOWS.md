@@ -4,10 +4,24 @@ Start at the [agent workspace](http://127.0.0.1:8765/work). Select the connectio
 
 ## Give the right knowledge to the right team
 
-1. Choose General and describe the deliverable. In **Knowledge handoff**, paste facts and constraints, attach a small text file, or fetch a public GitHub issue snapshot. Inspect any external content before sharing it. The combined limit is 6,000 characters.
-2. Use **Knuten memory** for relevant, human-authored decisions. Save new guidance below the composer. General shares up to five decisions you select. Sales and Procurement load all active human decisions in their own channel. Model-generated Knuten summaries are excluded.
+General, Engineering, Support, Finance, Operations, Marketing, Product and People Ops all support custom agent teams. Each named team has an editable example. Loading it leaves the run under your control. Sales and Procurement have their own specialist workflows below.
+
+| Team | Start with | Check before approving |
+| --- | --- | --- |
+| Engineering | Checkout regression | INC-42, impact, staging test and conditional rollback to v2.3 |
+| Support | Warranty reply | K-218, technician review and no compensation promise |
+| Finance | Reconcile two invoices and a credit | Signed net total of 38,250.25 INR |
+| Operations | Noon warehouse handoff | 56 available, shortage of 24, 15:00 delivery and shipment still pending approval |
+| Marketing | Announce saved filters | Web dashboard only, Filter then Save view |
+| Product | Rank requests from ten interviews | Six mentions of CSV export and a question to test demand |
+| People Ops | First-day checklist | Manager introduction at 10:00 and access still pending |
+
+The first memory lookup provisions a private Knuten channel for that team in your workspace. This separates context. Workspace members can still see shared work, so keep restricted personnel data in a separate workspace. The activity filter limits the view only. Opening a channel never connects a new external service.
+
+1. Select a team and describe the deliverable. In **Knowledge handoff**, paste facts and constraints, attach a small text file, or fetch a public GitHub issue snapshot. Inspect any external content before sharing it. The combined limit is 6,000 characters.
+2. Use **Knuten memory** for relevant, human-authored decisions. Save new guidance below the composer. Each custom team shares up to five decisions you select. Sales and Procurement load all active human decisions in their own channel. Model-generated Knuten summaries are excluded.
 3. Choose **Suggest a team** or add agents manually. Edit each task and give role-specific context under **Specialist handoff**. An agent sees its instructions plus shared evidence. Its output can carry that information into downstream work, so this is not a confidentiality boundary.
-4. Choose parallel execution for independent work or sequential execution for a chain. Parallel drafts keep each specialist’s answer under their role. In a chain, each specialist receives the preceding answer and the original handoff. The final specialist writes the draft, so give them the complete deliverable as their task. Check figures against the source before approving. Only explicit CSV calculations use deterministic arithmetic in General.
+4. Choose parallel execution for independent work or sequential execution for a chain. Parallel drafts keep each specialist’s answer under their role. In a chain, each specialist receives the preceding answer and the original handoff. The final specialist writes the draft, so give them the complete deliverable as their task. Check figures against the source before approving. Only explicit CSV calculations use deterministic arithmetic in a custom team.
 5. Choose an enabled provider for each specialist. The default runs locally. Only owners can approve sending a handoff to a remote provider. Select **Start run**. Open **All activity** to switch between running teams, blocked jobs, reviews and closed work. Review the evidence against the source before relying on a model answer. The model can omit facts or invent details.
 
 ### Check decisions before an agent hands work over
@@ -23,13 +37,15 @@ Do not promise compensation.
 
 Check the wording on the review screen. Required text is case-sensitive. Forbidden text also matches changes to capitalization, whitespace and common Unicode variants. Each value can have up to 160 printable characters. Direct instructions such as “Use case reference K-218 in the reply.” also work for simple identifiers. Use the explicit lines for other formats, dates, amounts or phrases. An ID in a background example is not automatically required. Use only wording suitable for the intended audience.
 
-Each General specialist must include the required values. A local specialist gets one correction attempt for missing literal wording. A failed or uncertain check or a request for input stops a chain. KaryaTrail never retries a remote draft automatically. Use **Edit handoff** to revise it. Sales checks every draft. Procurement places the wording in the buyer record, separate from checks on the supplier.
+For requirements that apply only to this run, add up to ten exact phrases, one per line, in the handoff. They apply in addition to selected Knuten requirements. Every specialist and the outgoing message must include the required values. A local specialist gets one correction attempt for missing literal wording. A failed or uncertain check or a request for input stops a chain. KaryaTrail never retries a remote draft automatically. Use **Edit handoff** to revise it. Sales checks every draft. Procurement places the wording in the buyer record, separate from checks on the supplier.
 
 Open **Local policy checks** to compare each instruction with the draft. KaryaTrail checks common patterns such as required reviews, payment promises, prospect questions and buyer checklists. Other prose is checked by the local model, which selects evidence from the draft. A missing or invalid verdict blocks release. No decision goes to an extra external reviewer. Keep the combined guidance to 32 distinct prose instructions per run and put each instruction on its own line.
 
 The approval, export and delivery checks use the saved decisions and compare them with Knuten. The checks are tied to the reviewed content. Older drafts without check records are assessed before release. Edited subjects and message bodies are checked at preview and again before execution. Edited message bodies must retain required wording even if the subject includes it. If a decision changes or disappears, review the current guidance and start a fresh run. The historical record remains available. Oversized handoffs and incomplete decision lists stop processing.
 
-For a General reply, use wording such as “Draft a two-sentence response” or “Reply in exactly 2 sentences.” KaryaTrail checks common English requests for one through ten sentences on each parallel answer or the last answer in a chain. This check uses plain-text punctuation and can miscount unusual abbreviations or lists.
+For a custom team reply, use wording such as “Draft a two-sentence response” or “Reply in exactly 2 sentences.” KaryaTrail checks common English requests for one through ten sentences on each parallel answer or the last answer in a chain. This check uses plain-text punctuation and can miscount unusual abbreviations or lists.
+
+Operations and People Ops also flag common claims of granted access or authorization when the supplied context says approval is pending. This English wording check can miss paraphrases or flag a different approval. Review the actual authorization and stock figures yourself.
 
 A passing result is evidence for the reviewer. Automated checks can misunderstand qualification, negation, context and scope. Inspect the original decisions and the entire draft, especially before making promises to customers. If a rule is unclear, make it more specific and run the handoff again. Use an exact requirement or prohibition for wording that must always be checked.
 

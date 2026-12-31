@@ -15,7 +15,9 @@ nav{background:var(--navy);color:#eef4ff;height:100svh;position:sticky;top:0;dis
 .brand{margin-bottom:20px;display:flex;align-items:center;gap:9px;font-size:26px;font-weight:610;letter-spacing:-1.2px;text-decoration:none;color:white;padding:0 9px}
 nav h3{color:#aab8d2;margin:32px 12px 10px}nav a{display:block;text-decoration:none;color:#e2e8f7;padding:10px 12px;border-radius:8px}
 nav a:hover,nav [aria-current=true]{background:#263452;color:var(--mint)}
-#channels a{font-weight:550}#channels a::before{content:'#';margin-right:12px;color:var(--lavender)}
+#channels a{font-weight:550;padding-block:7px}#channels a::before{content:'#';margin-right:12px;color:var(--lavender)}
+#channels [aria-current=true]::before{color:var(--mint)}
+@media(pointer:coarse){#channels a{min-height:44px}}
 #recent small{color:#aab8d2;padding-inline:12px}
 #recent a{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bottom{margin-top:auto;padding-top:28px;font-size:14px}.bottom a{color:#c2cce0}
@@ -106,7 +108,17 @@ input[type=checkbox]{margin:3px 0;width:18px;height:18px;accent-color:var(--acce
 .policy button{display:inline;padding:0;min-height:0;border:0;color:var(--accent);text-decoration:underline;text-underline-offset:3px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
 .person details{grid-column:1/-1;border-top:0;font-size:14px;padding:0 0 16px;color:var(--accent)}
 #monitor{margin-top:20px;font-weight:560}
-.launch{margin:22px 0 36px}.launch a{padding:10px 16px;border-radius:9px;text-decoration:none;font-weight:550}
+.starter{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-bottom:22px}
+.starter button{flex:none;background:var(--tint);color:var(--accent);border-color:#b6e5d6}
+.starter button:hover{background:#cff5e9}
+.launch{display:grid;grid-template-columns:minmax(0,1fr) 180px auto;align-items:end;gap:14px;margin:24px 0 36px}
+.launch label{margin:0;min-width:0}
+.launch a{padding:11px 16px;border-radius:9px;text-decoration:none;font-weight:550}
+@media(max-width:650px){
+ .launch{grid-template-columns:minmax(0,1fr) auto;gap:10px}
+ .launch label:first-child{grid-column:1/-1}
+ .starter{align-items:start;flex-direction:column;gap:12px}
+}
 #overview h3{margin-top:36px}
 .templates{margin-top:14px}.templates .bar{margin-top:12px}.templates button{overflow-wrap:anywhere}
 .agent{padding:14px 0;border-bottom:1px solid var(--line)}

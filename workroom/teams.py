@@ -5,13 +5,15 @@ from time import monotonic
 from pydantic import BaseModel, Field
 
 from . import knuten, policy, providers
+from .channels import TeamChannel
 from .columns import check_summary, totals
 from .model import generate
-from .requirements import guidance, length_issue, missing_text, required_text, sentence_target
+from .requirements import approval_issue, guidance, length_issue, missing_text, required_text, sentence_target
 from .requests import Assignment, Brief
 
 
 class Goal(BaseModel):
+    channel: TeamChannel = "general"
     brief: Brief
     context: str = Field(default="", max_length=6000)
     memory_ids: list[str] = Field(default_factory=list, max_length=5)
@@ -35,7 +37,7 @@ def selected_decisions(ids, memories):
 def plan(settings, goal):
     decisions = []
     if goal.memory_ids:
-        decisions = selected_decisions(goal.memory_ids, knuten.memories(settings, "general"))
+        decisions = selected_decisions(goal.memory_ids, knuten.memories(settings, goal.channel))
     schema = Plan.model_json_schema()
     schema["properties"]["assignments"]["items"] = schema.pop("$defs")["Assignment"]
     for key in ("guidance", "provider"):
@@ -59,7 +61,7 @@ def handoff(request, memories):
         if (request.remote and not request.remote_consent) or approved != {d["id"]: d for d in decisions}:
             raise ValueError("Selected decisions changed. Review the handoff and confirm sharing again.")
     packet = dict(goal=request.brief, supplied=request.context, decisions=decisions)
-    required = required_text(decisions)
+    required = required_text(decisions, request.must_include)
     if required:
         packet["required_text"] = required
     return packet
@@ -77,7 +79,8 @@ def specialize(settings, assignment, packet):
                     "State uncertainty and separate hypotheses and recommendations from facts. "
                     "Never invent results or claim to have taken an external action. " + missing)
     if packet.get("verified_calculation"):
-        instruction += (" State the exact verified_calculation.sum as Total followed by the signed decimal. "
+        amount = packet["verified_calculation"]["sum"]
+        instruction += (f" Start with this exact line: Total {amount}. Copy the signed sum without recalculating it. "
                         "Include this even when reviewing another draft.")
     if packet.get("required_text"):
         instruction += (" Each value in required_text must appear verbatim in your answer. "
@@ -100,14 +103,14 @@ def specialize(settings, assignment, packet):
     return providers.ask(settings.provider_root, assignment.provider, instruction, evidence)
 
 
-def _check_decisions(settings, decisions):
+def _check_decisions(settings, decisions, channel):
     if decisions:
-        current = knuten.memories(settings, "general")
+        current = knuten.memories(settings, channel)
         if not all(item in current for item in decisions):
             raise ValueError("Knuten decisions changed before the next agent. Review the handoff again.")
 
 
-def delegate(settings, assignments, packet, record, start=1):
+def delegate(settings, assignments, packet, record, start=1, *, channel="general"):
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     results = {}
@@ -115,7 +118,7 @@ def delegate(settings, assignments, packet, record, start=1):
     with ThreadPoolExecutor(max_workers=workers) as pool:
         def worker(index, assignment):
             if index >= start + workers:
-                _check_decisions(settings, packet.get("decisions"))
+                _check_decisions(settings, packet.get("decisions"), channel)
             # Record after the refresh so cancellation during the read prevents dispatch.
             identity = {"agent": index, "provider": assignment.provider}
             record(assignment.role, assignment.task, {**identity, "state": "working"})
@@ -137,8 +140,9 @@ def delegate(settings, assignments, packet, record, start=1):
             arithmetic = []
             if packet.get("verified_calculation") and not answer.upper().startswith("NEEDS INPUT"):
                 arithmetic = check_summary(answer, packet["verified_calculation"], packet["goal"] + "\n" + packet["supplied"])
-            waiting = missing or length or arithmetic or answer.upper().startswith("NEEDS INPUT")
-            checks = [] if waiting else policy.screen(settings, packet.get("decisions", []), answer, assignment.role)
+            authorization = approval_issue(channel, packet.get("supplied", ""), answer)
+            waiting = missing or length or arithmetic or authorization or answer.upper().startswith("NEEDS INPUT")
+            checks = [] if waiting else policy.screen(settings, packet.get("decisions", []), answer, assignment.role, channel)
             state = "waiting" if waiting or policy.issues(checks) else "done"
             item = {**identity, "role": assignment.role, "task": assignment.task,
                     "answer": answer, "state": state, "elapsed_ms": round((monotonic() - began) * 1000)}
@@ -148,6 +152,8 @@ def delegate(settings, assignments, packet, record, start=1):
                 item["length_issue"] = length
             if arithmetic:
                 item["calculation_issues"] = arithmetic
+            if authorization:
+                item["approval_issue"] = authorization
             if checks:
                 item["policy_checks"] = checks
             if corrected and state == "done":
@@ -178,16 +184,16 @@ def run(settings, request, context, record):
     if request.mode == "parallel":
         if target:
             packet = packet | {"sentence_count": target}
-        results = delegate(settings, request.assignments, packet, record)
+        results = delegate(settings, request.assignments, packet, record, channel=request.channel)
     else:
         results = []
         for index, assignment in enumerate(request.assignments, 1):
             if results:
-                _check_decisions(settings, packet["decisions"])
+                _check_decisions(settings, packet["decisions"], request.channel)
             if target and index == len(request.assignments):
                 packet = packet | {"sentence_count": target}
             previous = [{"answer": results[-1]["answer"]}] if results else []
-            item, = delegate(settings, [assignment], packet | {"previous": previous}, record, start=index)
+            item, = delegate(settings, [assignment], packet | {"previous": previous}, record, start=index, channel=request.channel)
             results.append(item)
             if item["state"] == "waiting":
                 break
@@ -199,11 +205,13 @@ def run(settings, request, context, record):
         result["policy_checks"] = checks
     missing = policy.issues(checks)
     for item in results:
+        if item.get("approval_issue"):
+            missing.append(item["role"] + " · " + item["approval_issue"])
         missing.extend(item["role"] + " · " + issue for issue in item.get("calculation_issues", []))
         if item.get("length_issue"):
             missing.append(item["length_issue"])
         if item.get("missing_text"):
-            missing.append(item["role"] + " missed required Knuten text: " + ", ".join(item["missing_text"]))
+            missing.append(item["role"] + " missed required wording: " + ", ".join(item["missing_text"]))
         elif item["answer"].upper().startswith("NEEDS INPUT"):
             missing.append(item["answer"])
     if missing:

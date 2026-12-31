@@ -1,10 +1,10 @@
 import {delivery,deliverySummary,rupees} from '/delivery.js'
 import {account, scopedFetch} from '/account.js'
+import {teamChannel} from '/work-fragment.js'
 const isOwner = account.role === 'owner'
 const $ = (s, root=document) => root.querySelector(s)
 const $$ = s=>document.querySelectorAll(s)
 const page = $('#page')
-const channels = {general:'General',sales:'Sales',procurement:'Procurement'}
 const states = {queued:'Queued',running:'Running',blocked:'Needs input',review:'For review',approved:'Approved',rejected:'Rejected',failed:'Failed',cancelled:'Stopped'}
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const when = time => new Date(time).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
@@ -52,12 +52,16 @@ document.addEventListener('click',e=>{
 })
 matchMedia('(max-width:800px)').addEventListener('change',()=>menu(false))
 function row(job){
-  return '<a class="run" href="#run/'+job.id+'"><span>'+esc(job.brief)+'<small>'+channels[job.channel]+' · '+when(job.created)+'</small>'+deliverySummary(job.delivery)+'</span>'+badge(job)+'</a>'
+  return '<a class="run" href="#run/'+job.id+'"><span>'+esc(job.brief)+'<small>'+esc(channels[job.channel])+' · '+when(job.created)+'</small>'+deliverySummary(job.delivery)+'</span>'+badge(job)+'</a>'
+}
+function channelJobs(channel,approvedOnly=false){
+  if(!channel)return api('jobs')
+  return api('jobs?channel='+encodeURIComponent(channel)+(approvedOnly?'&approved_only=true':''))
 }
 function thread(job) {
   const active=['queued','running'].includes(job.status)
   page.innerHTML=`
-    <a class="back" href="#${job.channel}">← ${channels[job.channel]}</a>
+    <a class="back" href="#${esc(job.channel)}">← ${esc(channels[job.channel])}</a>
     <div class="bar"><h3>${when(job.created)}</h3>${badge(job)}</div>
     <h1 class="brief">${esc(job.brief)}</h1>
     <div class="bar" id="controls"></div>
@@ -88,6 +92,7 @@ function thread(job) {
 let view=0
 async function route(){
   const version=++view
+  $('.handoff[open]')?.close('cancel')
   page.innerHTML='<p role="status">Opening workspace…</p>'
   $('#error').hidden=true
   const [key,id]=location.hash.slice(1).split('/')
@@ -96,8 +101,9 @@ async function route(){
   const target=key==='run' && /^[a-f0-9]{32}$/.test(id)?await api('jobs/'+id):null
   if(version!==view)return
   const selected=target?.channel||key
+  if(teamChannel(selected) && !Object.hasOwn(channels,selected))throw Error('Channel unavailable. Reload the workspace to try again.')
   const channel=Object.hasOwn(channels,selected)?selected:'general'
-  $('#channels').innerHTML=Object.entries(channels).map(([k,name])=>'<a href="#'+k+'" aria-current="'+(channel===k)+'">'+name+'</a>').join('')
+  $('#channels').innerHTML=Object.entries(channels).map(([k,name])=>'<a href="#'+k+'" aria-current="'+(channel===k)+'">'+esc(name)+'</a>').join('')
   $('#recent').innerHTML=jobs.slice(0,7).map(j=>'<a href="#run/'+j.id+'" aria-current="'+(id===j.id)+'">'+esc(j.brief)+'</a>').join('')||'<small>No runs yet</small>'
   $('#title').textContent=channels[channel]
   $("#monitor").setAttribute("aria-current",String(key==="monitor"))
@@ -108,8 +114,9 @@ async function route(){
   if(target){
     thread(target)
   }else{
-    const items=jobs.filter(j=>j.channel===channel)
-    page.innerHTML='<h1>'+channels[channel]+'</h1><div id="compose"></div><h3>Channel activity</h3>'+(items.map(row).join('')||'<p>No runs yet.</p>')
+    const items=await channelJobs(channel)
+    if(version!==view)return
+    page.innerHTML='<h1>'+esc(channels[channel])+'</h1><div id="compose"></div><h3>Channel activity</h3>'+(items.map(row).join('')||'<p>No runs yet.</p>')
     compose(channel)
   }
 }
@@ -118,7 +125,7 @@ async function services(){
   $('#services').textContent=(s.model||'Model offline')+' · Knuten '+(s.knuten?'connected':'offline')
   const health=[
     s.model?'Local model '+s.model:'Start the local model server on port 18081.',
-    s.knuten?'Three private channels connected.':'Check the Knuten service and token.',
+    s.knuten?'Knuten workspace connected.':'Check the Knuten service and token.',
     'Providers · '+available.map(id=>models[id]).join(', ')+'.',
     s.tryton?'Tryton environment detected.':'Optional Tryton rehearsal environment missing.',
     s.suppliers?s.suppliers+' registered suppliers.':'No valid supplier register installed.'
@@ -142,7 +149,9 @@ $('#status').onclick=()=>connections($('#connections').hidden)
 $('#refresh').onclick=e=>action(e.currentTarget,()=>Promise.all([services(),outbox.connect()]))
 const outbox=delivery({api,action,esc,account,error})
 const models={local:'Local',claude:'Claude',codex:'Codex',openai:'OpenAI'}
-const available=await api('providers').catch(()=>['local'])
+const [available,catalog]=await Promise.all([api('providers').catch(()=>['local']),api('channels').catch(()=>[])])
+const channels={general:'General',sales:'Sales',procurement:'Procurement'}
+for(const item of catalog)if(teamChannel(item.channel))channels[item.channel]=item.label
 services().catch(error)
 addEventListener('hashchange',()=>route().catch(error))
 route().catch(error)
@@ -183,12 +192,17 @@ function person(data={}){
   $('#team').append(el)
   $('#add').disabled=$('#team').childElementCount>=4
 }
-function general(form){
-  $('h1',page).textContent='What should your agents do?'
+function general(form,channel){
+  const guide=catalog.find(item=>item.channel===channel)
+  if(!guide)$('h1',page).textContent='What should your agents do?'
   form.innerHTML=`
     <label>Goal<textarea name="brief" required minlength="5" maxlength="900" rows="3" placeholder="Review our incident timeline and draft an action plan."></textarea></label>
     <label>Context for your agents<textarea name="context" rows="4" maxlength="6000" placeholder="Paste the facts, documents, constraints and acceptance criteria your team should use."></textarea></label>
     <aside id="kit"><h3>Team resources</h3>
+    <details><summary>Keep exact wording</summary>
+      <label>Required wording<textarea name="must_include" rows="3" placeholder="K-218" aria-describedby="wording-help"></textarea></label>
+      <small id="wording-help">For this run only. Every specialist must keep each phrase. Enter up to 10 lines of 160 characters each.</small>
+    </details>
     <details><summary>Calculate a CSV total</summary>
       <label>Column name<input name="total_column" maxlength="80" placeholder="amount"></label>
       <small>Use only CSV in the handoff. Enter the exact column header for a decimal sum.</small>
@@ -199,12 +213,24 @@ function general(form){
     <label>Execution<select name="order"><option value="parallel">Parallel · Independent assignments</option><option value="sequential">In order · Pass each answer to the next agent</option></select></label>
     <div class="bar"><small>Up to four specialists · Local by default</small><button class="action" type="submit">Start run →</button></div>`
   form.classList.add("builder")
+  const brief=form.elements.brief, context=form.elements.context
+  if(guide){
+    const example=guide.example
+    brief.placeholder=example.brief
+    context.placeholder=example.context
+    form.insertAdjacentHTML('afterbegin','<div class="starter"><p>'+esc(guide.description)+'</p><button type="button" id="example">Load example</button></div>')
+    $('#example',form).onclick=()=>{
+      if((brief.value||context.value||form.elements.total_column.value||form.elements.must_include.value||$('#team').childElementCount) &&
+        !confirm('Replace this handoff, including its team and required wording? Selected decisions will stay checked.'))return
+      restore(form,example)
+      brief.focus()
+    }
+  }
   attachContext(form)
   repoSource(form)
   if(isOwner)importContext(form)
-  previousWork(form).catch(error)
-  templates(form)
-  const brief=form.elements.brief, context=form.elements.context
+  previousWork(form,channel).catch(error)
+  templates(form,channel)
   $('#add').onclick=()=>person()
   $('#plan').onclick=e=>action(e.currentTarget,async()=>{
     if(form.inert || !brief.reportValidity() || $('.knowledge [required]',form)?.reportValidity()===false)return
@@ -212,7 +238,7 @@ function general(form){
     if(memory_ids.length>5)throw Error('Select up to five decisions.')
     if($('#team').childElementCount && !confirm('Replace the current roster and its role-specific handoffs?'))return
     const decisions=form.decisions
-    const input={brief:brief.value,context:context.value,memory_ids}
+    const input={channel,brief:brief.value,context:context.value,memory_ids}
     const result=await api('plan',input)
     if(!form.isConnected)return
     if(form.inert || input.brief!==brief.value || input.context!==context.value ||
@@ -226,7 +252,14 @@ function general(form){
     if(!assignments.length)throw Error('Suggest a team or add an agent first.')
     const memory_ids=new FormData(form).getAll("memory")
     if(memory_ids.length>5)throw Error("Select at most five decisions.")
-    return {brief:brief.value,context:context.value,assignments,memory_ids,total_column:form.elements.total_column.value.trim(),mode:form.elements.order.value}
+    const wording=form.elements.must_include
+    const must_include=wording.value.split('\n').map(line=>line.trim()).filter(Boolean)
+    if(must_include.length>10 || must_include.some(line=>[...line].length>160 || /[\p{C}\p{Z}]/u.test(line.replaceAll(' ','')))){
+      wording.closest('details').open=true
+      wording.focus()
+      throw Error('Use up to 10 lines of required wording with at most 160 printable characters per line.')
+    }
+    return {brief:brief.value,context:context.value,assignments,memory_ids,must_include,total_column:form.elements.total_column.value.trim(),mode:form.elements.order.value}
   }
 }
 function confirmHandoff(payload, decisions){
@@ -246,6 +279,7 @@ function confirmHandoff(payload, decisions){
     ${payload.total_column?'This includes the calculated total.':''}</p>
     <h3>Shared with every specialist</h3><b>${esc(payload.brief)}</b>
     <pre>${esc(payload.context)}</pre>
+    ${payload.must_include.length?'<h3>Required wording for this run</h3><pre>'+esc(payload.must_include.join('\n'))+'</pre>':''}
     ${selected.map(m=>'<p class="copy"><b>'+esc(m.title)+'</b> · '+esc(m.summary)+'</p>').join('')}
     ${remote.map(a=>'<h3>'+esc(models[a.provider])+' · '+esc(a.role)+'</h3><pre>'+esc(a.task+'\n'+a.guidance)+'</pre>').join('')}
     <form method="dialog" class="bar"><button value="cancel" autofocus>Go back</button>
@@ -263,13 +297,13 @@ function confirmHandoff(payload, decisions){
 }
 
 function compose(channel){
-  const render={general,sales,procurement}[channel]
+  const render=teamChannel(channel)?general:{sales,procurement}[channel]
   if(!render)return
   const form=document.createElement('form')
   form.className='panel'
   $('#compose').append(form)
-  const collect=render(form)
-  const edit=location.hash.match(/^#general\/edit\/([a-f0-9]{32})(?:\/([1-4]))?$/)
+  const collect=render(form,channel)
+  const edit=teamChannel(channel) ? location.hash.match(/^#[a-z]+\/edit\/([a-f0-9]{32})(?:\/([1-4]))?$/) : null
   memory(form,channel,edit)
   if(isOwner)memoryEditor(channel,form)
   form.onsubmit=e=>{
@@ -278,7 +312,8 @@ function compose(channel){
     action($('[type=submit]',form),async()=>{
       const path=edit?'jobs/'+edit[1]+'/revise':'jobs'
       const payload={channel,...collect()}
-      if(channel==='general' && !await confirmHandoff(payload,form.decisions))return
+      if(teamChannel(channel) && !await confirmHandoff(payload,form.decisions))return
+      if(!form.isConnected)return
       const job=await api(path,payload)
       if(form.isConnected)location.hash='run/'+job.id
     })
@@ -382,7 +417,7 @@ function controls(job,active){
   evidence.textContent="Download record"
   evidence.title="Includes original inputs and agent outputs"
   controls.append(evidence)
-  if(job.status==="approved" && job.channel==="general")controls.insertAdjacentHTML("beforeend",'<a href="/api/work/jobs/'+job.id+'/deliverable">Download deliverable</a>')
+  if(job.status==="approved" && teamChannel(job.channel))controls.insertAdjacentHTML("beforeend",'<a href="/api/work/jobs/'+job.id+'/deliverable">Download deliverable</a>')
   if(job.status==="approved" && job.channel==="procurement")controls.insertAdjacentHTML("beforeend",'<a href="/api/work/jobs/'+job.id+'/purchase">Purchase request</a>')
   if(job.status==="approved" && job.channel==="sales")controls.insertAdjacentHTML("beforeend",'<a href="/api/work/jobs/'+job.id+'/prospects">Export CRM CSV</a><a href="/api/work/jobs/'+job.id+'/emails">Email drafts</a>')
 }
@@ -393,7 +428,7 @@ function resultView(job){
   const issues=out.missing?.map(note=>'<p class="blocked">'+esc(note)+'</p>').join('')||''
   if(job.channel==="procurement")return issues+purchaseView(out)
   if(job.channel==="sales")return issues+campaign(out)
-  if(job.channel==='general'){
+  if(teamChannel(job.channel)){
     const c=out.calculation
     const total=c?.rows?'<h3>Calculated from CSV</h3><h2>'+esc(c.column)+' · '+esc(c.sum)+'</h2><p>'+c.rows+' rows · Range '+esc(c.minimum)+' to '+esc(c.maximum)+'</p>':''
     const final=out.summary?'<h3>Team draft</h3><div class="copy" data-source="Team draft">'+esc(out.summary)+'</div>':''
@@ -479,13 +514,14 @@ async function memory(form,channel,edit){
     if(!form.isConnected)return
     const old=$('.knowledge',form)
     const selected=new Set(job?.inputs.memory_ids||new FormData(form).getAll('memory'))
-    if(job)restore(form,job,Number(edit[2]))
+    if(job && job.channel!==channel)throw Error('Open the original channel to revise this handoff.')
+    if(job)restore(form,job.inputs,Number(edit[2]))
     const box=document.createElement('details')
     box.className='knowledge'
     box.open=!!old || selected.size>0
     box.innerHTML='<summary>Knuten memory</summary><div class="records">'+
-      (channel==='general'?'<p>Share up to five decisions with this team.</p>':'<p>These channel decisions apply to this run.</p>')+
-      (rows.map(m=>'<label>'+(channel==='general'?'<input type="checkbox" name="memory" value="'+esc(m.id)+'">':'')+
+      (teamChannel(channel)?'<p>Share up to five decisions with this team.</p>':'<p>These channel decisions apply to this run.</p>')+
+      (rows.map(m=>'<label>'+(teamChannel(channel)?'<input type="checkbox" name="memory" value="'+esc(m.id)+'">':'')+
         '<span>'+esc(m.title)+'<small>'+esc(m.summary)+'</small></span></label>').join('')||'<small>No decisions in this channel yet.</small>')+'</div>'
     for(const choice of box.querySelectorAll('[name=memory]'))choice.checked=selected.delete(choice.value)
     if(selected.size || old?.querySelector('[required]:invalid')){
@@ -493,7 +529,7 @@ async function memory(form,channel,edit){
       $('[required]',box).oninvalid=()=>{box.open=true}
     }
     old?.remove()
-    if(channel==='general')$('#kit h3',form).after(box)
+    if(teamChannel(channel))$('#kit h3',form).after(box)
     else form.prepend(box)
     form.decisions=rows
     notice.remove()
@@ -526,7 +562,7 @@ function memoryEditor(channel,form){
       try{await api('memory/'+channel,fields)}
       finally{form.inert=false}
       if(!editor.isConnected)return
-      $('[role=status]',editor).textContent='Saved to the private '+channel+' channel.'+(channel==='general'?' Select the decision in Knuten memory to use it.':'')
+      $('[role=status]',editor).textContent='Saved to the private '+channels[channel]+' channel.'+(teamChannel(channel)?' Select the decision in Knuten memory to use it.':'')
       e.target.reset()
       await memory(form,channel)
     })
@@ -534,22 +570,21 @@ function memoryEditor(channel,form){
 }
 
 function reuse(job){
-  if(job.channel!=='general')return
+  if(!teamChannel(job.channel))return
   const el=document.createElement('button')
   el.textContent='Edit handoff'
-  el.onclick=()=>{location.hash='general/edit/'+job.id}
+  el.onclick=()=>{location.hash=job.channel+'/edit/'+job.id}
   $('#controls').prepend(el)
 }
-function restore(form,job,single){
-  if(job.channel!=='general')throw Error('Only agent handoffs can be revised here.')
-  const data=job.inputs
+function restore(form,data,single){
   form.elements.brief.value=data.brief
   form.elements.context.value=data.context
-  if(data.total_column){
-    form.elements.total_column.value=data.total_column
-    form.elements.total_column.closest('details').open=true
-  }
+  form.elements.must_include.value=(data.must_include||[]).join('\n')
+  form.elements.must_include.closest('details').open=!!data.must_include?.length
+  form.elements.total_column.value=data.total_column||''
+  form.elements.total_column.closest('details').open=!!data.total_column
   form.elements.order.value=data.mode||"parallel"
+  $('#team',form).replaceChildren()
   if(single && data.assignments[single-1]){
     const selected=data.assignments[single-1]
     person(selected)
@@ -570,15 +605,26 @@ function monitor(jobs,version){
   $('#title').textContent='All activity'
   page.innerHTML=`<h1>Team activity</h1>
     <p class="intro">Track agents across channels and pick up work that needs your input.</p>
-    <div class="bar launch">${Object.entries(channels).map(([key,label])=>'<a href="#'+key+'">+ '+label+'</a>').join('')}</div>
-    <label>Find a run<input id="search" type="search" placeholder="Search requests or channels"></label>
+    <div class="launch">
+      <label>Find a run<input id="search" type="search" placeholder="Search requests or channels"></label>
+      <label>Channel<select id="scope"><option value="">All channels</option></select></label>
+      <a href="#general">+ New run</a>
+    </div>
     <div id="overview"></div>`
   let current=jobs,previousMarkup
+  const scope=$('#scope')
+  for(const [key,name] of Object.entries(channels))scope.add(new Option(name,key))
+  scope.onchange=()=>{
+    $('.launch a').href='#'+(scope.value||'general')
+    render(current)
+    reload()
+  }
   $('#search').oninput=()=>render(current)
   function render(list){
     current=list
     const term=$('#search').value.toLowerCase().trim()
-    list=list.filter(j=>(j.channel+' '+j.brief+' '+j.id+' '+Object.keys(j.delivery||{}).join(' ')).toLowerCase().includes(term))
+    list=list.filter(j=>(!scope.value||scope.value===j.channel) &&
+      (channels[j.channel]+' '+j.brief+' '+j.id+' '+Object.keys(j.delivery||{}).join(' ')).toLowerCase().includes(term))
     const root=$('#overview')
     const groups=[
       ['Needs attention',['blocked','failed']],
@@ -589,7 +635,7 @@ function monitor(jobs,version){
     const markup=groups.map(([label,states])=>{
       const rows=list.filter(j=>states.includes(activityState(j)))
       return rows.length?'<h3>'+label+' · '+rows.length+'</h3>'+rows.map(row).join(''):''
-    }).join('')||(term?'<p>No matching requests.</p>':'<p>No runs yet. Choose a channel above to start.</p>')
+    }).join('')||(term||scope.value?'<p>No matching requests.</p>':'<p>No runs yet. Choose a channel above to start.</p>')
     if(markup===previousMarkup)return
     previousMarkup=markup
     const focused=$('.run:focus',root)?.href
@@ -600,14 +646,17 @@ function monitor(jobs,version){
       target.focus()
     }
   }
+  let request=0
+  async function reload(){
+    const id=++request
+    try{
+      const next=await channelJobs(scope.value)
+      if(version===view && request===id)render(next)
+    }catch(e){if(version===view && request===id)error(e)}
+  }
   async function refresh(){
     if(version!==view)return
-    try{
-      if(!document.hidden){
-        const next=await api('jobs')
-        if(version===view)render(next)
-      }
-    }catch(e){error(e)}
+    if(!document.hidden)await reload()
     if(version===view)setTimeout(refresh,4000)
   }
   render(jobs)
@@ -646,8 +695,8 @@ function attachContext(form){
   $('#plan').after(button)
 }
 
-function templates(form){
-  const key=`teams.${account.workspace}.${account.user_id}`
+function templates(form,channel){
+  const key=`teams.${account.workspace}.${account.user_id}`+(channel==='general'?'':'.'+channel)
   const teams=JSON.parse(localStorage.getItem(key)||'[]')
   const area=document.createElement('details')
   area.className='templates'
@@ -763,15 +812,17 @@ function sources(job){
     const wording=(title,values)=>values.length?'<h3>'+title+'</h3>'+values.map(value=>'<code>'+esc(value)+'</code>').join(' '):''
     const check=document.createElement('section')
     check.className='panel decisions'
-    check.innerHTML='<h2>Knuten decisions</h2><p>Review the draft against each instruction. Automated checks can miss context.</p>'+
-      wording('Required wording',required)+wording('Forbidden wording',forbidden)+facts
+    const requested=job.inputs.must_include||[]
+    check.innerHTML='<h2>'+(requested.length?'Run requirements':'Knuten decisions')+'</h2><p>Review the draft against each instruction. Automated checks can miss context.</p>'+
+      wording('Required for this run',requested)+wording('Required wording',required.filter(v=>!requested.includes(v)))+
+      wording('Forbidden wording',forbidden)+facts
     policyChecks(check,checks)
     $('#result').append(check)
   }
   const box=document.createElement('details')
   box.innerHTML='<summary>Inputs and evidence</summary>'+(show?'':facts)+
     '<h3>Original request</h3><pre>'+esc(JSON.stringify(job.inputs,null,2))+'</pre>'
-  if(job.channel==='general' && job.status==='review' && /[0-9]/.test(job.outcome.summary||'')){
+  if(teamChannel(job.channel) && job.status==='review' && /[0-9]/.test(job.outcome.summary||'')){
     const check=document.createElement('div')
     check.className='panel'
     const hint=job.outcome.calculation?.rows?'The CSV total is calculated separately. Check the other figures against your sources.':'Check the figures against your sources. Agent calculations can be wrong.'
@@ -833,13 +884,13 @@ function repoSource(form){
 }
 
 function delegateAgain(job){
-  if(job.channel!=='general'||!job.outcome?.agents)return
+  if(!teamChannel(job.channel)||!job.outcome?.agents)return
   const details=$$('#result .contribution')
   job.outcome.agents.forEach((agent,i)=>{
     if(!details[i])return
     const button=document.createElement('button')
     button.textContent='Reassign this task'
-    button.onclick=()=>{location.hash='general/edit/'+job.id+'/'+agent.agent}
+    button.onclick=()=>{location.hash=job.channel+'/edit/'+job.id+'/'+agent.agent}
     details[i].append(button)
   })
 }
@@ -850,10 +901,9 @@ async function approvedWork(id){
   return response.text()
 }
 
-async function previousWork(form){
-  const jobs=await api('jobs')
+async function previousWork(form,channel){
+  const completed=await channelJobs(channel,true)
   if(!form.isConnected)return
-  const completed=jobs.filter(j=>j.channel==='general' && j.status==='approved')
   if(!completed.length)return
   const label=document.createElement('label')
   label.textContent='Pass in a previously approved deliverable'

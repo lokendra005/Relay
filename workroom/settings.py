@@ -11,6 +11,8 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from .channels import TEAM_CHANNELS
+
 
 def home():
     return Path(os.environ.get("RELAY_HOME", Path.home() / ".relay"))
@@ -92,6 +94,23 @@ def _provision(client, name, body, recover):
             or (name == "workspace" and item.get("role", "owner") != "owner")):
         raise ValueError("Unexpected Knuten resource.")
     return item["id"]
+
+
+def team_channel_id(settings, channel):
+    """Provision on first use without changing an existing workspace's channel mapping."""
+    from .knuten import connect
+    if channel not in TEAM_CHANNELS or channel == "general":
+        raise ValueError("Unknown team channel.")
+    workspace = str(settings.workspace)
+    body = dict(workspace_id=workspace, name=channel, visibility="private",
+                description=f"KaryaTrail {workspace} {channel}")
+    # A timeout can hide a successful create. Recover by private workspace and marker.
+    with _setup_lock, connect(settings) as client:
+        target = _provision(client, channel, body, recover=True)
+    if not isinstance(target, str) or UUID(target) in {settings.workspace, settings.sales,
+                                                       settings.procurement, settings.general, UUID(int=0)}:
+        raise ValueError("Invalid Knuten destination.")
+    return target
 
 
 def _channels(settings, root):

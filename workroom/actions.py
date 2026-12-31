@@ -13,7 +13,7 @@ from contracts import canonical, digest
 from . import connected_apps, connected_slack, connectors, oauth
 from .identity import COOKIE
 from .columns import release_issues
-from .requirements import draft_target, length_issue, missing_text
+from .requirements import approval_issue, draft_target, length_issue, missing_text
 from . import policy, purchasing
 from .settings import Settings
 from .journal import Journal, action_history, action_record, now
@@ -109,7 +109,10 @@ def routes(root, principal, preflight=None):
                     raise HTTPException(409, issues[0])
                 missing = missing_text(body, required)
                 if missing:
-                    raise HTTPException(409, "Message body is missing required Knuten text: " + ", ".join(missing))
+                    raise HTTPException(409, "Message body is missing required wording: " + ", ".join(missing))
+                issue = approval_issue(job["channel"], job["inputs"].get("context", ""), title + "\n" + body)
+                if issue:
+                    raise HTTPException(409, issue)
                 issue = length_issue(body, draft_target(job))
                 if issue:
                     raise HTTPException(409, issue + " Revise the message.")

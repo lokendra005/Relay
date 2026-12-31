@@ -157,7 +157,10 @@ export function delivery({api,action,esc,account,error}){
       <label>Message<textarea rows="6" name="body" required maxlength="16000"></textarea></label>
       <button type="submit">Preview action</button>`
     const f=form.elements
-    f.kind.value={sales:'gmail_draft',procurement:'slack'}[job.channel]||'github'
+    f.kind.value={
+      general:'github',engineering:'github',sales:'gmail_draft',support:'gmail_draft',marketing:'gmail_draft',
+      people:'gmail_draft',procurement:'slack',finance:'slack',operations:'slack',product:'slack'
+    }[job.channel]
     const subject=job.proposal?.title||(job.channel==='sales'?'A question about your team’s workflow':'Project update')
     f.title.value=subject
     f.body.value=job.proposal?.body||out.summary||out.drafts?.[0]?.draft||''

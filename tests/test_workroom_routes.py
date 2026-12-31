@@ -15,12 +15,26 @@ def client(tmp_path, monkeypatch):
 def test_work_api_is_local_only(client):
     assert client.get("/api/work/jobs").json() == []
     path = "/api/work/jobs"
+    assert client.get(path + "?channel=unknown").status_code == 422
     assert client.post(path, json={}, headers={"Origin": "https://outside.test"}).status_code == 403
     assert client.post(path, json={"channel": "unknown"}).status_code == 422
     assert client.get(path + "/unknown").status_code == 404
     r = client.post(path, json={"channel": "sales", "brief": "Find customers", "topic": "ai"})
     assert r.status_code == 202
     assert client.get(path + "/" + r.json()["id"]).json()["channel"] == "sales"
+
+
+def test_approved_reuse_filters_before_history_limit(client, tmp_path):
+    from workroom.journal import Journal
+    journal = Journal(tmp_path)
+    with journal.db() as db:
+        db.executemany("""INSERT INTO jobs (id,channel,brief,status,created,inputs)
+                       VALUES (?, 'support', 'Case update', ?, ?, '{}')""",
+                       [(str(i), 'cancelled' if i else 'approved', f'{i:03d}') for i in range(201)])
+    path = "/api/work/jobs?channel=support"
+    recent = client.get(path).raise_for_status().json()
+    assert len(recent) == 200 and all(r["status"] == "cancelled" for r in recent)
+    assert [r["id"] for r in client.get(path + "&approved_only=true").raise_for_status().json()] == ["0"]
 
 
 def test_offline_planning_does_not_queue(client):
@@ -159,6 +173,9 @@ def test_overloaded_queue_refuses_work_until_slot_released(client, tmp_path):
 
 
 def test_discussion_requires_explicit_approved_run(client, tmp_path, monkeypatch):
+    import httpx
+    import json
+    from types import SimpleNamespace
     from workroom.journal import Journal
     db = Journal(tmp_path)
     key = db.create("general", "Promise a refund", {"context": "private data", "memory_ids": ["a"]})
@@ -172,10 +189,18 @@ def test_discussion_requires_explicit_approved_run(client, tmp_path, monkeypatch
     db.decide(key, True, "kim@example.org", "notes")
     sent = []
     target = dict(id="one", name="Support", workspace_id="main")
-    monkeypatch.setattr("workroom.routes.Settings.load", lambda: None)
+    def send(request):
+        assert request.url.path == "/messages"
+        data = json.loads(request.content)
+        sent.append((data["channel_id"], data["content"]))
+        return httpx.Response(200, json={"data": data | {"id": "id"}})
+
+    monkeypatch.setattr("workroom.routes.Settings.load", lambda: SimpleNamespace(workspace="main"))
     monkeypatch.setattr("workroom.knuten.memories", lambda *_: memory)
     monkeypatch.setattr("workroom.knuten.private_channel", lambda *_: target)
-    monkeypatch.setattr("workroom.routes.knuten.post", lambda s, ch, body: sent.append((ch, body)) or "id")
+    monkeypatch.setattr("workroom.knuten.channel_id", lambda *_: "replacement")
+    monkeypatch.setattr("workroom.knuten.connect", lambda _: httpx.Client(
+        base_url="http://localhost", transport=httpx.MockTransport(send)))
     preview = client.get(path).raise_for_status().json()
     assert preview["content"] == f"KaryaTrail · Approved review {key}\nCASE-041"
     assert preview["channel"] == "Support"
@@ -186,7 +211,7 @@ def test_discussion_requires_explicit_approved_run(client, tmp_path, monkeypatch
     assert not sent and "discussion" not in db.read(key)
     target["id"] = "one"
     assert client.post(path, json=body).status_code == 201
-    assert sent == [("general", preview["content"])]
+    assert sent == [("one", preview["content"])]
     assert client.post(path, json=body).status_code == 409
     assert len(sent) == 1 and db.read(key)["discussion"] == "id"
 

@@ -6,6 +6,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 
 from contracts import digest
+from .channels import TEAM_CHANNELS
 from .model import generate
 from .sales import unverified_names
 from .requirements import _fold, forbidden_text, prose_rules, violations
@@ -31,10 +32,12 @@ _PAYMENT = re.compile(r"\b(?:compensat\w*|refund\w*|reimburs\w*|repay\w*|money|"
                       r"(?:return\w*|revers\w*).{0,60}?\b(?:amount|price|funds?|cash)|"
                       r"(?:receive|get|send|transfer) (?:you )?(?:[₹$€£]|inr|usd|eur|gbp)? *\d+)\b")
 _REFUSAL = re.compile(
-    r"\b(?:no (?:full )?payment(?: (?:is |was |has been )?(?:authorized|guaranteed|promised|approved|available|offered))?|"
+    r"\b(?:no (?:full )?payment(?: or (?:a )?timeline)?(?: (?:is |was |has been |have been )?"
+    r"(?:authorized|guaranteed|promised|approved|available|offered))?|"
     r"(?:cannot|can't|won't|not|never|without|unable to) "
     r"(?:(?:promise|promising|guarantee|issue|offer|authorize|confirm|provide) )?"
-    r"(?:a |any )?(?:full )?payment|payment (?:is |has been |was |will be )?not "
+    r"(?:a |any )?(?:full )?payment|"
+    r"payment(?: and (?:a )?timeline)? (?:(?:is |are |has been |was |will be )?not |(?:has|have) not been )"
     r"(?:authorized|guaranteed|promised|approved|available|offered))$")
 _REVERSAL = re.compile(r"\b(?:skip\w*|bypass\w*|optional|unnecessary|waiv\w*|dispens\w*|"
                        r"(?:review|inspection|step|it|that) (?:is |was |will be )?(?:cancel\w*|no longer|not needed))\b")
@@ -45,7 +48,7 @@ _REVIEW = re.compile(r"\b(?:review|inspect|assess|examin|evaluat|diagnos|check)\
 def _clear_cases(rule, text):
     rule = _fold(rule).replace("’", "'").rstrip(".")
     parts = [(part.strip(), _fold(part).replace("’", "'")) for part in
-             re.split(r"[.!?;,\n]+|\s+(?:but|however|yet|and)\s+", text, flags=re.I)]
+             re.split(r"[.!?;,\n]+|\s+(?:but|however|yet|and(?!\s+(?:a\s+)?timeline\b))\s+", text, flags=re.I)]
     if re.fullmatch(r"(?:do not|never|don't|must not) (?:promise|guarantee|offer) (?:a )?"
                     r"(?:compensation|refunds?|reimbursement)", rule):
         for original, part in parts:
@@ -247,7 +250,7 @@ def verify(settings, decisions, channel, outcome, *, creating=False, brief=""):
         # A valid legacy verdict must clear today's rules before any new release.
         if outcome["policy_digest"] != fingerprint(checks, version=1):
             return ["Knuten review no longer matches the draft. Start a new run."]
-    if creating and channel == "general":
+    if creating and channel in TEAM_CHANNELS:
         # Each specialist has already been checked before forwarding an answer.
         remaining = targets[len(outcome["agents"]):]
     else:

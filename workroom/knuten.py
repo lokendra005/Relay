@@ -4,7 +4,8 @@ from contextlib import contextmanager
 
 import httpx
 
-from .settings import Settings
+from .channels import TEAM_CHANNELS
+from .settings import Settings, team_channel_id
 
 API = "http://127.0.0.1:8080/api/v1/"
 
@@ -62,8 +63,8 @@ def memories(settings: Settings, channel: str):
               "status": "active", "knowledge_type": "decision"}
     with connect(settings) as client:
         records = list(_decisions(client, params))
-    # General only sends the operator's selection. Other channels always send all records.
-    if channel != "general" and (any(len(r["summary"]) > 6000 for r in records)
+    # Team workflows send only selected records. Native workflows load the full channel.
+    if channel not in TEAM_CHANNELS and (any(len(r["summary"]) > 6000 for r in records)
                                  or len(json.dumps(records, ensure_ascii=False)) > 10000):
         raise ValueError("Knuten decisions exceed the handoff limit. Shorten or archive decisions before retrying.")
     return records
@@ -87,9 +88,9 @@ def private_channel(settings, channel):
     return row
 
 
-def post(settings: Settings, channel: str, content: str, parent: str = ""):
-    """Keep a private Knuten discussion for the operator's run."""
-    data = dict(workspace_id=str(settings.workspace), channel_id=channel_id(settings, channel),
+def post(settings: Settings, target_id: str, content: str, parent: str = ""):
+    """Use the private channel ID bound to the confirmation, even if the slug changes."""
+    data = dict(workspace_id=str(settings.workspace), channel_id=target_id,
                 content=content, thread_id=parent)
     with connect(settings) as client:
         result = client.post("messages", json=data).raise_for_status().json()["data"]
@@ -99,6 +100,8 @@ def post(settings: Settings, channel: str, content: str, parent: str = ""):
 
 
 def channel_id(settings: Settings, channel: str):
+    if channel in TEAM_CHANNELS and channel != "general":
+        return team_channel_id(settings, channel)
     if channel not in ("general", "sales", "procurement") or not getattr(settings, channel):
         raise ValueError("This Knuten channel is not configured.")
     return str(getattr(settings, channel))

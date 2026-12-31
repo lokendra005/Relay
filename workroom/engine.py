@@ -8,13 +8,14 @@ import httpx
 from pydantic import Field, TypeAdapter
 
 from . import knuten, policy, purchasing, sales, teams
+from .channels import TEAM_CHANNELS
 from .requests import General, Purchase, Sales
 from .settings import Settings
 from .requirements import check_outputs, forbidden_text, required_text
 
 Request = Annotated[General | Purchase | Sales, Field(discriminator="channel")]
 inputs = TypeAdapter(Request)
-workers = {"general": teams, "sales": sales, "procurement": purchasing}
+workers = {**dict.fromkeys(TEAM_CHANNELS, teams), "sales": sales, "procurement": purchasing}
 
 
 class Engine:
@@ -39,7 +40,7 @@ class Engine:
             if isinstance(request, General):
                 context = teams.selected_decisions(request.memory_ids, context)
             record("Knuten", f"Loaded {len(context)} memory entries.", context)
-            required = required_text(context)
+            required = required_text(context, request.must_include if isinstance(request, General) else ())
             status, outcome = workers[request.channel].run(settings, request, context, record)
             if required:
                 outcome["required_text"] = required

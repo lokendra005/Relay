@@ -68,3 +68,18 @@ def test_tryton_drift(monkeypatch, tmp_path):
         monkeypatch.setattr(erp.subprocess, "run", lambda *a, **kw: SimpleNamespace(stdout=result))
         with pytest.raises(ValueError, match="readback"):
             erp.preview("Buy parts", quote)
+
+
+def test_distributed_register_is_compatible_with_example():
+    from pathlib import Path
+    from workroom.register import parse
+    from workroom.purchasing import assess
+
+    suppliers = parse((Path(__file__).parents[1] / "examples" / "suppliers.csv").read_text())
+    req = Purchase(channel="procurement", brief="Buy 15 tool kits", budget=5000000, required_days=7,
+                   quotes=[dict(vendor="V01", name="Aster Tools", amount=4500000, lead_days=6),
+                           dict(vendor="V02", name="Aster Services", amount=3800000, lead_days=4),
+                           dict(vendor="V03", name="Harbor Supply", amount=4125000, lead_days=12)])
+    rows = assess(req, suppliers)
+    assert rows[0]["vendor"] == "V01"
+    assert [row["issues"] for row in rows] == [[], ["Purchasing not authorized"], ["Late delivery"]]

@@ -1,11 +1,12 @@
 """Desktop API behind the same origin and host checks as Cutover."""
 import subprocess
+from contextvars import copy_context
 from typing import Literal
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request as HTTPRequest
 
-from . import erp, exports, knuten, purchasing, register
+from . import providers, erp, exports, knuten, purchasing, register
 from .requests import General
 from .engine import Engine, Request, inputs
 from .github import repository
@@ -16,11 +17,57 @@ from .settings import Settings
 from .teams import Goal, plan
 
 
+def principal(request: HTTPRequest):
+    return request.state.principal
+
+
+def owner(request: HTTPRequest):
+    actor = principal(request)
+    if actor.role != "owner":
+        raise HTTPException(403, "Only the workspace owner can do this.")
+    return actor
+
+
+def preflight(job):
+    if job["channel"] == "procurement":
+        try:
+            purchasing.verify(Purchase(**job["inputs"]), register.read(), job["outcome"]["winner"])
+        except (ValueError, OSError):
+            raise HTTPException(409, "Supplier check failed. Refresh the register and recheck quotes.")
+    snapshot = next((s["detail"] for s in job["steps"] if s["actor"] == "Knuten"), [])
+    if not snapshot and job["channel"] == "general":
+        if job["inputs"].get("memory_ids"):
+            raise HTTPException(409, "Missing decision history. Start a new run.")
+        return
+    try:
+        current = knuten.memories(Settings.load(), job["channel"])
+    except (OSError, ValueError, KeyError, httpx.HTTPError):
+        raise HTTPException(503, "Could not verify the decisions for this run.")
+    if job["channel"] == "general":
+        matches = all(item in current for item in snapshot)
+    else:
+        matches = snapshot == current
+    if not matches:
+        raise HTTPException(409, "Knuten decisions changed. Review memory and start a fresh run.")
+
+
 def routes(root):
     api = APIRouter(prefix="/api/work")
     db = Journal(root)
     runner = Engine(db)
     db.recover()
+
+    @api.get("/providers")
+    def enabled(actor=Depends(principal)):
+        return providers.available(root) if actor.role == "owner" else ["local"]
+
+    def check_team(body, actor):
+        if isinstance(body, General) and body.remote:
+            if actor.role != "owner":
+                raise HTTPException(403, "Only owners can share handoffs with external providers.")
+            configured = enabled(actor)
+            if any(a.provider not in configured for a in body.assignments):
+                raise HTTPException(409, "A selected provider is unavailable in this workspace.")
 
     @api.get("/jobs")
     def jobs():
@@ -34,7 +81,8 @@ def routes(root):
             raise HTTPException(404, "Unknown run.")
 
     @api.post("/jobs", status_code=202)
-    def start(request: Request):
+    def start(request: Request, actor=Depends(principal)):
+        check_team(request, actor)
         return {"id": runner.submit(request)}
 
     @api.post("/jobs/{key}/cancel")
@@ -59,23 +107,20 @@ def routes(root):
             raise HTTPException(503, "Could not read Knuten. Check your local connection.")
 
     @api.post("/memory/{channel}", status_code=201)
-    def remember(channel: Literal["sales", "procurement", "general"], item: Memory):
+    def remember(channel: Literal["sales", "procurement", "general"], item: Memory, actor=Depends(owner)):
         try:
             return {"id": knuten.remember(Settings.load(), channel, item.title, item.summary)}
         except (OSError, httpx.HTTPError, ValueError, KeyError):
             raise HTTPException(503, "Could not confirm the entry. Refresh Knuten before retrying.")
 
     @api.post("/jobs/{key}/decide")
-    def decide(key: str, body: Decision):
+    def decide(key: str, body: Decision, actor=Depends(owner)):
         job = detail(key)
         if job["status"] != "review":
             raise HTTPException(409, "This run is not awaiting review.")
-        if job["channel"] == "procurement" and body.approve:
-            try:
-                purchasing.verify(Purchase(**job["inputs"]), register.read(), job["outcome"]["winner"])
-            except (ValueError, OSError):
-                raise HTTPException(409, "Supplier check failed. Refresh the register and recheck quotes.")
-        if not db.decide(key, body.approve, body.reviewer, body.note):
+        if body.approve:
+            preflight(job)
+        if not db.decide(key, body.approve, actor.email, body.note):
             raise HTTPException(409, "The draft already has a decision.")
         return detail(key)
 
@@ -96,7 +141,10 @@ def routes(root):
         job = detail(key)
         if job["status"] in ("running", "queued"):
             raise HTTPException(409, "Wait for the active run to finish or stop it.")
-        return {"id": runner.submit(inputs.validate_python(job["inputs"]), parent=key)}
+        request = inputs.validate_python(job["inputs"])
+        if isinstance(request, General) and request.remote:
+            raise HTTPException(409, "Edit the handoff and confirm external sharing again.")
+        return {"id": runner.submit(request, parent=key)}
 
     @api.get("/services")
     def services():
@@ -170,20 +218,22 @@ def routes(root):
         return exports.deliverable(job)
 
     @api.post("/jobs/{key}/revise", status_code=202)
-    def revise(key: str, body: General):
+    def revise(key: str, body: General, actor=Depends(principal)):
+        check_team(body, actor)
         detail(key)
         try:
             new_id = db.revise(key, body)
         except ValueError as exc:
             raise HTTPException(409, str(exc))
-        runner.pool.submit(runner.execute, new_id)
+        runner.pool.submit(copy_context().run, runner.execute, new_id)
         return {"id": new_id}
 
     @api.post("/jobs/{key}/discuss", status_code=201)
-    def discuss(key: str):
+    def discuss(key: str, actor=Depends(owner)):
         job = detail(key)
         if job["status"] != "approved":
             raise HTTPException(409, "Only approved reviews can be shared.")
+        preflight(job)
         try:
             settings = Settings.load()
             content = f"Relay review {key} · {job['brief']}\nApproved by {job['decision']['reviewer']}"

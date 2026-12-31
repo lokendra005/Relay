@@ -5,6 +5,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from zipfile import ZipFile
 
+from workspace_login import login
 import pytest
 from fastapi.testclient import TestClient
 
@@ -20,6 +21,7 @@ def export(name):
 @pytest.fixture
 def client(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://localhost") as c:
+        login(c, tmp_path)
         yield c
 
 
@@ -99,7 +101,7 @@ def test_snapshot_decision_and_stale_writes(client, payload):
     stale = dict(revision=1, target=export("retry.csv"))
     assert client.post(key+"/recheck", json=stale).status_code == 409
     assert client.post(key+"/recheck", json=stale | {"revision":2}).is_success
-    assert client.get(key+"/2").json()["reviewer"] == "Ada"
+    assert client.get(key+"/2").json()["reviewer"] == "reviewer@example.org"
     assert client.get(key+"/3").json()["reviewer"] is None
     assert client.delete(key+"/2").status_code == 409
     assert client.delete(key+"/3").status_code == 200

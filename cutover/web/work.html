@@ -3,28 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Relay · Agent workspace</title>
+  <title>Knotlane · Agent workspace</title>
   <link rel="icon" href="/mark.svg">
   <link rel="stylesheet" href="/work.css">
   <script type="module" src="/work.js"></script>
+  <link rel="stylesheet" href="/account.css">
 </head>
 <body>
   <nav id="rail" aria-label="Workspace">
-    <a class="brand" href="/work"><img src="/mark.svg" alt="" width="36" height="36">Relay</a>
+    <a class="brand" href="/work"><img src="/mark.svg" alt="" width="36" height="36">Knotlane</a>
+    <button id="account" type="button">Workspace</button>
     <a href="#monitor" id="monitor">All activity</a>
     <h3>Channels</h3>
     <div id="channels"></div>
     <h3>Recent runs</h3>
     <div id="recent"></div>
-    <div class="bottom"><a href="/review">Invoice reviews ↗</a><a href="/">Cutover guide ↗</a></div>
+    <div class="bottom"><a href="/review">Invoice reviews ↗</a><a href="/cutover">Cutover guide ↗</a></div>
   </nav>
   <main>
     <header><button id="menu" aria-label="Channels" aria-controls="rail" aria-expanded="false">☰</button>
       <b id="title">Agent workspace</b><button id="status" aria-controls="connections" aria-expanded="false">Connections</button></header>
     <section id="connections" class="panel" hidden>
       <h2>Connections</h2><p id="health" aria-live="polite"></p>
+      <div id="integrations"></div>
       <button id="refresh">Check again</button>
-      <a href="http://127.0.0.1:3000/knowledge" rel="noreferrer" target="_blank">Open Knuten ↗</a>
+      <a href="https://github.com/lokendra005/Relay/blob/main/docs/ACTIONS.md" rel="noreferrer" target="_blank">Setup guide ↗</a>
     </section>
     <p id="error" role="alert" hidden></p>
     <div id="page"></div>

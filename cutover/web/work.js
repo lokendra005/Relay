@@ -1,3 +1,6 @@
+import {delivery} from '/delivery.js'
+import {account, scopedFetch} from '/account.js'
+const isOwner = account.role === 'owner'
 const $ = (s, root=document) => root.querySelector(s)
 const $$ = s=>document.querySelectorAll(s)
 const page = $('#page')
@@ -7,7 +10,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<
 const when = time => new Date(time).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
 const badge = job => '<b class="state '+esc(job.status)+'">'+esc(states[job.status])+'</b>'
 async function api(path, data) {
-  const response = await fetch('/api/work/'+path, data===undefined ? {} : {
+  const response = await scopedFetch('/api/work/'+path, data===undefined ? {} : {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
   const result = await response.json()
   if(!response.ok) throw Error(result.detail || result.error || 'Request failed.')
@@ -16,6 +19,7 @@ async function api(path, data) {
 function error(e) {
   $('#error').hidden=false
   $('#error').textContent=e.message
+  $('#error').scrollIntoView({block:'nearest'})
 }
 function menu(open) {
   $('#rail').classList.toggle('open',open)
@@ -92,6 +96,7 @@ async function services(){
   $('#health').textContent=[
     s.model?'Local model '+s.model:'Start the local model server on port 18081.',
     s.knuten?'Three private channels connected.':'Check the Knuten service and token.',
+    'Providers · '+available.map(id=>models[id]).join(', ')+'.',
     s.tryton?'Tryton environment detected.':'Optional Tryton rehearsal environment missing.',
     s.suppliers?s.suppliers+' registered suppliers.':'No valid supplier register installed.'
   ].join(' ')
@@ -100,12 +105,16 @@ $('#status').onclick=()=>{
   const panel=$('#connections')
   panel.hidden=!panel.hidden
   $('#status').setAttribute('aria-expanded',String(!panel.hidden))
-  if(!panel.hidden)services().catch(error)
+  if(!panel.hidden)Promise.all([services(),outbox.connect()]).catch(error)
 }
-$('#refresh').onclick=e=>action(e.currentTarget,services)
+$('#refresh').onclick=e=>action(e.currentTarget,()=>Promise.all([services(),outbox.connect()]))
+const outbox=delivery({api,action,esc,account,error})
+const models={local:'Local',claude:'Claude',codex:'Codex',openai:'OpenAI'}
+const available=await api('providers').catch(()=>['local'])
 services().catch(error)
 addEventListener('hashchange',()=>route().catch(error))
 route().catch(error)
+outbox.callback().catch(error)
 
 async function action(button, work){
   const title=button.textContent
@@ -123,6 +132,17 @@ function person(data={}){
     '<label>Assignment<textarea rows="2" class="task" required minlength="5" maxlength="450" placeholder="Review the supplied evidence"></textarea></label>'+
     '<button type="button" aria-label="Remove specialist">×</button>'
   el.insertAdjacentHTML('beforeend','<details><summary>Specialist handoff</summary><label>Additional context for this role<textarea class="guidance" maxlength="900" rows="2"></textarea></label></details>')
+  const choice=document.createElement('select')
+  choice.className='provider'
+  for(const [id,name] of Object.entries(models)){
+    const enabled=available.includes(id)
+    const opt=new Option(name+(enabled?'':' · not connected'),id)
+    opt.disabled=!enabled
+    choice.add(opt)
+  }
+  choice.value=data.provider||'local'
+  $('.role',el).parentElement.append(choice)
+  choice.setAttribute('aria-label','Provider')
   $('.guidance',el).value=data.guidance||''
   if(data.guidance)$('details',el).open=true
   $('.role',el).value=data.role||''
@@ -145,7 +165,7 @@ function general(form){
     <div class="bar"><button class="action" type="button" id="plan">Suggest a team</button><button type="button" id="add">+ Add agent</button></div>
     <div id="team"></div>
     <label>Execution<select name="order"><option value="parallel">Parallel · Independent assignments</option><option value="sequential">In order · Pass each answer to the next agent</option></select></label>
-    <div class="bar"><small>Up to four specialists · Runs locally</small><button class="action" type="submit">Start run →</button></div>`
+    <div class="bar"><small>Up to four specialists · Local by default</small><button class="action" type="submit">Start run →</button></div>`
   form.classList.add("builder")
   attachContext(form)
   repoSource(form)
@@ -164,13 +184,42 @@ function general(form){
     result.assignments.forEach(person)
   })
   return ()=>{
-    const assignments=[...form.querySelectorAll('.person')].map(el=>({role:$('.role',el).value,task:$('.task',el).value,guidance:$('.guidance',el).value}))
+    const assignments=[...form.querySelectorAll('.person')].map(el=>({role:$('.role',el).value,task:$('.task',el).value,guidance:$('.guidance',el).value,provider:$('.provider',el).value}))
     if(!assignments.length)throw Error('Suggest a team or add an agent first.')
     const memory_ids=new FormData(form).getAll("memory")
     if(memory_ids.length>5)throw Error("Select at most five decisions.")
     return {brief:brief.value,context:context.value,assignments,memory_ids,total_column:form.elements.total_column.value.trim(),mode:form.elements.order.value}
   }
 }
+function confirmHandoff(payload, decisions){
+  const remote=payload.assignments.filter(a=>a.provider!=='local')
+  if(!remote.length)return true
+  const selected=decisions.filter(m=>payload.memory_ids.includes(m.id))
+  const dialog=document.createElement('dialog')
+  dialog.className='handoff'
+  dialog.setAttribute('aria-labelledby','sharing')
+  dialog.innerHTML=`<h2 id="sharing">Share this handoff?</h2>
+    <p>The selected providers receive the goal, context, decisions and their own assignment.
+    ${payload.mode==='sequential'?'Each also receives the previous agent’s answer.':''}
+    ${payload.total_column?'This includes the calculated total.':''}</p>
+    <h3>Shared with every specialist</h3><b>${esc(payload.brief)}</b>
+    <pre>${esc(payload.context)}</pre>
+    ${selected.map(m=>'<p><b>'+esc(m.title)+'</b> · '+esc(m.summary)+'</p>').join('')}
+    ${remote.map(a=>'<h3>'+esc(models[a.provider])+' · '+esc(a.role)+'</h3><pre>'+esc(a.task+'\n'+a.guidance)+'</pre>').join('')}
+    <form method="dialog" class="bar"><button value="cancel" autofocus>Go back</button>
+    <button class="action" value="ok">Share and run</button></form>`
+  document.body.append(dialog)
+  return new Promise(resolve=>{
+    dialog.onclose=()=>{
+      dialog.remove()
+      const consent=dialog.returnValue==='ok'
+      if(consent)Object.assign(payload,{remote_consent:true,approved_decisions:selected})
+      resolve(consent)
+    }
+    dialog.showModal()
+  })
+}
+
 function compose(channel){
   const render={general,sales,procurement}[channel]
   if(!render)return
@@ -181,12 +230,14 @@ function compose(channel){
   const loaded=memory(form,channel)
   const edit=location.hash.match(/^#general\/edit\/([a-f0-9]{32})(?:\/([1-4]))?$/)
   if(edit)restore(form,edit[1],loaded,Number(edit[2])).catch(error)
-  memoryEditor(channel)
+  if(isOwner)memoryEditor(channel)
   form.onsubmit=e=>{
     e.preventDefault()
     action($('[type=submit]',form),async()=>{
       const path=edit?'jobs/'+edit[1]+'/revise':'jobs'
-      const job=await api(path,{channel,...collect()})
+      const payload={channel,...collect()}
+      if(channel==='general' && !await confirmHandoff(payload,form.decisions||[]))return
+      const job=await api(path,payload)
       if(form.isConnected)location.hash='run/'+job.id
     })
   }
@@ -195,7 +246,7 @@ function compose(channel){
 function sales(form){
   $('h1',page).textContent='Research prospects'
   form.innerHTML=`
-    <label>Opening paragraph<textarea required minlength="5" maxlength="900" name="brief" rows="3" placeholder="Introduce your product in your own words. Relay will add a question for each team."></textarea></label>
+    <label>Opening paragraph<textarea required minlength="5" maxlength="900" name="brief" rows="3" placeholder="Introduce your product in your own words. Knotlane will add a question for each team."></textarea></label>
     <label>Public GitHub source<select name="mode"><option value="accounts">Known organizations</option><option value="topic">Discover by project topic</option></select></label>
     <label id="known">Organization handles<input name="accounts" placeholder="supabase, posthog" maxlength="220"></label>
     <div id="discovery" hidden><label>Project topic<input name="topic" placeholder="developer-tools" maxlength="50"></label>
@@ -248,7 +299,7 @@ function procurement(form){
     <div id="quotes"></div>
     <div class="bar"><button id="quote" type="button">+ Quote</button><button id="example" type="button">Load example</button>
     <button type="submit" class="action">Check offers →</button></div>
-    <p><small>Use all-in prices. Relay checks the local supplier register and never places orders.</small></p>`
+    <p><small>Use all-in prices. Knotlane checks the local supplier register and never places orders.</small></p>`
   const f=form.elements
   $('#quote').onclick=()=>addQuote()
   $('#example').onclick=()=>{
@@ -284,7 +335,7 @@ function controls(job,active){
     if(active)await route()
     else location.hash='run/'+result.id
   })
-  controls.append(btn)
+  if(active || !job.inputs.assignments?.some(a=>a.provider && a.provider!=='local'))controls.append(btn)
   const evidence=document.createElement("a")
   evidence.href="/api/work/jobs/"+job.id+"/evidence"
   evidence.textContent="Download record"
@@ -353,14 +404,18 @@ function review(job){
   if(job.decision){
     const d=job.decision
     root.innerHTML='<h3>Review record</h3><b>'+esc(states[d.state])+' by '+esc(d.reviewer)+'</b> · '+when(d.at)+'<p>'+esc(d.note)+'</p>'
-    if(job.status==="approved")discussion(job,root)
+    if(job.status==="approved"){
+      if(isOwner)discussion(job,root)
+      outbox.show(job,root).catch(error)
+    }
   }else if(job.status==='review'){
+    if(!isOwner){root.textContent="Waiting for the workspace owner to review.";return}
     root.innerHTML=`<h3>Human review</h3><form class="panel">
-      <label>Reviewer name<input name="reviewer" required maxlength="80" autocomplete="name"></label>
+      <label>Signed in as<input name="reviewer" readonly value="${esc(account.email)}"></label>
       <label>Decision note<textarea name="note" maxlength="500" rows="2"></textarea></label>
       <div class="bar"><button type="submit" value="no">Reject</button>
       <button class="action" type="submit" value="yes">Approve draft</button></div>
-      <p><small>Recorded locally under the name you enter. No message or order is sent.</small></p></form>`
+      <p><small>Recorded under your account. No message or order is sent.</small></p></form>`
     $('form',root).onsubmit=e=>{
       e.preventDefault()
       const fields=new FormData(e.target)
@@ -381,6 +436,7 @@ async function memory(form,channel){
   const area=$('.records',box)
   try{
     const rows=await api('memory/'+channel)
+    form.decisions=rows
     area.innerHTML=(channel==='general'?'<p>Share up to five decisions with this team.</p>':'<p>These channel decisions apply to this run.</p>')+
       (rows.map(m=>'<label>'+(channel==='general'?'<input type="checkbox" name="memory" value="'+esc(m.id)+'">':'')+
         '<span>'+esc(m.title)+'<small>'+esc(m.summary)+'</small></span></label>').join('')||'<small>No decisions in this channel yet.</small>')
@@ -509,7 +565,7 @@ function attachContext(form){
 }
 
 function templates(form){
-  const key='relay.teams.v1'
+  const key=`teams.${account.workspace}.${account.user_id}`
   const teams=JSON.parse(localStorage.getItem(key)||'[]')
   const area=document.createElement('details')
   area.className='templates'
@@ -561,7 +617,7 @@ function roster(job){
       (active?(state==='working'?'Working':'Queued'):(state==='working'?'Interrupted':'Not started'))
     const elapsed=step?.detail.elapsed_ms
     const timing=elapsed===undefined?'':' · '+(elapsed/1000).toFixed(1)+'s'
-    return '<div class="agent"><b>'+esc(a.role)+'</b><small>'+label+timing+'</small><p>'+esc(a.task)+'</p></div>'
+    return '<div class="agent"><b>'+esc(a.role)+' · '+esc(models[a.provider||'local'])+'</b><small>'+label+timing+'</small><p>'+esc(a.task)+'</p></div>'
   })
   return '<div class="roster">'+agents.join('')+'</div>'
 }

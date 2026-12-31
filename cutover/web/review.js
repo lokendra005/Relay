@@ -1,3 +1,7 @@
+const demo = location.hash === '#demo'
+const {account, scopedFetch} = demo ? {account:{},scopedFetch:window.fetch} : await import('/account.js')
+if (demo) document.querySelector('#account').hidden=true
+const isOwner = account.role === 'owner'
 'use strict';
 const $ = s => document.querySelector(s);
 const modal = $('dialog');
@@ -26,7 +30,7 @@ function sum(rows) {
 }
 
 async function api(path, data, method = data ? 'POST' : 'GET') {
-  const resp = await fetch('/api/' + path, {method, headers:{'Content-Type':'application/json'},
+  const resp = await scopedFetch('/api/' + path, {method, headers:{'Content-Type':'application/json'},
     body: data ? JSON.stringify(data) : undefined});
   if (!resp.ok) throw Error((await resp.json().catch(() => ({}))).error || 'Request failed. Reload and try again.');
   return resp.json();
@@ -48,7 +52,7 @@ function error(e) {
 
 async function load(id, revision) {
   $('#error').hidden = true;
-  const isolated = id === 'sample' && (location.hash === '#demo' || location.hash === '#new');
+  const isolated = demo || id === 'sample' && (location.hash === '#demo' || location.hash === '#new');
   if (!isolated && location.hash) history.replaceState(null, '', location.pathname);
   reviews = isolated ? [] : await api('reviews');
   const entry = reviews.find(r => r.id === id) || (id ? null : reviews[0]);
@@ -111,7 +115,7 @@ function verdict() {
     <h2>${title}</h2><p>${text}</p>
     ${revision>1 ? `<div class="delta">${changes.join('')}</div>` : ''}
     ${reviewer ? `<p>Reviewed by ${esc(reviewer)} · ${esc(report.signed)}</p>` : ''}
-    <div class="actions">${!sample && !historic && good && !reviewer ? '<button data-action="approve" class="primary">Record sign-off</button>' : ''}
+    <div class="actions">${isOwner && !sample && !historic && good && !reviewer ? '<button data-action="approve" class="primary">Record sign-off</button>' : ''}
       <button data-action="next" class="${good && !sample && !reviewer ? '' : 'primary'}">${next} ${arrow}</button></div></div>
     ${paired ? diagram(paired, items.find(r => r.id === paired.pair)) :
       `<div class="breakdown">${labels.map((l,i) => `<div><span>${l}</span><strong>${fmt(report.files[i].count)} rows</strong></div>`).join('')}</div>`}
@@ -134,7 +138,7 @@ function records() {
       <p>${report.files[0].expected_count ? `Finance control matched ${fmt(report.files[0].expected_count)} distinct source IDs.` : 'No independent invoice count provided.'}</p>${report.files.map((file,i) =>
       `<section><strong>${labels[i]} · ${esc(file.name)}</strong><p>${fmt(file.count)} rows · SHA-256 <code>${file.sha256}</code></p>
       <small>${Object.entries(file.columns).map(([k,v])=>`${esc(k)} ← ${esc(v)}`).join(' · ')}</small></section>`).join('')}
-      ${!sample && !historic ? '<button data-action="delete" class="danger">Delete review and all runs</button>' : ''}</div>`;
+      ${isOwner && !sample && !historic ? '<button data-action="delete" class="danger">Delete review and all runs</button>' : ''}</div>`;
     return;
   }
   const q = $('#search').value.trim().toLowerCase(), filter = $('#filter').value;
@@ -264,7 +268,7 @@ function decision(remove) {
   const {id,revision,company} = report;
   dialog(remove?'Delete entire review?':'Record sign-off', `<form><p>${esc(company)} · Run ${revision}</p>
     ${remove ? '<p>All runs and reviewer records will be permanently removed from this workspace. Downloaded copies remain.</p>' :
-    `<label>Reviewer name<input required id="reviewer" maxlength="80"></label>
+    `<label>Signed in as<input readonly id="reviewer" value="${esc(account.email)}"></label>
     <label class="check"><input type="checkbox" required> I checked export completeness and confirmed the supplier map with finance. This decision covers only this snapshot.</label>
     <p>This is a local reviewer record. It does not authorize any payment.</p>`}
     <button type="submit" class="${remove?'danger':'primary'}">${remove?'Delete all runs':'Confirm sign-off'}</button></form>`);
@@ -292,7 +296,7 @@ document.addEventListener('click', async e => {
   }
   try {
     switch (btn.dataset.action) {
-      case 'new': upload(false); break;
+      case 'new': if(demo)location.assign('/review?start=1#new'); else upload(false); break;
       case 'close': modal.close(); break;
       case 'pair': detail(report.items.find(i=>i.pair)); break;
       case 'approve': decision(false); break;

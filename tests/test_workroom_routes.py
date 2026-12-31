@@ -1,3 +1,4 @@
+from workspace_login import login
 import pytest
 from fastapi.testclient import TestClient
 from cutover.app import create_app
@@ -7,6 +8,7 @@ from cutover.app import create_app
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("RELAY_HOME", str(tmp_path))
     with TestClient(create_app(tmp_path), base_url="http://localhost") as c:
+        login(c, tmp_path)
         yield c
 
 
@@ -37,7 +39,9 @@ def test_validation_precedes_write(client):
     assert client.post("/api/work/jobs/a/decide", json={"reviewer": " ", "approve": True}).status_code == 422
 
 
-def test_supplier_revoked_at_approval(client, tmp_path):
+def test_supplier_revoked_at_approval(client, tmp_path, monkeypatch):
+    monkeypatch.setattr("workroom.routes.Settings.load", lambda: None)
+    monkeypatch.setattr("workroom.knuten.memories", lambda *a: [])
     from workroom.journal import Journal
     db = Journal(tmp_path)
     quote = dict(vendor="Q", name="Quarry", amount=4000, lead_days=5)

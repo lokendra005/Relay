@@ -1,0 +1,157 @@
+@font-face {font-family:Reddit;src:url(/fonts/reddit-sans.woff2);font-weight:300 900;font-display:swap}
+.signin, .signin *, #account-panel, #account-panel * {box-sizing:border-box}
+.signin [hidden], #account-panel [hidden] {display:none!important}
+.signin, #account-panel {
+  font:400 16px/1.5 Reddit,system-ui,sans-serif;
+  color:#101628;
+  background:#fbfaf6;
+}
+.signin {margin:0;display:grid;grid-template-columns:47% 1fr;min-height:100svh}
+.signin :is(h1,h2,p), #account-panel :is(p,h2,ul) {margin:0}
+.signin a {color:inherit}
+.signin-brand {
+  background:radial-gradient(ellipse at 100% 100%,#222d50,transparent 67%),#101628;
+  color:white;
+  display:flex;
+  flex-direction:column;
+  padding:clamp(28px,4vw,70px) clamp(28px,6vw,112px);
+}
+.signin-brand a {
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  align-self:flex-start;
+  text-decoration:none;
+  font-weight:650;
+  font-size:28px;
+  letter-spacing:-.055em;
+}
+.signin-story {margin:auto 0;padding:56px 0 12px}
+.signin-story h2 {font-size:clamp(36px,4.1vw,76px);font-weight:530;letter-spacing:-.055em;line-height:1.08}
+.signin-story em {color:#71efc1;font-style:normal}
+.signin-story p {font-size:clamp(17px,1.45vw,23px);max-width:32ch;color:#c1c8df;margin-top:24px}
+.signin-story svg {width:100%;max-width:560px;display:block;margin-top:42px}
+@media(prefers-reduced-motion:no-preference) {
+  .signin-flow {animation:handoff 4.6s linear infinite}
+  @keyframes handoff {to {stroke-dashoffset:-472}}
+}
+.signin main {display:grid;place-items:center;padding:56px 7vw}
+.signin-form {width:min(100%,410px)}
+.signin h1 {font-size:clamp(36px,3.4vw,50px);line-height:1.1;font-weight:570;letter-spacing:-.045em}
+.signin main p {margin:12px 0 28px;color:#545e78}
+.signin form {display:grid;gap:20px}
+.signin label, #account-panel label {display:block;font-size:15px;font-weight:580;margin:0}
+.signin input, #account-panel :is(input,select) {
+  font:400 16px/1.35 Reddit,system-ui,sans-serif;
+  min-width:0;
+  width:100%;
+  display:block;
+  border:1px solid #c5cbd6;
+  border-radius:10px;
+  padding:13px;
+  background:white;
+  color:#101628;
+  margin-top:7px;
+}
+.signin small {display:block;font-size:14px;color:#545e78;margin-top:6px;font-weight:430}
+.signin :focus-visible, #account-panel :focus-visible, #account:focus-visible {outline:3px solid #756cd7;outline-offset:3px}
+.signin button, #account-panel button {
+  min-height:44px;
+  background:#101628;
+  border-radius:10px;
+  color:white;
+  border:0;
+  font:560 15px/1.35 Reddit,system-ui,sans-serif;
+  cursor:pointer;
+  padding:11px 16px;
+  white-space:nowrap;
+}
+.signin button {min-height:52px;font-size:17px;margin-top:4px}
+.signin button:hover, #account-panel button:hover {background:#293555}
+.signin button:disabled, #account-panel button:disabled {opacity:.5;cursor:default}
+.signin main .signin-toggle {text-align:center;font-size:15px;margin:24px 0 0}
+.signin-toggle a {color:#254a50;font-weight:650;text-underline-offset:3px}
+.signin [role=alert]:empty, #account-panel [role=alert]:empty {display:none}
+.signin main [role=alert], #account-panel [role=alert] {
+  font-size:15px;
+  color:#902b27;
+  background:#ffebe5;
+  padding:10px 14px;
+  border-radius:9px;
+  margin:0;
+}
+#account {
+  background:rgba(255,255,255,.08);
+  color:inherit;
+  border:1px solid rgba(255,255,255,.22);
+  min-height:42px;
+  max-width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:8px 13px;
+  border-radius:9px;
+  cursor:pointer;
+}
+#account:is(:hover,:focus-visible) {background:#293555;color:white}
+#account span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#account::after {
+  content:'';
+  display:block;
+  width:6px;
+  height:6px;
+  margin-bottom:3px;
+  flex:none;
+  border:solid currentColor;
+  border-width:0 1.7px 1.7px 0;
+  transform:rotate(45deg);
+}
+header #account {max-width:min(180px,30vw)}
+#account-panel {
+  overflow:auto;
+  overflow-wrap:anywhere;
+  width:min(510px,92vw);
+  max-height:90dvh;
+  padding:clamp(20px,3vw,32px);
+  border:0;
+  border-radius:18px;
+  box-shadow:0 24px 100px #0a122f40;
+  overscroll-behavior:contain;
+}
+#account-panel::backdrop {background:#10162899;backdrop-filter:blur(3px)}
+#account-panel .acct-row, #account-panel form {display:flex;align-items:center;gap:12px;justify-content:space-between}
+#account-panel .acct-row div {min-width:0}
+#account-panel form {align-items:end;margin:15px 0}
+#account-panel label {flex:1;min-width:0}
+#account-panel :is(input,select) {height:44px;padding:8px 11px}
+#account-panel h2 {font-size:26px;letter-spacing:-.04em;font-weight:600;line-height:1.1}
+#account-panel h3 {font:580 16px Reddit,system-ui;color:#101628;text-transform:none;letter-spacing:0;margin:24px 0 0}
+#account-panel p {font-size:14px;font-weight:420;color:#555f77}
+#account-panel #acct-close {color:#101628;background:transparent;padding:0;width:40px;font-size:24px}
+#account-panel #acct-close:hover {background:#eceef4}
+#account-panel .acct-profile {padding:20px 0;border-bottom:1px solid #d7dbe4}
+#account-panel .acct-profile button, #account-panel li button {background:transparent;color:#101628;border:1px solid #c5cbd6}
+#account-panel .acct-profile button:hover, #account-panel li button:hover {background:#eceef4}
+#account-panel details {border-top:1px solid #d7dbe4;padding:0}
+#account-panel summary {cursor:pointer;padding:14px 0;color:#263656;font-weight:560}
+#account-panel details form {margin-top:0}
+#account-panel #acct-team {border-top:1px solid #d7dbe4}
+#account-panel #acct-code {padding:14px;background:#dff8ee;border-radius:10px}
+#account-panel #acct-code p {color:#23443e;margin:0 0 10px}
+#account-panel #acct-code input {margin:0}
+#account-panel ul {list-style:none;padding:0}
+#account-panel li {padding:12px 0;font-size:15px}
+#account-panel li + li {border-top:1px solid #d7dbe4}
+@media(max-width:800px) {
+  .signin {display:block}
+  .signin-brand {padding:21px 7vw}
+  .signin-brand a {font-size:24px}
+  .signin-story {display:none}
+  .signin main {padding:clamp(36px,8vh,80px) 7vw}
+}
+@media(max-width:430px) {
+  #account-panel form {display:grid;grid-template-columns:minmax(0,1fr)}
+  #account-panel #acct-close {flex:none}
+  #account-panel .acct-profile button, #account-panel li button {padding:9px 11px}
+}

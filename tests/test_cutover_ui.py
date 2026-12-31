@@ -3,6 +3,7 @@ import socket
 import threading
 import time
 
+from workspace_login import browser_login
 import pytest
 import uvicorn
 
@@ -36,10 +37,11 @@ def test_review_flow(review_server, tmp_path):
         except pw.Error as exc:
             pytest.skip(f"Chromium unavailable: {exc}")
         pg = browser.new_page()
+        browser_login(pg, review_server, tmp_path)
         pg.set_default_timeout(4500)
         errors = []
         pg.on("pageerror", lambda e: errors.append(str(e)))
-        pg.goto(review_server)
+        pg.goto(review_server + "/cutover")
         pg.wait_for_selector('#pilot h2[data-moment-mounted="1"]', state="attached")
         pg.evaluate("document.fonts.ready")
         for link in pg.locator("#links a").all():
@@ -124,11 +126,11 @@ def test_review_flow(review_server, tmp_path):
         pg.wait_for_selector(".mapping")
         pg.click("button[type=submit]")
         pg.click("[data-action=approve]")
-        pg.fill("#reviewer", "Reviewer")
+        assert pg.input_value("#reviewer") == "reviewer@example.org"
         pg.check("form input[type=checkbox]")
         pg.click("button[type=submit]")
-        pg.wait_for_selector("text=Reviewed by Reviewer")
-        pg.goto(review_server)
+        pg.wait_for_selector("text=Reviewed by reviewer@example.org")
+        pg.goto(review_server + "/cutover")
         pg.click(".hero a[href='/review#demo']")
         pg.wait_for_selector("text=Example data")
         assert "ACME" not in pg.content()
@@ -136,13 +138,13 @@ def test_review_flow(review_server, tmp_path):
         pg.wait_for_selector("text=Example data")
         pg.click(".home")
         pg.click(".workspace")
-        pg.wait_for_selector("text=Reviewed by Reviewer")
+        pg.wait_for_selector("text=Reviewed by reviewer@example.org")
         pg.reload()
-        pg.wait_for_selector("text=Reviewed by Reviewer")
+        pg.wait_for_selector("text=Reviewed by reviewer@example.org")
         pg.select_option("#run", "1")
         pg.wait_for_selector("text=Historical")
         pg.click("[data-action=next]")
-        pg.wait_for_selector("text=Reviewed by Reviewer")
+        pg.wait_for_selector("text=Reviewed by reviewer@example.org")
         pg.click("[data-tab='2']")
         pg.click("[data-action=delete]")
         pg.click("button[type=submit]")

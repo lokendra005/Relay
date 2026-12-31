@@ -1,8 +1,8 @@
 @font-face{font-family:Reddit;src:url(fonts/reddit-sans.woff2);font-weight:300 900;font-display:swap}
 @font-face{font-family:Jet;src:url(fonts/jetbrains-mono.woff2);font-display:swap}
-:root{--ink:#112f27;--muted:#576c62;--line:#dbe3dc;--accent:#11624c;--tint:#e9f2eb;--lime:#cefa98}
+:root{--ink:#101628;--muted:#525e70;--line:#dfe4ec;--accent:#146657;--tint:#e7f7f2;--lime:#71efc1}
 *{box-sizing:border-box}
-body{margin:0;background:#f8faf7;color:var(--ink);font:400 16px/1.5 Reddit,system-ui,sans-serif;display:grid;grid-template-columns:246px minmax(0,1fr)}
+body{margin:0;background:#f5f7fa;color:var(--ink);font:400 16px/1.5 Reddit,system-ui,sans-serif;display:grid;grid-template-columns:246px minmax(0,1fr)}
 h1,h2,h3,p{margin:0}
 h1,h2{font-weight:570;letter-spacing:-.043em;line-height:1.15;text-wrap:balance}
 h1{font-size:clamp(29px,3.2vw,48px);margin:10px 0 15px}h2{font-size:24px}
@@ -10,16 +10,16 @@ h3{font:500 12px Jet,monospace;letter-spacing:.09em;text-transform:uppercase;col
 small,p{color:var(--muted)}small{font-size:14px}a{color:var(--accent)}
 button,textarea,input,select{font:inherit;color:inherit}
 button,a,summary{cursor:pointer}
-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:white;border:1px solid #ccd8ce;padding:9px 15px;border-radius:9px;font-weight:550;min-height:42px;font-size:15px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:white;border:1px solid #cdd5e2;padding:9px 15px;border-radius:9px;font-weight:550;min-height:42px;font-size:15px}
 button:hover{background:var(--tint)}button:disabled{opacity:.6;cursor:progress}
 :focus-visible{outline:3px solid #499e80;outline-offset:3px}
-nav{background:var(--ink);color:#eff6ed;height:100svh;position:sticky;top:0;display:flex;flex-direction:column;padding:22px 14px;overflow-y:auto}
+nav{background:var(--ink);color:#eef4ff;height:100svh;position:sticky;top:0;display:flex;flex-direction:column;padding:22px 14px;overflow-y:auto}
 .brand{display:flex;align-items:center;gap:9px;font-size:26px;font-weight:610;letter-spacing:-1.2px;text-decoration:none;color:white;padding:0 9px}
-nav h3{color:#abc3b6;margin:32px 12px 10px}nav a{display:block;text-decoration:none;color:#e1eee5;padding:10px 12px;border-radius:8px}
-nav a:hover,nav [aria-current=true]{background:#294d41;color:var(--lime)}
-#channels a{font-weight:550}#channels a::before{content:'#';margin-right:12px;color:#a2bbaf}
+nav h3{color:#97a8c5;margin:32px 12px 10px}nav a{display:block;text-decoration:none;color:#e2e8f7;padding:10px 12px;border-radius:8px}
+nav a:hover,nav [aria-current=true]{background:#263452;color:var(--lime)}
+#channels a{font-weight:550}#channels a::before{content:'#';margin-right:12px;color:#acaaff}
 #recent a{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bottom{margin-top:auto;padding-top:35px;font-size:14px}.bottom a{color:#adc6ba}
+.bottom{margin-top:auto;padding-top:35px;font-size:14px}.bottom a{color:#c2cce0}
 header{padding:16px clamp(20px,3vw,46px);min-height:72px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;background:white}
 #menu{display:none}#status{margin-left:auto;color:var(--muted);font-size:14px}
 #page{width:min(1100px,92%);margin:36px auto 80px;overflow-wrap:anywhere}
@@ -37,7 +37,7 @@ header{padding:16px clamp(20px,3vw,46px);min-height:72px;border-bottom:1px solid
 .panel{background:#fff;border:1px solid var(--line);padding:clamp(18px,2.5vw,32px);border-radius:14px}
 .action{background:var(--accent);color:white;border-color:transparent}.action:hover{background:var(--ink)}
 label{display:block;font-size:14px;font-weight:560;margin-bottom:14px}
-textarea,input,select{width:100%;margin-top:6px;padding:11px 13px;line-height:1.45;border:1px solid #cdd9d1;border-radius:8px;background:#fff;display:block;font-weight:400;font-size:16px}
+textarea,input,select{width:100%;margin-top:6px;padding:11px 13px;line-height:1.45;border:1px solid #ced6e1;border-radius:8px;background:#fff;display:block;font-weight:400;font-size:16px}
 textarea{resize:vertical}textarea:focus,input:focus{outline-color:#72ad91}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .bar button:last-child{margin-left:auto}
@@ -61,7 +61,7 @@ textarea{resize:vertical}textarea:focus,input:focus{outline-color:#72ad91}
 .feed{padding:0;list-style:none;margin:20px 0}
 .feed li{display:flex;gap:12px;position:relative;padding-bottom:24px}
 .feed li:not(:last-child):before{content:'';position:absolute;top:35px;bottom:0;left:16px;width:1px;background:var(--line)}
-.feed i{background:#dcede0;flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font:600 16px Reddit}
+.feed i{background:#e3e7ff;flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font:600 16px Reddit}
 .feed div{min-width:0}.feed small{margin-left:8px;font-size:12px}.feed p{font-size:15px;margin-top:4px;white-space:pre-wrap}
 .pending{padding:22px;background:var(--tint);border-radius:10px}
 pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -88,7 +88,7 @@ input[type=checkbox]{margin:3px 0;width:18px;height:18px;accent-color:var(--acce
 .templates{margin-top:14px}.templates .bar{margin-top:12px}.templates button{overflow-wrap:anywhere}
 .agent{padding:14px 0;border-bottom:1px solid var(--line)}
 .agent small{float:right;color:var(--accent)}.agent p{font-size:14px;clear:both;margin-top:4px}
-#kit{border-radius:12px;background:#f1f6ef;padding:18px;margin-bottom:18px}
+#kit{border-radius:12px;background:#f1f4fa;padding:18px;margin-bottom:18px}
 #kit h3{margin:0 0 16px}#kit .knowledge{border:0;margin:0;padding:10px 0}
 #kit details{font-size:15px;padding:12px 0}#kit label{margin:12px 0 0}
 #kit select{font-size:14px}
@@ -101,3 +101,15 @@ input[type=checkbox]{margin:3px 0;width:18px;height:18px;accent-color:var(--acce
 }
 #status{border-color:transparent;padding-inline:6px;line-height:1.3}
 #connections{margin:20px 4%}#health{margin:12px 0}#refresh{margin-right:12px}
+.handoff{max-width:min(90vw,660px);max-height:88dvh;color:var(--ink);border:0;border-radius:18px;padding:28px;overflow-wrap:anywhere}
+.handoff::backdrop{background:#101628aa}
+.handoff p,.handoff pre{margin-block:16px}
+.provider{padding:6px;font-size:14px}
+#integrations{margin-bottom:16px}
+.integration{border-top:1px solid var(--line);padding-block:12px;overflow-wrap:anywhere}
+.receipt{margin-block:16px}
+.receipt .state{margin-left:auto;text-transform:capitalize}
+.receipt p,.proposal p{margin-block:12px}
+.receipt pre{padding:16px;background:var(--tint);border-radius:8px;white-space:break-spaces}
+.receipt small{font:12px Jet,monospace}
+.delivery{margin-bottom:32px}

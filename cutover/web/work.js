@@ -630,6 +630,12 @@ async function previousWork(form){
 }
 
 function discussion(job,box){
+  if(job.discussion){
+    const note=document.createElement('small')
+    note.textContent=job.discussion==='unconfirmed'?'Delivery unconfirmed. Check Knuten.':'Posted to Knuten.'
+    box.append(note)
+    return
+  }
   const btn=document.createElement('button')
   btn.textContent='Post approval to Knuten'
   btn.onclick=async()=>{

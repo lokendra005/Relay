@@ -187,8 +187,12 @@ def routes(root):
         try:
             settings = Settings.load()
             content = f"Relay review {key} · {job['brief']}\nApproved by {job['decision']['reviewer']}"
-            return {"id": knuten.post(settings, job["channel"], content)}
+            if not db.claim_discussion(key):
+                raise HTTPException(409, "Already submitted. Check the Knuten channel.")
+            message_id = knuten.post(settings, job["channel"], content)
+            db.confirm_discussion(key, message_id)
+            return {"id": message_id}
         except (OSError, ValueError, KeyError, httpx.HTTPError):
-            raise HTTPException(503, "Delivery unconfirmed. Check the Knuten channel before retrying.")
+            raise HTTPException(503, "Delivery unconfirmed. Check the Knuten channel.")
 
     return api

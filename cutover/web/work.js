@@ -94,6 +94,9 @@ function person(data={}){
   el.innerHTML='<label>Role<input class="role" required maxlength="60" placeholder="Analyst"></label>'+
     '<label>Assignment<textarea rows="2" class="task" required minlength="5" maxlength="450" placeholder="Review the supplied evidence"></textarea></label>'+
     '<button type="button" aria-label="Remove specialist">×</button>'
+  el.insertAdjacentHTML('beforeend','<details><summary>Specialist handoff</summary><label>Additional context for this role<textarea class="guidance" maxlength="900" rows="2"></textarea></label></details>')
+  $('.guidance',el).value=data.guidance||''
+  if(data.guidance)$('details',el).open=true
   $('.role',el).value=data.role||''
   $('.task',el).value=data.task||''
   $('button',el).onclick=()=>{el.remove();$('#add').disabled=false}
@@ -118,7 +121,7 @@ function general(form){
     result.assignments.forEach(person)
   })
   return ()=>{
-    const assignments=[...form.querySelectorAll('.person')].map(el=>({role:$('.role',el).value,task:$('.task',el).value}))
+    const assignments=[...form.querySelectorAll('.person')].map(el=>({role:$('.role',el).value,task:$('.task',el).value,guidance:$('.guidance',el).value}))
     if(!assignments.length)throw Error('Suggest a team or add an agent first.')
     const memory_ids=new FormData(form).getAll("memory")
     if(memory_ids.length>5)throw Error("Select at most five decisions.")

@@ -15,6 +15,7 @@ from .model import ENDPOINT
 from .requests import Decision, Memory, Purchase
 from .settings import Settings
 from .teams import Goal, plan
+from .requirements import check_outputs, required_text
 
 
 def principal(request: HTTPRequest):
@@ -35,10 +36,14 @@ def preflight(job):
         except (ValueError, OSError):
             raise HTTPException(409, "Supplier check failed. Refresh the register and recheck quotes.")
     snapshot = next((s["detail"] for s in job["steps"] if s["actor"] == "Knuten"), [])
-    if not snapshot and job["channel"] == "general":
-        if job["inputs"].get("memory_ids"):
+    if job["channel"] == "general":
+        ids = set(job["inputs"].get("memory_ids", []))
+        if (not isinstance(snapshot, list) or len(snapshot) != len(ids)
+                or any(not isinstance(item, dict) or not isinstance(item.get("id"), str) for item in snapshot)
+                or {item["id"] for item in snapshot} != ids):
             raise HTTPException(409, "Missing decision history. Start a new run.")
-        return
+        if not ids:
+            return []
     try:
         current = knuten.memories(Settings.load(), job["channel"])
     except (OSError, ValueError, KeyError, httpx.HTTPError):
@@ -49,6 +54,14 @@ def preflight(job):
         matches = snapshot == current
     if not matches:
         raise HTTPException(409, "Knuten decisions changed. Review memory and start a fresh run.")
+    try:
+        required = required_text(snapshot)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    issues = check_outputs(job["channel"], job["outcome"], required)
+    if issues:
+        raise HTTPException(409, issues[0] + ". Revise the run.")
+    return required
 
 
 def routes(root):
@@ -112,6 +125,10 @@ def routes(root):
     @api.post("/memory/{channel}", status_code=201)
     def remember(channel: Literal["sales", "procurement", "general"], item: Memory, actor=Depends(owner)):
         try:
+            required_text([item.model_dump()])
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        try:
             return {"id": knuten.remember(Settings.load(), channel, item.title, item.summary)}
         except (OSError, httpx.HTTPError, ValueError, KeyError):
             raise HTTPException(503, "Could not confirm the entry. Refresh Knuten before retrying.")
@@ -134,7 +151,7 @@ def routes(root):
             raise HTTPException(409, "Select a valid purchase request.")
         try:
             winner = job["outcome"]["winner"]
-            purchasing.verify(Purchase(**job["inputs"]), register.read(), winner)
+            preflight(job)
             return erp.preview(job["brief"], winner)
         except (OSError, ValueError, subprocess.SubprocessError):
             raise HTTPException(409, "Could not verify the draft. Check Tryton and the current register.")
@@ -193,6 +210,7 @@ def routes(root):
         job = detail(key)
         if job["channel"] != "sales" or job["status"] != "approved":
             raise HTTPException(409, "Approve the campaign first.")
+        preflight(job)
         return exports.campaign(job)
 
     @api.get("/jobs/{key}/emails")
@@ -200,6 +218,7 @@ def routes(root):
         job = detail(key)
         if job["channel"] != "sales" or job["status"] != "approved":
             raise HTTPException(409, "Approve the campaign first.")
+        preflight(job)
         return exports.email_drafts(job)
 
     @api.get("/jobs/{key}/purchase")
@@ -207,17 +226,15 @@ def routes(root):
         job = detail(key)
         if job["channel"] != "procurement" or job["status"] != "approved":
             raise HTTPException(409, "Approve the request first.")
-        try:
-            purchasing.verify(Purchase(**job["inputs"]), register.read(), job["outcome"]["winner"])
-        except (OSError, ValueError):
-            raise HTTPException(409, "The register changed. Recheck quotes before exporting.")
-        return exports.purchase(job)
+        required = preflight(job)
+        return exports.purchase(job, required)
 
     @api.get("/jobs/{key}/deliverable")
     def deliverable(key: str):
         job = detail(key)
         if job["channel"] != "general" or job["status"] != "approved":
             raise HTTPException(409, "Approve the team's work first.")
+        preflight(job)
         return exports.deliverable(job)
 
     @api.post("/jobs/{key}/revise", status_code=202)

@@ -32,7 +32,7 @@ class Assignment(BaseModel):
 
 
 class ApprovedDecision(BaseModel):
-    """Snapshot of the exact Knuten decision displayed before off-device sharing."""
+    """Snapshot of the exact Knuten decision displayed before a handoff."""
     model_config = ConfigDict(extra="forbid")
     id: str = Field(min_length=1, max_length=128)
     title: str = Field(max_length=500)

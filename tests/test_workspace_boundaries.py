@@ -209,8 +209,49 @@ def test_changed_knuten_decision_blocks_every_delivery(owner, tmp_path, monkeypa
     assert owner.post(path + "/decide", json=DECISION).status_code == 409
     monkeypatch.setattr(knuten, "memories", lambda *args: memory)
     assert owner.post(path + "/decide", json=DECISION).json()["status"] == "approved"
+    assert owner.get(path + "/deliverable").text == "Offer 30 days"
     monkeypatch.setattr(knuten, "memories", lambda *args: [dict(memory[0], summary="Only 14 days.")])
+    assert owner.get(path + "/deliverable").status_code == 409
+    assert owner.get(path + "/evidence").json()["outcome"]["summary"] == "Offer 30 days"
     preview = dict(kind="github", target="a/b", title="Renewal", body="Offer 30 days")
     assert owner.post(ACTIONS + "/jobs/" + key, json=preview).status_code == 409
     assert owner.post(path + "/discuss", json={}).status_code == 409
     assert "discussion" not in db.read(key)
+
+
+POLICY = dict(id="a", title="Warranty", summary="Use case reference K-218 in the reply.")
+
+
+@pytest.mark.parametrize("selected,snapshot", [
+    (["a"], None), (["a"], []), (["a"], POLICY), (["a"], [{}]), (["a"], [None]),
+    (["a"], [{"id": []}]), (["a"], [POLICY, POLICY]), (["a", "b"], [POLICY]),
+    (["b"], [POLICY]), ([], [POLICY]),
+])
+def test_incomplete_knuten_history_cannot_be_approved(owner, tmp_path, monkeypatch, selected, snapshot):
+    monkeypatch.setattr(Settings, "load", lambda: None)
+    monkeypatch.setattr(knuten, "memories", lambda *_: [POLICY])
+    db = Journal(tmp_path)
+    key = db.create("general", "Warranty response", {"memory_ids": selected})
+    db.start(key)
+    if snapshot is not None:
+        db.record(key, "Knuten", "Loaded decisions", snapshot)
+    db.finish(key, "review", {"summary": "Case K-218"})
+    assert owner.post(f"{JOBS}/{key}/decide", json=DECISION).status_code == 409
+    assert db.read(key)["status"] == "review"
+
+
+def test_legacy_draft_missing_knuten_reference_is_not_released(owner, tmp_path, monkeypatch):
+    monkeypatch.setattr(Settings, "load", lambda: None)
+    monkeypatch.setattr(knuten, "memories", lambda *_: [POLICY])
+    db = Journal(tmp_path)
+    key = db.create("general", "Warranty response", {"memory_ids": ["a"]})
+    db.start(key)
+    db.record(key, "Knuten", "Loaded decisions", [POLICY])
+    db.finish(key, "review", {"summary": "A technician will review case K-2180."})
+    path = JOBS + "/" + key
+    result = owner.post(path + "/decide", json=DECISION)
+    assert result.status_code == 409 and "K-218" in result.json()["detail"]
+    # Previously approved records have no stored requirements. Recompute from the snapshot.
+    assert db.decide(key, True, "Prior reviewer", "")
+    assert owner.get(path + "/deliverable").status_code == 409
+    assert owner.get(path + "/evidence").status_code == 200

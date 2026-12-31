@@ -49,11 +49,13 @@ def email_drafts(job):
     return download("relay-drafts.zip", buf.getvalue(), "application/zip")
 
 
-def purchase(job):
+def purchase(job, required=()):
     q = job["outcome"]["winner"]
     body = dict(reference=job["id"], description=job["brief"], supplier=q["vendor"],
                 supplier_name=q["name"], total_paise=q["amount"], currency="INR",
                 lead_days=q["lead_days"], decision=job["decision"], status="draft")
+    if required:
+        body["required_text"] = required
     return download("purchase-request.json", json.dumps(body, ensure_ascii=False, indent=2), "application/json")
 
 

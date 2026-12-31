@@ -83,3 +83,17 @@ def test_distributed_register_is_compatible_with_example():
     rows = assess(req, suppliers)
     assert rows[0]["vendor"] == "V01"
     assert [row["issues"] for row in rows] == [[], ["Purchasing not authorized"], ["Late delivery"]]
+
+
+def test_buyer_references_stay_separate_from_supplier_checks(monkeypatch):
+    from workroom import purchasing
+    monkeypatch.setattr("workroom.register.read", lambda: {"a": dict(name="Aster Tools", purchasing=True)})
+
+    def checklist(settings, prompt, data):
+        assert data["policies"] == [dict(title="Purchasing", summary="Verify stock.")]
+        return "Is stock confirmed?"
+
+    monkeypatch.setattr("workroom.model.generate", checklist)
+    context = [dict(id="private", title="Purchasing", summary="Verify stock.\n- Required text: PO-651")]
+    state, out = purchasing.run(None, order(quote), context, lambda *a: None)
+    assert state == "review" and out["notes"] == "Buyer record\nPO-651\n\nIs stock confirmed?"

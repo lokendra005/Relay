@@ -192,6 +192,28 @@ def test_preflight_and_provider_identity(tmp_path, actor, provider):
     assert execute(web, record).status_code == 409 and not provider.writes
 
 
+@pytest.mark.parametrize("action", [
+    ISSUE | {"title": "Case K-218"}, EMAIL | {"title": "K-218"},
+    EMAIL | {"kind": "gmail_draft", "title": "K-218"}, SLACK,
+])
+def test_body_must_keep_required_text_at_preview_and_execution(tmp_path, actor, web, provider, action):
+    url = run(tmp_path)
+    edited = action | {"body": "Review case K-218-A."}
+    guarded = client(tmp_path, actor, lambda job: ["K-218"])
+    refusal = guarded.post(url, json=edited)
+    assert refusal.status_code == 409 and "K-218" in refusal.json()["detail"]
+    assert guarded.get(url).json() == []
+
+    # Reopen a preview created before body checks existed. Its fingerprint still matches.
+    old = web.post(url, json=edited).raise_for_status().json()
+    refusal = execute(guarded, old)
+    assert refusal.status_code == 409 and "K-218" in refusal.json()["detail"]
+    assert guarded.get(url).json() == [old] and not provider.writes
+    valid = guarded.post(url, json=action | {"body": "Review case K-218."}).raise_for_status().json()
+    assert execute(guarded, valid).json()["status"] == "verified"
+    assert len(provider.writes) == 1
+
+
 def test_credentials_and_destinations(tmp_path, web, provider, monkeypatch):
     url = run(tmp_path)
     services = web.get(API + "/services")

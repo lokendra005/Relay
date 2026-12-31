@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from contracts import canonical, digest
 from . import connected_apps, connected_slack, connectors, oauth
 from .identity import COOKIE
+from .requirements import missing_text
 from .journal import Journal, action_history, action_record, now
 
 
@@ -86,7 +87,7 @@ def routes(root, principal, preflight=None):
             raise HTTPException(403, "Only the workspace owner may deliver actions.")
         return actor
 
-    def approved(key):
+    def approved(key, body=None):
         try:
             job = journal.read(key)
         except KeyError:
@@ -94,7 +95,11 @@ def routes(root, principal, preflight=None):
         if job["status"] != "approved":
             raise HTTPException(409, "Approve the run first.")
         if preflight:
-            preflight(job)
+            required = preflight(job) or []
+            if body is not None:
+                missing = missing_text(body, required)
+                if missing:
+                    raise HTTPException(409, "Message body is missing required Knuten text: " + ", ".join(missing))
         return job
 
     def fingerprint(job, actor, payload):
@@ -161,7 +166,7 @@ def routes(root, principal, preflight=None):
 
     @api.post("/jobs/{key}")
     def preview(key: str, request: Proposal, actor=Depends(owner)):
-        job = approved(key)
+        job = approved(key, request.body)
         with _connection(root, request.kind, request.target) as (client, account):
             if request.kind == "slack" and isinstance(client, connected_apps.Apps):
                 try:
@@ -215,7 +220,7 @@ def routes(root, principal, preflight=None):
         if not request.approve or row["status"] != "preview" or request.digest != row["digest"]:
             raise HTTPException(409, "Approve the exact pending preview once.")
         with _connection(root, payload["kind"], payload["target"]) as (client, account):
-            job = approved(row["job"])
+            job = approved(row["job"], payload["body"])
             via = "codex_apps" if isinstance(client, connected_apps.Apps) else None
             if (via != payload.get("via") or account != payload["account"]
                     or fingerprint(job, actor, payload) != request.digest):

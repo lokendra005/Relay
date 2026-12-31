@@ -104,20 +104,25 @@ def test_portable_run_includes_history_without_settings(client, tmp_path):
     assert "token" not in result.text
 
 
-def test_purchase_export_rechecks_register(client, tmp_path):
+def test_purchase_export_rechecks_register(client, tmp_path, monkeypatch):
     from workroom.journal import Journal
+    decisions = [dict(id="a", title="Buyer note", summary="Required text: PO-32")]
+    monkeypatch.setattr("workroom.routes.Settings.load", lambda: None)
+    monkeypatch.setattr("workroom.knuten.memories", lambda *_: decisions)
     db = Journal(tmp_path)
     quote = dict(vendor="A", name="Acme", amount=100, lead_days=1)
     data = dict(channel="procurement", brief="Test request", required_days=10, budget=200, quotes=[quote])
     key = db.create("procurement", data["brief"], data)
     db.start(key)
-    db.finish(key, "review", {"winner": quote})
+    db.record(key, "Knuten", "Loaded decisions", decisions)
+    db.finish(key, "review", {"winner": quote, "notes": "Verify PO-32."})
     path = f"/api/work/jobs/{key}/purchase"
     assert client.get(path).status_code == 409
     db.decide(key, True, "Jo", "")
     suppliers = tmp_path / "suppliers.csv"
     suppliers.write_text("vendor,name,purchasing\nA,Acme,yes\n")
-    assert client.get(path).json()["status"] == "draft"
+    draft = client.get(path).raise_for_status().json()
+    assert draft["status"] == "draft" and draft["required_text"] == ["PO-32"]
     suppliers.write_text("vendor,name,purchasing\nA,Acme,no\n")
     assert client.get(path).status_code == 409
 

@@ -130,10 +130,10 @@ def test_warranty_draft_missing_recipient_is_flagged(monkeypatch):
 
 def test_only_selected_decisions_reach_planning(monkeypatch):
     from workroom import teams
-    monkeypatch.setattr("workroom.knuten.memories", lambda *a: [{"id": "first"}, {"id": "second"}])
+    monkeypatch.setattr("workroom.knuten.memories", lambda *a: [{"id": "first"}, {"id": "second", "title": "Terms", "summary": "30 days"}])
 
     def generate(settings, prompt, data, *a, **kw):
-        assert data["policies"] == [{"id": "second"}]
+        assert data["policies"] == [{"title": "Terms", "summary": "30 days"}]
         return '{"assignments":[{"role":"Analyst", "task":"Review the agreement"}]}'
     monkeypatch.setattr(teams, "generate", generate)
     teams.plan(None, teams.Goal(brief="Review terms", memory_ids=["second"]))

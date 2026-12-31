@@ -190,15 +190,17 @@ def routes(root, principal, preflight=None):
     def recheck(action_id: str, actor=Depends(owner)):
         row, payload = owned_action(action_id, actor)
         prior = action_record(row)
-        if (prior["status"] != "uncertain" or payload.get("via") != "codex_apps"
+        if (prior["status"] != "uncertain" or (payload.get("via") != "codex_apps" and payload["kind"] != "github")
                 or not prior["receipt"] or not row["approved_by"]):
             raise HTTPException(409, "No pending receipt to check.")
         with _connection(root, payload["kind"], payload["target"]) as (client, account):
-            if (account != payload["account"] or not isinstance(client, connected_apps.Apps)
+            via = "codex_apps" if isinstance(client, connected_apps.Apps) else None
+            if (account != payload["account"] or via != payload.get("via")
                     or fingerprint(approved(row["job"]), actor, payload) != row["digest"]):
                 raise HTTPException(409, "The connection or reviewed work changed.")
             try:
-                receipt = connectors.app_adapter(client).verify(client, payload, prior["receipt"])
+                verify = connectors.app_adapter(client).verify if via else connectors.verify_github
+                receipt = verify(client, payload, prior["receipt"])
             except Exception:
                 raise HTTPException(409, "Receipt still unconfirmed. Nothing was resent.") from None
         with journal.db() as db:

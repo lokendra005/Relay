@@ -113,7 +113,7 @@ export function delivery({api,action,esc,account,error}){
           link.textContent=github?'View issue ↗':'View Slack message ↗'
           box.append(link)
         }
-        if(a.status==='uncertain' && a.via==='codex_apps' && a.receipt?.id && owner && a.creator===account.user_id){
+        if(a.status==='uncertain' && (a.via==='codex_apps' || a.kind==='github') && a.receipt?.id && owner && a.creator===account.user_id){
           const btn=document.createElement('button')
           btn.textContent='Recheck receipt without resending'
           btn.onclick=()=>action(btn,async()=>{

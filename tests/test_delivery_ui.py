@@ -107,3 +107,17 @@ def test_timeout_survives_reload_without_retry_button(page, provider):
     assert "1 uncertain" in page.inner_text("#overview .blocked")
     assert "Check the destination" in page.inner_text("#overview .blocked")
     assert len(provider.writes) == 1
+
+
+def test_github_owner_can_recheck_after_reload_without_another_post(page, provider):
+    receipt = prepare(page, "github", "team/repo")
+    provider.readback = None
+    page.once("dialog", lambda dialog: dialog.accept())
+    receipt.locator(".execute").click()
+    receipt.get_by_role("alert").wait_for()
+    page.reload()
+    provider.readback = {}
+    receipt.get_by_role("button", name="Recheck receipt without resending").click()
+    receipt.get_by_text("Verified receipt · 7", exact=True).wait_for()
+    assert not receipt.locator("button").count()
+    assert [path for path, _ in provider.writes] == ["/repos/team/repo/issues"]

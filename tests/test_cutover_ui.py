@@ -85,7 +85,7 @@ def test_review_flow(review_server, tmp_path):
         assert "INV-1042 to Aster Services" in pg.locator("#flow").get_attribute("aria-label")
         with pg.expect_download() as sample:
             pg.click(".text-link")
-        assert sample.value.suggested_filename == "Relay-sample-run-2.zip"
+        assert sample.value.suggested_filename == "KaryaTrail-sample-run-2.zip"
         pg.click(".hero a[href='/review#demo']")
         pg.wait_for_selector(".diagram")
         for width in (1440, 1024, 768, 390):
@@ -97,6 +97,7 @@ def test_review_flow(review_server, tmp_path):
         pg.keyboard.press("Escape")
         pg.click("[data-action=next]")
         pg.click("tbody tr:has-text('Due date') button")
+        assert pg.locator(".delta span").nth(1).inner_text() == "1 new issue"
         assert "2027-01-28 → 2027-02-28" in pg.inner_text("dialog")
         pg.keyboard.press("Escape")
         pg.click("[data-action=next]")

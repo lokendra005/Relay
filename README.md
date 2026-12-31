@@ -4,6 +4,8 @@
 
 ## Agent workspace
 
+[Try the interactive agent demo](http://127.0.0.1:8765/#demo) to walk through an engineering, sales or procurement approval. The examples run in your browser and never send messages.
+
 KaryaTrail brings Knuten memory into Relay’s supervised agent workflows. Bring in a message or issue, assign specialists across providers, approve an exact action and verify what the destination saved. A change to a selected Knuten decision blocks delivery until you review a new run.
 
 [Sign-in and workspaces](docs/IDENTITY.md) · [Local, Claude, Codex and OpenAI](docs/PROVIDERS.md) · [Import a source](docs/SOURCES.md) · [GitHub, Gmail and Slack](docs/ACTIONS.md)
@@ -22,11 +24,11 @@ This is a self-hosted, single-process application. Members can run local teams. 
 
 For the automated test suite run `python -m pytest -q`. To exercise configured integrations with a temporary journal and the fictional register, run `python -m workroom.smoke`.
 
-## Cutover · Verify open invoices before go-live
+## Optional workspace tool · Invoice checks
 
-Two invoices can land under the wrong suppliers while every balance still matches. Run **Relay Cutover** to catch those swaps, inspect the evidence and check a corrected export for new errors. Everything runs locally.
+Two invoices can land under the wrong suppliers while every balance still matches. Use **Invoice checks** in the workspace sidebar to catch those swaps, inspect the evidence and check a corrected export for new errors. Everything runs locally.
 
-On macOS use **Start Relay.command**, or run `python -m cutover` after installing requirements. Open the [Cutover guide](http://127.0.0.1:8765/cutover) for the walkthrough, [try the demo](http://127.0.0.1:8765/review#demo) or [open saved reviews](http://127.0.0.1:8765/review). See the [operator guide and example files](docs/CUTOVER.md). Use **Stop Relay.command** to stop the Mac launcher.
+On macOS use **Start Relay.command**, or run `python -m cutover` after installing requirements. Open the [invoice guide](http://127.0.0.1:8765/cutover) for the walkthrough, [try the invoice sample](http://127.0.0.1:8765/review#demo) or [open saved reviews](http://127.0.0.1:8765/review). See the [operator guide and example files](docs/CUTOVER.md). Use **Stop Relay.command** to stop the Mac launcher.
 
 ## ContextCon agent sandbox
 

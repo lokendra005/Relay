@@ -11,7 +11,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -103,7 +103,7 @@ def packet(report):
         z.writestr("exceptions.csv", sheet.getvalue().encode("utf-8-sig"))
         z.writestr("evidence.json", json.dumps(report, ensure_ascii=False, indent=2))
     return Response(data.getvalue(), media_type="application/zip", headers={
-        "Content-Disposition": f'attachment; filename="Relay-{report["id"]}-run-{report["revision"]}.zip"'})
+        "Content-Disposition": f'attachment; filename="KaryaTrail-{report["id"]}-run-{report["revision"]}.zip"'})
 
 
 def create_app(directory=None):
@@ -118,6 +118,10 @@ def create_app(directory=None):
     public_host = os.getenv("RELAY_PUBLIC_HOST")
     static = StaticFiles(directory=WEB, html=True)
     spaces = {"personal": _workspace_app(root)}
+    # Redirect document aliases before the static mount. Auth uses the canonical path.
+    aliases = {"/index.html": "/", "/welcome.html": "/", "/site-footer.html": "/#footer"}
+    for route in ("/work", "/review", "/signin", "/cutover"):
+        aliases[route + ".html"] = aliases[route + "/"] = route
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -149,7 +153,13 @@ def create_app(directory=None):
             if write and request.headers.get("x-workspace") != actor.workspace:
                 return JSONResponse({"detail": "Refresh your workspace before continuing."}, 409)
             request.state.principal = actor
-        response = await call_next(request)
+        if path in aliases and request.method in {"GET", "HEAD"}:
+            target = aliases[path]
+            if request.url.query and "#" not in target:
+                target += "?" + request.url.query
+            response = RedirectResponse(target)
+        else:
+            response = await call_next(request)
         response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                                  "Referrer-Policy": "same-origin",
                                  "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"})
@@ -174,7 +184,6 @@ def create_app(directory=None):
         return HTMLResponse(page.replace("<!-- site-footer -->", footer))
 
     @app.get("/")
-    @app.get("/welcome.html")
     def homepage():
         return site_page("welcome.html")
 
@@ -183,7 +192,6 @@ def create_app(directory=None):
         return FileResponse(WEB / "signin.html")
 
     @app.get("/cutover")
-    @app.get("/index.html")
     def guide():
         return site_page("index.html")
 

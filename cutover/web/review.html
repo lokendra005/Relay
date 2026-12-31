@@ -3,8 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KaryaTrail · Payables review</title>
+  <meta name="theme-color" content="#0d1324">
+  <title>Invoice checks · KaryaTrail</title>
+  <link rel="preload" href="/fonts/reddit-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="review.css">
   <script type="module" src="review.js"></script>
   <link rel="stylesheet" href="/account.css">
@@ -12,13 +15,14 @@
 <body>
   <header>
     <div class="wrap bar">
-      <a href="/cutover" class="home"><img src="mark.svg" width="31" height="31" alt=""><strong>KaryaTrail</strong></a>
-      <span class="product">Cutover</span><a class="agent-link" href="/work">Agents ↗</a>
-      <button id="account" type="button">Workspace</button>
-      <button data-action="new" class="mint">＋ New review</button>
+      <a href="/" class="brand" aria-label="KaryaTrail home"><img src="/mark.svg" width="38" height="38" alt=""><strong>KaryaTrail</strong></a>
+      <a class="agent-link" href="/work">Workspace <span aria-hidden="true">↗</span></a>
+      <button id="account" type="button">Account</button>
+      <button data-action="new" class="mint"><span aria-hidden="true">+</span> New review</button>
     </div>
   </header>
   <main class="wrap">
+    <noscript>Enable JavaScript to inspect invoices. <a href="/cutover">Read the file guide</a>.</noscript>
     <div id="error" role="alert" hidden></div>
     <section id="heading" aria-label="Review controls"></section>
     <section id="verdict" aria-label="Check results" aria-live="polite">Checking exports…</section>
@@ -26,7 +30,7 @@
       <div class="toolbar">
         <nav aria-label="Review sections"></nav>
         <div id="tools">
-          <input type="search" id="search" aria-label="Search invoices or suppliers" placeholder="Invoice or supplier">
+          <input type="search" id="search" aria-label="Search invoices or suppliers" placeholder="Search">
           <select id="filter" aria-label="Invoice status">
             <option>All invoices</option><option>Open</option><option>New issue</option><option>Resolved</option><option>Verified</option>
           </select>
@@ -34,7 +38,12 @@
       </div>
       <div id="content"></div>
     </section>
-    <footer>KaryaTrail Cutover <span>Read-only comparison · No changes to your ERP</span></footer>
+    <footer>
+      <span>Read-only comparison · Your ERP stays unchanged.</span>
+      <a href="/work" class="back-work">Agent workspace</a>
+      <a href="/cutover" class="home">Invoice guide</a>
+      <a href="/#demo">Try the agent demo <span aria-hidden="true">↗</span></a>
+    </footer>
   </main>
   <dialog aria-labelledby="dialog-title"><article></article></dialog>
   <div id="notice" role="status" hidden></div>

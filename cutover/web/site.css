@@ -1,8 +1,6 @@
-@font-face{font-family:Reddit;src:url(/fonts/reddit-sans.woff2);font-weight:300 900;font-display:swap}
-@font-face{font-family:Jet;src:url(/fonts/jetbrains-mono.woff2);font-display:swap}
 :root{
- --nav:80px;--ink:#f6f8ff;--muted:#bdc7db;--line:#343e56;--mint:#71efc1;--accent:var(--mint);--night:#0d1324;--s-2:8px;--s-4:16px;--s-5:24px;--s-6:32px;--s-7:48px;
- --font-text:Reddit,system-ui,sans-serif;--t-lead:clamp(20px,1.75vw,26px);--gutter:24px;--r-md:20px
+ --nav:80px;--ink:#f6f8ff;--muted:#bdc7db;--line:#343e56;--accent:var(--mint);--night:var(--navy);--s-2:8px;--s-4:16px;--s-5:24px;--s-6:32px;--s-7:48px;
+ --t-lead:clamp(20px,1.75vw,26px);--gutter:24px;--r-md:20px
 }
 *{box-sizing:border-box}
 body,h1,h2,h3,p,ol,figure{margin:0;padding:0}
@@ -35,7 +33,7 @@ em{font-style:normal;color:var(--accent);display:block}
 .lead{color:var(--muted);font-size:clamp(18px,1.52vw,22px);line-height:1.5;max-width:39ch;margin:26px 0 34px;text-wrap:pretty}
 .btn-row{gap:30px;flex-wrap:wrap}.more{font-size:16px;font-weight:550}.more span{margin-left:6px}
 h2{font-size:clamp(39px,4.6vw,68px);max-width:18ch}
-.light{background:#f5f7fc;--ink:#121b32;--muted:#40506c;--line:#cad4e4;--accent:#086f61;color:var(--ink)}
+.light{background:var(--paper);--ink:var(--ink-text);--muted:#40506c;--line:#cad4e4;--accent:var(--teal);color:var(--ink)}
 .light :focus-visible{outline-color:#135ea1}
 
 @media(min-width:901px){

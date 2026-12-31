@@ -12,6 +12,7 @@
   <meta property="og:description" content="Coordinate specialists across providers and verify the action they took.">
   <link rel="icon" href="/mark.svg">
   <link rel="preload" as="font" type="font/woff2" href="/fonts/reddit-sans.woff2" crossorigin>
+  <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/assets/motion/motion.css">
   <link rel="stylesheet" href="/assets/moments/pinned-chapters/moment.css">
   <link rel="stylesheet" href="/site.css">
@@ -33,7 +34,7 @@
       <nav id="links" class="nav__links" aria-label="Main">
         <a href="#workflow">How it works</a>
         <a href="#examples">Workflows</a>
-        <a href="/cutover">Invoice checks</a>
+        <a href="#demo">Agent demo</a>
       </nav>
       <a class="btn secondary" href="/signin">Sign in <span aria-hidden="true">↗</span></a>
     </div>
@@ -51,7 +52,7 @@
             Self-hosted workspace<br>Local models, Claude, Codex and OpenAI
           </p>
         </div>
-        <div class="hero__media console app-frame span-6 start-7" id="demo" role="group" data-ui="approval" aria-label="Interactive example">
+        <div class="hero__media console app-frame span-6 start-7" id="demo" tabindex="-1" role="group" data-ui="approval" aria-label="Interactive example">
           <div class="trace">
             <div class="scenarios" role="group" aria-label="Choose a demo">
               <button type="button" data-case="engineering" aria-pressed="true">Engineering</button>

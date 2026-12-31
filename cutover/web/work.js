@@ -49,7 +49,7 @@ function thread(job) {
       }catch(e){error(e)}
     },1400)
   }else if(job.outcome){
-    $('#result').innerHTML='<pre>'+esc(JSON.stringify(job.outcome,null,2))+'</pre>'
+    $('#result').innerHTML=resultView(job)
   }
 }
 let view=0
@@ -230,4 +230,16 @@ function controls(job,active){
     else location.hash='run/'+result.id
   })
   controls.append(btn)
+}
+
+function resultView(job){
+  const out=job.outcome
+  if(out.error)return '<p class="panel failed">'+esc(out.error)+'</p>'
+  if(job.channel==='general'){
+    const issues=out.missing?.map(note=>'<p class="blocked">'+esc(note)+'</p>').join('')||''
+    const final=out.summary?'<h3>Team draft</h3><div class="copy">'+esc(out.summary)+'</div>':''
+    return '<div class="panel">'+issues+final+'</div><h3>Individual contributions</h3>'+
+      out.agents.map(a=>'<details><summary>'+esc(a.role)+'</summary><p>'+esc(a.task)+'</p><div class="copy">'+esc(a.answer)+'</div></details>').join('')
+  }
+  return '<pre>'+esc(JSON.stringify(out,null,2))+'</pre>'
 }

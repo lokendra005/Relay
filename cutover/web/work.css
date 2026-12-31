@@ -67,3 +67,8 @@ textarea{resize:vertical}textarea:focus,input:focus{outline-color:#72ad91}
 pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:1000px){.layout{grid-template-columns:100%}}
 @media(max-width:650px){.bar small{flex-basis:100%}.bar button{flex:auto;min-height:46px}}
+.copy{white-space:pre-wrap;line-height:1.65}
+details{border-top:1px solid var(--line);padding:15px 0}
+summary{font-weight:590}
+details p,details .copy{margin-top:10px}
+details[open] summary{color:var(--accent)}

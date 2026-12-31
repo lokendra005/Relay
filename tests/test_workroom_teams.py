@@ -10,3 +10,10 @@ def test_operator_controls_the_agent_budget():
         with pytest.raises(ValueError):
             General(**args, assignments=assignments)
     assert General(**args, assignments=[role]).assignments[0].role == "Analyst"
+
+
+def test_plan_rejects_invalid_model_team(monkeypatch):
+    from workroom import teams
+    monkeypatch.setattr(teams, "generate", lambda *a, **kw: '{"assignments":[]}')
+    with pytest.raises(ValueError):
+        teams.plan(None, teams.Goal(brief="Analyze the incident"))

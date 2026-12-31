@@ -24,3 +24,14 @@ def test_authority_is_explicit():
     for row in ["a,Other,yes", "b,Test,true", "b,,yes", "b,Test"]:
         with pytest.raises(ValueError):
             parse(csv + row)
+
+
+def test_cheapest_offer_cannot_bypass_controls():
+    from workroom.purchasing import assess
+    req = order(quote, quote | dict(vendor="B", amount=1), quote | dict(vendor="C", amount=250001),
+                quote | dict(vendor="D", lead_days=12), quote | dict(vendor="E", name="Wrong Inc"))
+    suppliers = {k: dict(name="Aster Tools", purchasing=k != "b") for k in "abcde"}
+    rows = assess(req, suppliers)
+    assert rows[0]["vendor"] == "A" and not rows[0]["issues"]
+    assert {r["issues"][0] for r in rows[1:]} == {"Purchasing not authorized", "Over budget",
+                                                "Late delivery", "Supplier name differs from register"}

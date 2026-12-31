@@ -34,3 +34,17 @@ header{padding:16px clamp(20px,3vw,46px);min-height:72px;border-bottom:1px solid
  nav.open{display:flex}header{padding:12px 4%;min-height:75px}#status{font-size:12px;max-width:42%;text-align:right}
  #page{margin-top:20px}.run{gap:9px}
 }
+.panel{background:#fff;border:1px solid var(--line);padding:clamp(18px,2.5vw,32px);border-radius:14px}
+.action{background:var(--accent);color:white;border-color:transparent}.action:hover{background:var(--ink)}
+label{display:block;font-size:14px;font-weight:560;margin-bottom:14px}
+textarea,input,select{width:100%;margin-top:6px;padding:11px 13px;line-height:1.45;border:1px solid #cdd9d1;border-radius:8px;background:#fff;display:block;font-weight:400;font-size:16px}
+textarea{resize:vertical}textarea:focus,input:focus{outline-color:#72ad91}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar button:last-child{margin-left:auto}
+#compose{margin:26px 0 40px}.intro{max-width:64ch}
+#team{margin-block:16px}.person{display:grid;grid-template-columns:minmax(130px,30%) 1fr auto;gap:12px;align-items:start}
+.person button{margin-top:27px}.person input{min-height:50px}
+@media(max-width:650px){
+ .person{grid-template-columns:1fr auto;border-top:1px solid var(--line);padding-top:16px}
+ .person label:nth-child(2){grid-column:1/-1;grid-row:2}.bar button{flex:1}
+}

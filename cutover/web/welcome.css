@@ -2,7 +2,7 @@
 @font-face{font-family:Jet;src:url(/fonts/jetbrains-mono.woff2);font-display:swap}
 :root{
  --nav:76px;--ink:#f6f8ff;--muted:#bdc7db;--line:#343e56;--accent:#71efc1;--night:#101628;--s-2:8px;--s-4:16px;--s-5:24px;--s-6:32px;--s-7:48px;
- --font-text:Reddit,system-ui,sans-serif;--t-lead:clamp(20px,1.75vw,26px);--gutter:6%;--r-md:20px
+ --font-text:Reddit,system-ui,sans-serif;--t-lead:clamp(20px,1.75vw,26px);--gutter:24px;--r-md:20px
 }
 *{box-sizing:border-box}
 body,h1,h2,h3,p,ol,figure{margin:0;padding:0}
@@ -27,9 +27,9 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #67cd
 :is(.btn,button):active{transform:scale(.97)}
 .nav__links a:hover,footer a:hover,.more:hover{color:var(--accent)}
 .hero{background:var(--night)}
-.split{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start;align-content:center;min-height:100svh;padding:calc(var(--nav) + 44px) 0 64px}
+.split{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gutter);align-items:start;align-content:center;min-height:100svh;padding:calc(var(--nav) + 24px) 0 44px}
 h1,h2{font-weight:480;letter-spacing:-.058em;line-height:1.025;text-wrap:balance}
-h1{font-size:clamp(52px,6.05vw,87px);max-width:100%;letter-spacing:-.064em}
+h1{font-size:clamp(52px,5.85vw,84px);max-width:100%;letter-spacing:-.064em}
 em{font-style:normal;color:var(--accent);display:block}
 .lead{color:var(--muted);font-size:clamp(18px,1.52vw,22px);line-height:1.5;max-width:36ch;margin:28px 0 34px}
 .btn-row{gap:30px;flex-wrap:wrap}.more{font-size:16px;font-weight:550}.more span{margin-left:6px}
@@ -80,23 +80,30 @@ h2{font-size:clamp(39px,4.6vw,68px);max-width:18ch}
 .closing__links{border-top:1px solid var(--line);gap:32px;padding:34px 0 40px;font-size:15px}
 footer .logo{margin-right:auto}
 @media(max-width:1100px){
- .split{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
  .legend{font-size:13px;max-width:30ch}.btn-row{gap:18px}
  .outcome{font-size:14px}.btn{padding:0 18px}
 }
 @media(max-width:900px){
  .nav__links{display:none}
- .split{grid-template-columns:100%;padding-top:132px;gap:0}
+ .split{grid-template-columns:100%;padding:96px 0 24px;gap:0}
  .pitch{max-width:640px}.lead{margin:20px 0 26px}.legend{position:static;max-width:none;margin-top:18px}
  h1{font-size:clamp(36px,9.8vw,64px);max-width:none}
- .console{margin-top:48px}.map{height:160px}
+ .console{margin-top:24px}.map{height:clamp(95px,calc(30svh - 212px),160px)}
  .examples a{grid-template-columns:1fr auto;gap:6px}.examples span{grid-row:2;font-size:16px}
  .closing__links{flex-wrap:wrap;gap:18px}footer .logo{width:100%}
 }
+@media(min-width:591px) and (max-width:900px){
+ .console{padding:16px 20px}.preview{margin-top:12px}
+ .legend{margin-top:14px}.lead{margin:16px 0}
+ h1{font-size:54px}
+}
+@media(max-width:639px){
+ main #workflow{min-height:200svh}
+}
 @media(max-width:590px){
  :root{--nav:66px}.logo{font-size:22px;gap:2px}.logo img{width:34px}.secondary{min-height:37px;font-size:14px}
- .btn-row{gap:17px}.more,.btn{font-size:14px}.btn{gap:10px;padding-inline:16px}.split{padding:92px 0 28px}.legend{display:none}.lead{font-size:16px;line-height:1.4;margin:14px 0 18px}
- .console{padding:12px 14px 14px;border-radius:20px;margin-top:24px}.sample-title{font-size:23px}.trace{font-size:12px}
+ .btn-row{gap:17px}.more,.btn{font-size:14px}.btn{gap:10px;padding-inline:16px}.split{padding:84px 0 16px}.legend{display:none}.lead{font-size:16px;line-height:1.4;margin:14px 0 18px}
+ .console{padding:12px 14px 14px;border-radius:20px;margin-top:18px}.sample-title{font-size:23px}.trace{font-size:12px}
  .sample-title{margin-top:3px}.map{height:74px;margin:6px -14px}.hub{width:52px;height:52px;border-radius:14px}.hub img{width:44px;height:44px}
  .preview{padding:12px;margin-top:12px}.preview p{font-size:14px;margin:6px 0 10px}
  .agents{font-size:14px}.agents span,.destination span,.preview label{font-size:12px}
@@ -108,7 +115,13 @@ footer .logo{margin-right:auto}
 @media(prefers-reduced-motion:reduce){
  #motion{display:none}.spark{animation:none}*{transition:none!important;animation:none!important}
 }
+@media(max-width:380px){
+ #workflow{padding-block:36px;--s-6:20px;--s-5:16px}
+ .mo-pc__step p{line-height:1.45}
+ .lead{margin-block:12px}
+ .map{height:66px}
+}
 @media(max-width:355px){
- .split{padding:84px 0 18px}.console{margin-top:16px}.map{height:66px}
+ .console{margin-top:16px}
  .more{font-size:13px}.btn-row{gap:12px}.btn{padding-inline:13px}
 }

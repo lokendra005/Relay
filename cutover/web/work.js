@@ -51,6 +51,7 @@ function thread(job) {
   }else if(job.outcome){
     $('#result').innerHTML=resultView(job)
     rehearsal(job)
+    review(job)
   }
 }
 let view=0
@@ -282,4 +283,27 @@ function rehearsal(job){
     const r=await api('jobs/'+job.id+'/rehearse',{})
     $('small',box).textContent='Tryton verified a temporary '+r.state+' for '+r.name+' · '+r.vendor+' · '+rupees(r.amount)+'.'
   })
+}
+
+function review(job){
+  const root=$('#decision')
+  if(job.decision){
+    const d=job.decision
+    root.innerHTML='<h3>Review record</h3><b>'+esc(states[d.state])+' by '+esc(d.reviewer)+'</b> · '+when(d.at)+'<p>'+esc(d.note)+'</p>'
+  }else if(job.status==='review'){
+    root.innerHTML=`<h3>Human review</h3><form class="panel">
+      <label>Reviewer name<input name="reviewer" required maxlength="80" autocomplete="name"></label>
+      <label>Decision note<textarea name="note" maxlength="500" rows="2"></textarea></label>
+      <div class="bar"><button type="submit" value="no">Reject</button>
+      <button class="action" type="submit" value="yes">Approve draft</button></div>
+      <p><small>Recorded locally under the name you enter. No message or order is sent.</small></p></form>`
+    $('form',root).onsubmit=e=>{
+      e.preventDefault()
+      const fields=new FormData(e.target)
+      action(e.submitter,async()=>{
+        await api('jobs/'+job.id+'/decide',{...Object.fromEntries(fields),approve:e.submitter.value==='yes'})
+        if(e.target.isConnected)await route()
+      })
+    }
+  }
 }

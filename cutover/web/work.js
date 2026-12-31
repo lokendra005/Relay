@@ -118,6 +118,7 @@ function general(form){
     <div id="team"></div>
     <label>Execution<select name="order"><option value="parallel">Parallel · Independent assignments</option><option value="sequential">In order · Pass each answer to the next agent</option></select></label>
     <div class="bar"><small>Up to four specialists · Runs locally</small><button class="action" type="submit">Start run →</button></div>`
+  attachContext(form)
   const brief=form.elements.brief, context=form.elements.context
   $('#add').onclick=()=>person()
   $('#plan').onclick=e=>action(e.currentTarget,async()=>{
@@ -423,4 +424,29 @@ function monitor(jobs,version){
   }
   render(jobs)
   setTimeout(refresh,4000)
+}
+
+function attachContext(form){
+  const source=document.createElement('input')
+  source.type='file'
+  source.accept='.txt,.md,.csv,.json,.log'
+  source.setAttribute('aria-label','Choose a text file for the handoff')
+  const button=document.createElement('button')
+  button.type='button'
+  button.textContent='Attach text file'
+  button.onclick=()=>source.click()
+  source.onchange=()=>action(button,async()=>{
+    const file=source.files[0]
+    if(!file)return
+    if(file.size>24000 || !/\.(txt|md|csv|json|log)$/i.test(file.name))throw Error('Use a small plain-text file.')
+    const text=await file.text()
+    if(/[\u0000\uFFFD]/.test(text))throw Error('Save your file as UTF-8 text.')
+    const field=form.elements.context
+    const value=[field.value,text.trim()].filter(Boolean).join('\n\n')
+    if(value.length>field.maxLength)throw Error('The combined handoff exceeds 6,000 characters. Paste the relevant section.')
+    field.value=value
+    field.focus()
+    source.value=''
+  })
+  $('#plan').after(button)
 }

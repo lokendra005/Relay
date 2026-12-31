@@ -15,3 +15,12 @@ def test_distinct_quotes_and_exact_paise():
     for items in ([quote, quote | {"vendor": "a"}], [quote | {"amount": 1.1}], [quote | {"lead_days": -2}]):
         with pytest.raises(ValueError):
             order(*items)
+
+
+def test_authority_is_explicit():
+    from workroom.register import parse
+    csv = "vendor,name,purchasing\nA,Aster,no\n"
+    assert not parse(csv)["a"]["purchasing"]
+    for row in ["a,Other,yes", "b,Test,true", "b,,yes", "b,Test"]:
+        with pytest.raises(ValueError):
+            parse(csv + row)

@@ -51,3 +51,10 @@ def test_supplier_revoked_at_approval(client, tmp_path):
     (tmp_path / "suppliers.csv").write_text("vendor,name,purchasing\nQ,Quarry,yes\n")
     assert client.post(path, json=body).json()["status"] == "approved"
     assert client.post(path, json=body).status_code == 409
+
+
+def test_erp_does_not_accept_arbitrary_orders(client, tmp_path):
+    from workroom.journal import Journal
+    db = Journal(tmp_path)
+    key = db.create("sales", "Sample", {})
+    assert client.post(f"/api/work/jobs/{key}/rehearse", json={"winner": {}}).status_code == 409

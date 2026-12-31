@@ -8,6 +8,8 @@ from typing import Literal
 from . import knuten
 from .requests import Memory, Decision, Purchase
 from . import purchasing, register
+import subprocess
+from . import erp
 from .engine import Engine, Request
 from .journal import Journal
 
@@ -74,5 +76,17 @@ def routes(root):
         if not db.decide(key, body.approve, body.reviewer, body.note):
             raise HTTPException(409, "The draft already has a decision.")
         return detail(key)
+
+    @api.post("/jobs/{key}/rehearse")
+    def rehearse(key: str):
+        job = detail(key)
+        if job["channel"] != "procurement" or job["status"] not in ("review", "approved"):
+            raise HTTPException(409, "Select a valid purchase request.")
+        try:
+            winner = job["outcome"]["winner"]
+            purchasing.verify(Purchase(**job["inputs"]), register.read(), winner)
+            return erp.preview(job["brief"], winner)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            raise HTTPException(409, "Could not verify the draft. Check Tryton and the current register.")
 
     return api

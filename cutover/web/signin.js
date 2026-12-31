@@ -5,6 +5,12 @@ const toggle = document.querySelector('.signin-toggle a')
 const password = form.elements.password
 const joining = () => location.hash === '#join'
 
+// Capture the intended destination before toggling between join and sign-in.
+const next = new URLSearchParams(location.search).get('next')
+const workSection = ['#sales', '#procurement', '#general', '#monitor'].includes(location.hash)
+const destination = next === 'review' ? '/review' + (location.hash === '#new' ? '#new' : '')
+  : next === 'work' && workSection ? '/work' + location.hash : '/work'
+
 function render() {
   const join = joining()
   const title = join ? 'Join a workspace' : 'Sign in'
@@ -16,7 +22,7 @@ function render() {
   password.minLength = join ? 15 : 1
   form.querySelector('small').hidden = !join
   document.querySelector('h1').textContent = title
-  document.title = title + ' · Knotlane'
+  document.title = title + ' · Knotshift'
   document.querySelector('#signin-hint').textContent = join
     ? 'Use your invitation code. For first-time setup, use the code from your server.'
     : 'Open your workspace to pick up where you left off.'
@@ -41,8 +47,8 @@ form.addEventListener('submit', async event => {
       body: JSON.stringify(Object.fromEntries(new FormData(form)))
     })
     if (response.ok) {
-      if ('BroadcastChannel' in window) new BroadcastChannel('knotlane-account').postMessage('changed')
-      location.replace(new URLSearchParams(location.search).get('next')==='review'?'/review'+(location.hash==='#new'?'#new':''):'/work')
+      if ('BroadcastChannel' in window) new BroadcastChannel('knotshift-account').postMessage('changed')
+      location.replace(destination)
       return
     }
     const result = await response.json().catch(() => ({}))

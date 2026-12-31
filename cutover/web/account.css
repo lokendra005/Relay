@@ -1,4 +1,5 @@
 @font-face {font-family:Reddit;src:url(/fonts/reddit-sans.woff2);font-weight:300 900;font-display:swap}
+.account-masked, .account-masked * {visibility:hidden!important}
 .signin, .signin *, #account-panel, #account-panel * {box-sizing:border-box}
 .signin [hidden], #account-panel [hidden] {display:none!important}
 .signin, #account-panel {
@@ -136,6 +137,9 @@ header #account {max-width:min(180px,30vw)}
 #account-panel details {border-top:1px solid #d7dbe4;padding:0}
 #account-panel summary {cursor:pointer;padding:14px 0;color:#263656;font-weight:560}
 #account-panel details form {margin-top:0}
+#account-panel #acct-password {display:grid;grid-template-columns:minmax(0,1fr)}
+#account-panel #acct-password [role=status] {color:#18614e}
+#account-panel #acct-password [role=status]:empty {display:none}
 #account-panel #acct-team {border-top:1px solid #d7dbe4}
 #account-panel #acct-code {padding:14px;background:#dff8ee;border-radius:10px}
 #account-panel #acct-code p {color:#23443e;margin:0 0 10px}

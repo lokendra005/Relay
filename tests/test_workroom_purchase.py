@@ -54,3 +54,17 @@ def test_blocked_purchase_skips_model(monkeypatch):
     monkeypatch.setattr("workroom.register.read", lambda: {})
     state, out = purchasing.run(None, order(quote), [], lambda *a: None)
     assert state == "blocked" and "winner" not in out
+
+
+def test_tryton_drift(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from workroom import erp
+    import json
+    path = tmp_path / "python"
+    path.touch()
+    monkeypatch.setenv("RELAY_TRYTON_PYTHON", str(path))
+    for changed in ({"amount": 1}, {"currency": "USD"}, {"state": "confirmed"}, {"vendor": "B"}):
+        result = json.dumps(quote | {"state": "draft", "currency": "INR"} | changed)
+        monkeypatch.setattr(erp.subprocess, "run", lambda *a, **kw: SimpleNamespace(stdout=result))
+        with pytest.raises(ValueError, match="readback"):
+            erp.preview("Buy parts", quote)

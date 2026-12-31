@@ -42,6 +42,14 @@ def test_review_flow(review_server, tmp_path):
         pg.goto(review_server)
         pg.wait_for_selector('#pilot h2[data-moment-mounted="1"]', state="attached")
         pg.evaluate("document.fonts.ready")
+        for link in pg.locator("#links a").all():
+            target = link.get_attribute("href")
+            title = pg.inner_text(f"main section{target} h2")
+            assert link.inner_text().lower() in title.lower()
+        for link in pg.locator(".files a").all():
+            with pg.expect_download() as example:
+                link.click()
+            assert example.value.path().read_bytes() == (WEB / link.get_attribute("href")).read_bytes()
         for target in ("demo", "new"):
             links = pg.locator(f'a[href="/review#{target}"]')
             assert links.count() == 2
@@ -54,6 +62,8 @@ def test_review_flow(review_server, tmp_path):
                            pg.locator(".stage").bounding_box()["y"]) < 2
             if width == 390:
                 assert pg.locator(".hero").bounding_box()["height"] <= 844
+                intro = pg.locator(".intro").bounding_box()
+                assert pg.locator(".stage").bounding_box()["y"] >= intro["y"] + intro["height"] + 39
             assert pg.evaluate("document.body.scrollWidth") == width
         pg.click("#menu")
         pg.click("a[href='#rehearsal']")

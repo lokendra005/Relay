@@ -66,7 +66,7 @@ Replace only the relevant entries in the protected `integrations.json` file. Do 
 }
 ```
 
-The owner can inspect accounts and allowed destinations under Connections. The desktop adapter requires a single Slack workspace and an explicit destination list per service. An empty list disables delivery. Gmail imports require an explicit sender list. Slack supports exact parent messages with text. Avoid links, mentions and formatting in posts. Slack can transform formatted text, which can leave a post unverified. A Gmail send and a Gmail draft are separate actions.
+The owner can inspect accounts and allowed destinations under Connections. The desktop adapter requires a single Slack workspace and an explicit destination list per service. An empty list disables delivery. Gmail imports require an explicit sender list. Slack supports exact parent messages with text. Avoid links, mentions and formatting in posts. Slack may append a “Sent using ChatGPT” attribution. The adapter checks the app and bot before accepting this exact suffix. The receipt discloses the attribution and links to the saved message when Slack provides a matching permalink. Slack can transform formatted text, which can leave a post unverified. A Gmail send and a Gmail draft are separate actions.
 
 Every preview and execution checks the signed-in identity. Changing the account or delivery method requires a fresh preview. If a provider requests an interactive grant, reconnect in Codex and inspect the destination before attempting another action. To disable host access, remove the service entry. Revoking the underlying connection is managed in Codex. This adapter uses an experimental interface tested with Codex CLI 0.153.4. Verify it again after updates.
 

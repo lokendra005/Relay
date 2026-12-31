@@ -31,3 +31,16 @@ def test_one_sales_source():
     for inputs in ({}, {"topic": "ai", "accounts": ["a"]}, {"topic": "ai", "limit": 30}):
         with pytest.raises(ValueError):
             Sales(**fields, **inputs)
+
+
+def test_missing_profile_does_not_hide_good_account(monkeypatch):
+    from workroom.requests import Sales
+    from workroom.sales import research
+
+    def org(handle):
+        if handle == "missing":
+            raise ValueError()
+        return {"name": handle}
+    monkeypatch.setattr(github, "organization", org)
+    req = Sales(channel="sales", brief="Find sales leads", accounts=["good", "missing"])
+    assert research(req, lambda *a: None) == ([{"name": "good"}], ["missing"])

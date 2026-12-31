@@ -1,10 +1,28 @@
 # Relay
 
+## Agent workspace
+
+Give a team a goal, choose the knowledge it needs and watch agents work. Use local Qwen to propose specialists, edit their assignments and run them concurrently or in sequence. Each run keeps its inputs, handoffs, outputs and a human review record.
+
+[Set up Relay and Knuten](docs/WORKSPACE.md) · [Run your first team](docs/AGENT-WORKFLOWS.md) · [Tryton rehearsal](docs/TRYTON-REHEARSAL.md)
+
+After setup, double-click **Start Relay.command** on macOS or run `python -m cutover` in the configured environment. Open the [workspace](http://127.0.0.1:8765/work) or [monitor all runs](http://127.0.0.1:8765/work#monitor).
+
+| Channel | Work | Deliverable |
+| --- | --- | --- |
+| General | Editable roles, private Knuten decisions, file handoffs, CSV arithmetic and public GitHub issue snapshots | Reviewed text and individual contributions |
+| Sales | Public organization research, topic discovery, account notes and outreach drafts | CRM spreadsheet and unaddressed EML drafts |
+| Procurement | Supplier authority, competing quotes, deadlines, budget and optional temporary ERP readback | Draft purchase request with a review record |
+
+This is a local, single-operator application. Each agent is a bounded invocation of the same local model with its own assignment and context. Tools are implemented by Relay. An arbitrary task description does not grant access to a shell, an inbox, a CRM or a production ERP. Review names are self-reported. Verify model recommendations before acting.
+
+For the automated test suite run `python -m pytest -q`. To exercise configured integrations with a temporary journal and the fictional register, run `python -m workroom.smoke`.
+
 ## Cutover · Verify open invoices before go-live
 
 Two invoices can land under the wrong suppliers while every balance still matches. Run **Relay Cutover** to catch those swaps, inspect the evidence and check a corrected export for new errors. Everything runs locally.
 
-On macOS use **Start Relay.command**, or run `python -m cutover` after installing requirements. Open [Relay Cutover](http://127.0.0.1:8765/) for the walkthrough, [try the demo](http://127.0.0.1:8765/review#demo) or [open saved reviews](http://127.0.0.1:8765/review). See the [operator guide and example files](docs/CUTOVER.md). Use **Stop Relay.command** to stop the Mac launcher.
+On macOS use **Start Relay.command**, or run `python -m cutover` after installing requirements. Open the [Cutover guide](http://127.0.0.1:8765/) for the walkthrough, [try the demo](http://127.0.0.1:8765/review#demo) or [open saved reviews](http://127.0.0.1:8765/review). See the [operator guide and example files](docs/CUTOVER.md). Use **Stop Relay.command** to stop the Mac launcher.
 
 ## ContextCon agent sandbox
 
@@ -16,7 +34,7 @@ ContextCon Build, Bengaluru, 19 Dec 2026. Judging answers are in `SUBMISSION.md`
 
 Architecture diagram: `docs/Relay-architecture.drawio` (open in draw.io).
 
-## Run
+## Run the original sandbox
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate

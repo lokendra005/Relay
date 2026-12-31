@@ -1,0 +1,23 @@
+"""Use an isolated Knuten account and its two private channels."""
+from contextlib import contextmanager
+import httpx
+
+from .settings import Settings
+
+API = "http://127.0.0.1:8080/api/v1/"
+
+
+@contextmanager
+def connect(settings: Settings):
+    headers = {"Authorization": "Bearer " + settings.token.get_secret_value()}
+    with httpx.Client(base_url=API, headers=headers, timeout=15, trust_env=False) as client:
+        yield client
+
+
+def memories(settings: Settings, channel: str):
+    params = {"workspace_id": str(settings.workspace), "channel_id": str(getattr(settings, channel)),
+              "status": "active", "limit": 10}
+    with connect(settings) as client:
+        records = client.get("knowledge", params=params).raise_for_status().json()["data"]
+    return [{"id": item["id"], "title": item["title"], "summary": (item.get("summary") or "")[:500]}
+            for item in records if item["workspace_id"] == str(settings.workspace)]

@@ -136,3 +136,14 @@ def test_invalid_agent_fields_identified_without_input_echo(client):
                          "assignments": [{"role": "analyst", "task": "x"}]})
     assert result.status_code == 422 and "task" in result.json()["error"]
     assert "sensitive content" not in result.text and "4 MB" not in result.text
+
+
+def test_overloaded_queue_refuses_work_until_slot_released(client, tmp_path):
+    from workroom.journal import Journal
+    db = Journal(tmp_path)
+    keys = [db.create("general", "Fill slot", {}) for _ in range(12)]
+    data = {"channel": "sales", "brief": "Look for teams", "topic": "ai"}
+    assert client.post("/api/work/jobs", json=data).status_code == 429
+    assert len(db.jobs()) == 12
+    db.cancel(keys[0])
+    assert client.post("/api/work/jobs", json=data).status_code == 202

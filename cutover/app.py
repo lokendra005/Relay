@@ -265,7 +265,13 @@ def create_app(directory=None):
     def work():
         return FileResponse(WEB / "work.html")
 
+    from workroom.journal import AtCapacity
     from workroom.routes import routes
+
+    @app.exception_handler(AtCapacity)
+    async def full_queue(request, exc):
+        return JSONResponse({"error": str(exc)}, 429)
+
     app.include_router(routes(root))
     app.mount("/", StaticFiles(directory=WEB, html=True))
     return app

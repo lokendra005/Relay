@@ -10,6 +10,10 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
+class AtCapacity(Exception):
+    pass
+
+
 class Journal:
     def __init__(self, root):
         self.path = root / "workroom.db"
@@ -39,6 +43,9 @@ class Journal:
     def create(self, channel, brief, inputs, parent=None):
         key = uuid4().hex
         with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0] >= 12:
+                raise AtCapacity("Twelve runs are active. Stop a run or wait for a slot.")
             db.execute("INSERT INTO jobs(id,channel,brief,created,status,inputs,parent) VALUES(?,?,?,?,'queued',?,?)",
                        (key, channel, brief, now(), json.dumps(inputs), parent))
         return key

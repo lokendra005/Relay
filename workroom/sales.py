@@ -35,8 +35,15 @@ def draft(settings, brief, profile, context):
     angle = generate(settings, "You are a sales analyst. Suggest one relevant question about this "
                      "organization based on its public description and our goal. Give the reasoning in "
                      "one sentence. State uncertainty. Do not infer a pain point as a fact.", evidence, 140)
-    text = generate(settings, "Write a concise, natural first email to the organization's team, under "
-                    "70 words. Use the goal and the research question. Do not guess personal names, "
-                    "products or contacts. No subject, signature, URLs or placeholders. End with a question.",
-                    evidence | {"analyst_note": angle})
-    return {"profile": profile, "research": angle, "draft": text}
+    question = generate(settings, "Write only one open question to the prospect, under 26 words. "
+                        "Ask about their current process in relation to the goal. Start with How or What. "
+                        "No greeting, signature, placeholders, claims, URLs or product pitch. "
+                        "Do not assume they already use our product.",
+                        evidence | {"analyst_note": angle}, 100)
+    question = question.strip().strip('"').strip()
+    if (not question.endswith("?") or question.count("?") != 1 or len(question.split()) > 36
+            or any(c in question for c in "[]<>@\n") or "://" in question):
+        raise ValueError("The draft did not pass format checks. Run the brief again.")
+    name = profile["name"]
+    return {"profile": profile, "research": angle,
+            "draft": f"Hi {name} team,\n\n{brief}\n\n{question}"}

@@ -57,3 +57,10 @@ def test_writer_uses_research_and_knuten_policy(monkeypatch):
     result = draft(None, "Intro", {"name": "Ada"}, ["Stay concise."])
     assert seen[1]["analyst_note"] == result["research"]
     assert seen[1]["team_context"] == ["Stay concise."]
+
+
+def test_placeholder_is_not_a_finished_draft(monkeypatch):
+    from workroom.sales import draft
+    monkeypatch.setattr("workroom.model.generate", lambda *args: "Hello [Your name]?")
+    with pytest.raises(ValueError, match="format"):
+        draft(None, "Our product", {}, [])

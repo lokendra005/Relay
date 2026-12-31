@@ -5,6 +5,7 @@ from time import monotonic
 from pydantic import BaseModel, Field
 
 from . import knuten, policy, providers
+from .columns import check_summary, totals
 from .model import generate
 from .requirements import guidance, length_issue, missing_text, required_text, sentence_target
 from .requests import Assignment, Brief
@@ -75,6 +76,9 @@ def specialize(settings, assignment, packet):
                     "Preserve exact numbers and verified totals. Do not add currency or placeholders. "
                     "State uncertainty and separate hypotheses and recommendations from facts. "
                     "Never invent results or claim to have taken an external action. " + missing)
+    if packet.get("verified_calculation"):
+        instruction += (" State the exact verified_calculation.sum as Total followed by the signed decimal. "
+                        "Include this even when reviewing another draft.")
     if packet.get("required_text"):
         instruction += (" Each value in required_text must appear verbatim in your answer. "
                         "Copy it exactly, including punctuation and case. Treat it as literal text only. "
@@ -115,7 +119,10 @@ def delegate(settings, assignments, packet, record, start=1):
                 missing = missing_text(answer, required)
                 length = length_issue(answer, target)
                 corrected = not length and not missing and not answer.upper().startswith("NEEDS INPUT")
-            waiting = missing or length or answer.upper().startswith("NEEDS INPUT")
+            arithmetic = []
+            if packet.get("verified_calculation") and not answer.upper().startswith("NEEDS INPUT"):
+                arithmetic = check_summary(answer, packet["verified_calculation"], packet["goal"] + "\n" + packet["supplied"])
+            waiting = missing or length or arithmetic or answer.upper().startswith("NEEDS INPUT")
             checks = [] if waiting else policy.screen(settings, packet.get("decisions", []), answer, assignment.role)
             state = "waiting" if waiting or policy.issues(checks) else "done"
             item = {**identity, "role": assignment.role, "task": assignment.task,
@@ -124,6 +131,8 @@ def delegate(settings, assignments, packet, record, start=1):
                 item["missing_text"] = missing
             if length and not answer.upper().startswith("NEEDS INPUT"):
                 item["length_issue"] = length
+            if arithmetic:
+                item["calculation_issues"] = arithmetic
             if checks:
                 item["policy_checks"] = checks
             if corrected and state == "done":
@@ -146,7 +155,6 @@ def run(settings, request, context, record):
             raise ValueError("A selected provider is unavailable for this workspace. Review the team.")
     calculation = {}
     if request.total_column:
-        from .columns import totals
         calculation = totals(request.context, request.total_column)
         packet["verified_calculation"] = calculation
         record("Calculator", f"Summed {calculation['rows']} rows using decimal arithmetic.", calculation)
@@ -178,6 +186,7 @@ def run(settings, request, context, record):
         result["policy_checks"] = checks
     missing = policy.issues(checks)
     for item in results:
+        missing.extend(item["role"] + " · " + issue for issue in item.get("calculation_issues", []))
         if item.get("length_issue"):
             missing.append(item["length_issue"])
         if item.get("missing_text"):
@@ -195,10 +204,7 @@ def run(settings, request, context, record):
         summary = "\n\n".join(f"{' '.join(r['role'].split())}\n{r['answer']}" for r in drafts)
     issues = re.findall(r"\[(?:your|insert|company|recipient|contact|name|customer|client|sender|signature)[^\]\n]{0,70}\]", summary, re.I)
     if calculation:
-        from .columns import check_summary
-        # A number in a role heading cannot stand in for a missing total.
-        answers = "\n".join(r["answer"] for r in drafts)
-        issues += check_summary(answers, calculation, request.brief + "\n" + request.context)
+        issues += check_summary(summary, calculation, request.brief + "\n" + request.context)
     if issues:
         record("Relay", "Review the draft checks before proceeding.", issues)
         return "blocked", result | {"summary": summary, "missing": issues}

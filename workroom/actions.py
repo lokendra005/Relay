@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from contracts import canonical, digest
 from . import connected_apps, connected_slack, connectors, oauth
 from .identity import COOKIE
+from .columns import release_issues
 from .requirements import draft_target, length_issue, missing_text
 from . import policy
 from .settings import Settings
@@ -99,6 +100,9 @@ def routes(root, principal, preflight=None):
         if preflight and not readback:
             required = preflight(job) or []
             if body is not None:
+                issues = release_issues(job, body, title)
+                if issues:
+                    raise HTTPException(409, issues[0])
                 missing = missing_text(body, required)
                 if missing:
                     raise HTTPException(409, "Message body is missing required Knuten text: " + ", ".join(missing))

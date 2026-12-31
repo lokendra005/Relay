@@ -7,6 +7,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request as HTTPRequest
 
 from . import providers, erp, exports, knuten, policy, purchasing, register
+from .columns import release_issues
 from .requests import General
 from .engine import Engine, Request, inputs
 from .github import repository
@@ -37,6 +38,9 @@ def preflight(job, *, fields=()):
             raise HTTPException(409, "Supplier check failed. Refresh the register and recheck quotes.")
     snapshot = next((s["detail"] for s in job["steps"] if s["actor"] == "Knuten"), [])
     if job["channel"] == "general":
+        issues = release_issues(job)
+        if issues:
+            raise HTTPException(409, issues[0])
         issue = length_issue(job["outcome"].get("summary", ""), draft_target(job))
         if issue:
             raise HTTPException(409, issue + " Revise the run.")

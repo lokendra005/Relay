@@ -268,6 +268,28 @@ def test_required_review_cannot_be_supplied_only_in_subject(tmp_path, actor, pro
     assert web.get(url).json() == [] and not provider.writes
 
 
+def test_csv_edit_cannot_change_total_in_preview_or_legacy_dispatch(tmp_path, actor, web, provider):
+    from workroom.columns import totals
+    from workroom.routes import preflight
+
+    db = Journal(tmp_path)
+    source = "net\n32.75\n-2.50"
+    key = db.create("general", "Add the invoices in INR", dict(context=source, total_column="net"))
+    db.start(key)
+    correct = "Total: INR 30.25"
+    db.finish(key, "review", dict(summary=correct, agents=[dict(answer=correct)], calculation=totals(source, "net")))
+    db.decide(key, True, "Owner", "Checked")
+    url = API + "/jobs/" + key
+    guarded = client(tmp_path, actor, preflight)
+    for title, body in [(correct, "Check invoice 30.25"), ("Total: 80", correct), ("Report", "Total: INR −30.25")]:
+        action = EMAIL | dict(title=title, body=body)
+        assert guarded.post(url, json=action).status_code == 409
+        legacy = web.post(url, json=action).raise_for_status().json()
+        assert execute(guarded, legacy).status_code == 409
+    assert guarded.post(url, json=EMAIL | dict(body=correct)).status_code == 200
+    assert not provider.writes
+
+
 def test_policy_change_during_connection_blocks_claim(tmp_path, actor, provider, monkeypatch):
     stale = False
 

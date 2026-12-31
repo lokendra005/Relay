@@ -197,9 +197,14 @@ def _gmail(client, action):
     return {"id": key, "url": "", "verified": True}
 
 
-def deliver(client, action):
+def app_adapter(client):
+    if not isinstance(client, connected_apps.Apps):
+        raise ValueError("Expected a connected app")
+    return {"gmail": connected_mail, "slack": connected_slack}[client.service]
+
+
+def deliver(client, action, checkpoint=None):
     if isinstance(client, connected_apps.Apps):
-        adapter = {"gmail": connected_mail, "slack": connected_slack}[client.service]
-        return adapter.deliver(client, action)
+        return app_adapter(client).deliver(client, action, checkpoint)
     return {"github": _github, "gmail_send": _gmail, "gmail_draft": _gmail, "slack": _slack}[
         action["kind"]](client, action)

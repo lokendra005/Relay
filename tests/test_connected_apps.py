@@ -193,3 +193,47 @@ def test_exact_approval_through_receipt_and_replay_protection(desktop, tmp_path,
     assert desktop.web.post(url, json=approve).status_code == 409
     assert desktop.web.get(path).json() == [verified]
     assert desktop.calls.call_count == 2
+
+
+@pytest.mark.parametrize("kind", ["slack", "gmail_draft", "gmail_send"])
+def test_timeout_recheck_is_read_only_and_bound_to_owner(desktop, tmp_path, kind):
+    from test_connected_mail import ACTION, saved
+    from test_connected_slack import SENT, thread
+
+    if kind == "slack":
+        request = dict(SLACK, body="Order 42")
+        provider_id = SENT
+        confirmed = thread(user="U1", text=request["body"])
+        read = "slack.slack_read_thread"
+    else:
+        request = dict(EMAIL, kind=kind, title=ACTION["title"], body=ACTION["body"])
+        desktop.account = ACTION["account"]
+        config(tmp_path, {"gmail": dict(GMAIL, account=desktop.account)})
+        draft = kind == "gmail_draft"
+        provider_id = {"id": "d1", "message": {"id": "msg42"}} if draft else {"id": "msg42"}
+        confirmed = saved(label_ids=["DRAFT" if draft else "SENT"])
+        read = "gmail.read_email"
+    desktop.calls.side_effect = [provider_id, TimeoutError(), {}, confirmed]
+    path = run(tmp_path)
+    record = desktop.web.post(path, json=request).json()
+    approval = {"approve": True, "digest": record["digest"]}
+    url = f'{API}/{record["id"]}/'
+    assert desktop.web.post(url + "recheck", json={}).status_code == 409
+    uncertain = desktop.web.post(url + "execute", json=approval).json()
+    assert uncertain["status"] == "uncertain" and uncertain["receipt"]["verified"] is False
+    assert desktop.web.post(url + "execute", json=approval).status_code == 409
+    desktop.actor.role = "member"
+    assert desktop.web.post(url + "recheck", json={}).status_code == 403
+    desktop.actor.role = "owner"
+    desktop.actor.user_id = "other"
+    assert desktop.web.post(url + "recheck", json={}).status_code == 404
+    desktop.actor.user_id = "123"
+    assert desktop.web.post(url + "recheck", json={}).status_code == 409
+    assert desktop.web.get(path).json() == [uncertain]
+    verified = desktop.web.post(url + "recheck", json={}).json()
+    assert verified["status"] == "verified" and verified["receipt"]["verified"]
+    assert not verified["error"] and verified["approved_at"] == uncertain["approved_at"]
+    assert desktop.web.post(url + "recheck", json={}).status_code == 409
+    assert desktop.web.get(path).json() == [verified]
+    assert [c.args[0] for c in desktop.calls.call_args_list[1:]] == [read] * 3
+    assert desktop.calls.call_args_list[1] == desktop.calls.call_args_list[-1]

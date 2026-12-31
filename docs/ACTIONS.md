@@ -108,6 +108,8 @@ Use the normal authenticated session and the current `X-Workspace` header for wr
 3. Inspect the returned record. Only the owner who requested the preview can submit `POST /{id}/execute` with `{"approve":true,"digest":"<preview digest>"}`. The server checks the account and approved work again and commits a single claim before the provider write.
 4. `GET /jobs/{key}` lists persisted action records. A verified receipt means a second API read matched the issue, message or draft. Gmail send also checks the SENT label. This cannot confirm inbox delivery or human attention.
 
+When the signed-in app returns an item ID before a read fails, the owner who made the preview can choose **Recheck receipt without resending**. This calls `POST /{id}/recheck` with an empty object. The server reads the stored item again using the same approved account and destination. A mismatch remains uncertain. If the provider gave no usable identifier, inspect the destination manually.
+
 Repeated identical previews return the existing record. A declined write is `failed`. A timeout, mismatched read-back, interrupted process or unconfirmed result is `uncertain` (a pending claim appears as such after five minutes). Neither state automatically retries. Inspect the destination before creating another action or approving a revised run. Never assume a timeout means nothing happened.
 
 The isolated protocol suite uses synthetic accounts and HTTP mock transports. Run `python -m pytest -q tests/test_actions.py`. Live checks require operator credentials. Start with identity checks, then a separately approved delivery to a sandbox destination.

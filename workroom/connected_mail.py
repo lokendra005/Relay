@@ -15,18 +15,30 @@ def _message_id(result):
     return key
 
 
-def deliver(client, action):
-    from .connectors import _verify_mail
-
+def deliver(client, action, checkpoint=None):
     tool = {"gmail_send": "gmail.send_email", "gmail_draft": "gmail.create_draft"}[action["kind"]]
     draft = action["kind"] == "gmail_draft"
-    mail = EmailMessage(policy=policy.SMTP)
-    mail["From"], mail["To"], mail["Subject"] = action["account"], action["target"], action["title"]
     result = client.call(tool, from_address=action["account"], to=action["target"], subject=action["title"],
                          payload={"mime_type": "text/plain", "charset": "utf-8", "body": {"content": action["body"]}},
                          response_fields=["id", "message"] if draft else ["id"])
     key = _message_id(result)
     message_id = _message_id(result.get("message")) if draft else key
+    ref = {"id": key, "message_id": message_id}
+    if checkpoint:
+        checkpoint(ref)
+    return verify(client, action, ref)
+
+
+def verify(client, action, ref):
+    from .connectors import _verify_mail
+
+    draft = action["kind"] == "gmail_draft"
+    key = _message_id(ref)
+    message_id = _message_id({"id": ref["message_id"]})
+    if not draft and key != message_id:
+        raise ValueError("Unexpected message ID")
+    mail = EmailMessage(policy=policy.SMTP)
+    mail["From"], mail["To"], mail["Subject"] = action["account"], action["target"], action["title"]
     saved = client.call("gmail.read_email", format="raw", message_id=message_id)
     labels = saved.get("label_ids")
     expected_label = "DRAFT" if draft else "SENT"

@@ -178,14 +178,38 @@ def routes(root, principal, preflight=None):
                        (uuid4().hex, key, actor.workspace, actor.user_id, canonical(payload), signature, now()))
             return action_record(db.execute("SELECT * FROM actions WHERE digest=?", (signature,)).fetchone())
 
-    @api.post("/{action_id}/execute")
-    def execute(action_id: str, request: Approval, actor=Depends(owner)):
+    def owned_action(action_id, actor):
         with journal.db() as db:
             row = db.execute("SELECT * FROM actions WHERE id=? AND workspace=? AND creator=?",
                              (action_id, actor.workspace, actor.user_id)).fetchone()
         if not row:
             raise HTTPException(404, "Unknown action.")
-        payload = json.loads(row["payload"])
+        return row, json.loads(row["payload"])
+
+    @api.post("/{action_id}/recheck")
+    def recheck(action_id: str, actor=Depends(owner)):
+        row, payload = owned_action(action_id, actor)
+        prior = action_record(row)
+        if (prior["status"] != "uncertain" or payload.get("via") != "codex_apps"
+                or not prior["receipt"] or not row["approved_by"]):
+            raise HTTPException(409, "No pending receipt to check.")
+        with _connection(root, payload["kind"], payload["target"]) as (client, account):
+            if (account != payload["account"] or not isinstance(client, connected_apps.Apps)
+                    or fingerprint(approved(row["job"]), actor, payload) != row["digest"]):
+                raise HTTPException(409, "The connection or reviewed work changed.")
+            try:
+                receipt = connectors.app_adapter(client).verify(client, payload, prior["receipt"])
+            except Exception:
+                raise HTTPException(409, "Receipt still unconfirmed. Nothing was resent.") from None
+        with journal.db() as db:
+            db.execute("""UPDATE actions SET status='verified', receipt=?, error=NULL
+                WHERE id=? AND status=? AND digest=? AND receipt=?""",
+                       (canonical(receipt), action_id, row["status"], row["digest"], row["receipt"]))
+            return action_record(db.execute("SELECT * FROM actions WHERE id=?", (action_id,)).fetchone())
+
+    @api.post("/{action_id}/execute")
+    def execute(action_id: str, request: Approval, actor=Depends(owner)):
+        row, payload = owned_action(action_id, actor)
         if not request.approve or row["status"] != "preview" or request.digest != row["digest"]:
             raise HTTPException(409, "Approve the exact pending preview once.")
         with _connection(root, payload["kind"], payload["target"]) as (client, account):
@@ -203,16 +227,24 @@ def routes(root, principal, preflight=None):
                                      (actor.email, now(), action_id, request.digest, row["payload"]))
                 if changed.rowcount != 1:
                     raise HTTPException(409, "The action was already claimed or changed.")
+
+            def checkpoint(ref):
+                # The write succeeded. A timeout on the following read must never cause a resend.
+                with journal.db() as db:
+                    db.execute("UPDATE actions SET receipt=? WHERE id=? AND status='executing'",
+                               (canonical(dict(ref, verified=False)), action_id))
+
             error, receipt = None, None
             try:
-                receipt = canonical(connectors.deliver(client, payload))
+                receipt = canonical(connectors.deliver(client, payload, checkpoint))
                 status = "verified"
             except connectors.Rejected:
                 status, error = "failed", "The provider rejected the request. Check permissions and destination."
             except Exception:
                 status, error = "uncertain", "Delivery unconfirmed. Check the destination before taking further action."
             with journal.db() as db:
-                db.execute("UPDATE actions SET status=?,receipt=?,error=? WHERE id=?",
+                db.execute("""UPDATE actions SET status=?,receipt=COALESCE(?,receipt),error=?
+                    WHERE id=? AND status='executing'""",
                            (status, receipt, error, action_id))
                 return action_record(db.execute("SELECT * FROM actions WHERE id=?", (action_id,)).fetchone())
 

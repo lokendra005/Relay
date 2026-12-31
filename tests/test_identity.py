@@ -158,3 +158,102 @@ def test_rejoin_after_last_membership_removed(owner, directory):
     request = BOB | {"code": new_code}
     assert client.post(API + "/join", json=request | {"password": "a different password"}).status_code == 401
     assert client.post(API + "/join", json=request).json()["user_id"] == before["user_id"]
+
+
+def test_password_change_invalidates_other_workspaces_and_rotates_cookie(owner, directory):
+    app, auth = directory
+    login = {"email": ALICE["email"], "password": ALICE["password"]}
+    other = TestClient(app)
+    other.post(API + "/login", json=login).raise_for_status()
+    space = owner.post(API + "/workspaces", json={"name": "Operations"}).json()["workspace"]
+    old_cookie = owner.cookies[COOKIE]
+    data = dict(current_password=login["password"], new_password="a different example password")
+    route = API + "/password"
+    assert TestClient(app).post(route, json=data).status_code == 401
+    assert owner.post(route, json=data | {"current_password": "wrong"}).status_code == 403
+    assert owner.post(route, json=data | {"new_password": login["password"]}).status_code == 422
+    rejected = owner.post(route, json=data | {"new_password": "short"})
+    assert rejected.status_code == 422
+    assert login["password"] not in rejected.text and "short" not in rejected.text
+    assert other.get(API + "/me").status_code == 200
+    new = owner.post(route, json=data).raise_for_status()
+    assert new.json()["workspace"] == space == owner.get(API + "/me").json()["workspace"]
+    assert old_cookie != owner.cookies[COOKIE]
+    assert TestClient(app, cookies={COOKIE: old_cookie}).get(API + "/me").status_code == 401
+    assert other.get(API + "/me").status_code == 401
+    assert other.post(API + "/login", json=login).status_code == 401
+    assert other.post(API + "/login", json=login | {"password": data["new_password"]}).status_code == 200
+    assert data["new_password"] not in new.text and data["new_password"].encode() not in auth.path.read_bytes()
+
+
+def test_host_reset_and_in_flight_login(owner, directory, tmp_path, monkeypatch, capsys):
+    from threading import Event
+
+    app, auth = directory
+    monkeypatch.setenv("RELAY_CUTOVER_DIR", str(tmp_path))
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _: ALICE["email"])
+    new = "a disposable host recovery passphrase"
+    monkeypatch.setattr("getpass.getpass", lambda _: new)
+    login = dict(email=ALICE["email"], password=ALICE["password"])
+    second = TestClient(app)
+    second.post(API + "/login", json=login).raise_for_status()
+    waiting, resume = Event(), Event()
+    original = identity.verifier
+
+    def pause_login(password, salt):
+        candidate = original(password, salt)
+        if password.get_secret_value() == ALICE["password"]:
+            waiting.set()
+            assert resume.wait(8)
+        return candidate
+
+    monkeypatch.setattr(identity, "verifier", pause_login)
+    client = TestClient(app)
+    with ThreadPoolExecutor(1) as pool:
+        in_flight = pool.submit(client.post, API + "/login", json=login)
+        try:
+            assert waiting.wait(5)
+            identity.main(["reset-password"])
+        finally:
+            resume.set()
+        assert in_flight.result().status_code == 401
+    assert owner.get(API + "/me").status_code == second.get(API + "/me").status_code == 401
+    assert client.post(API + "/login", json=login).status_code == 401
+    assert client.post(API + "/login", json=login | {"password": new}).status_code == 200
+    out, err = capsys.readouterr()
+    assert new not in out + err and new.encode() not in auth.path.read_bytes()
+    assert not auth.setup.exists()
+
+
+def test_recovery_fails_closed(owner, tmp_path, monkeypatch):
+    monkeypatch.setenv("RELAY_CUTOVER_DIR", str(tmp_path))
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    with pytest.raises(SystemExit, match="interactive"):
+        identity.main(["reset-password"])
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _: ALICE["email"])
+    answers = iter(["short", "new password sample", "new password mismatch"])
+    monkeypatch.setattr("getpass.getpass", lambda _: next(answers))
+    with pytest.raises(SystemExit, match="15 to 256"):
+        identity.main(["reset-password"])
+    with pytest.raises(SystemExit, match="do not match"):
+        identity.main(["reset-password"])
+    monkeypatch.setattr("builtins.input", lambda _: "unknown@example.org")
+    with pytest.raises(SystemExit, match="Unknown account"):
+        identity.main(["reset-password"])
+    monkeypatch.setenv("RELAY_CUTOVER_DIR", str(tmp_path / "missing"))
+    with pytest.raises(SystemExit, match="RELAY_CUTOVER_DIR"):
+        identity.main(["reset-password"])
+    assert not (tmp_path / "missing").exists()
+    assert owner.get(API + "/me").status_code == 200
+
+
+def test_passive_polling_does_not_extend_session(owner, monkeypatch):
+    now = int(identity.time())
+    for offset in (300, 600, 1200, 1500):
+        monkeypatch.setattr(identity, "time", lambda: now + offset)
+        response = owner.get(API + "/me", headers={"X-Workspace-Passive": "1"})
+        assert 0 < response.json()["session_seconds"] <= IDLE - offset
+    monkeypatch.setattr(identity, "time", lambda: now + IDLE + 1)
+    assert owner.get(API + "/me").status_code == 401

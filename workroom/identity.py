@@ -4,17 +4,18 @@ import os
 import re
 import secrets
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from threading import BoundedSemaphore
 from time import time
+from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 COOKIE = "relay_session"
 LIFETIME = 8 * 60 * 60
@@ -76,14 +77,35 @@ class Join(BaseModel):
     code: str = Field(min_length=1, max_length=128)
 
 
-class Registration(Login, Join, Named):
-    @field_validator("password")
-    @classmethod
-    def strong(cls, value):
-        raw = value.get_secret_value()
-        if len(raw) < 15 or not raw.strip():
-            raise ValueError("Use at least 15 characters.")
-        return value
+def strong(value: SecretStr):
+    raw = value.get_secret_value()
+    if not 15 <= len(raw) <= 256 or not raw.strip():
+        raise ValueError("Use 15 to 256 characters.")
+    return value
+
+
+NewPassword = Annotated[SecretStr, AfterValidator(strong)]
+
+
+class Registration(Address, Join, Named):
+    password: NewPassword
+
+
+class ChangePassword(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    current_password: SecretStr = Field(min_length=1, max_length=256)
+    new_password: NewPassword
+
+
+def replace_password(db, user, salt, replacement):
+    """Only commit if the password is still the one checked before hashing."""
+    updated = db.execute("UPDATE users SET salt=?, verifier=? WHERE id=? AND salt=?",
+                         (salt, replacement, user["id"], user["salt"]))
+    if updated.rowcount != 1:
+        return False
+    db.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
+    db.execute("DELETE FROM attempts WHERE bucket=?", (digest("account." + user["email"]),))
+    return True
 
 
 class Switch(BaseModel):
@@ -184,7 +206,7 @@ class Identity:
             raise HTTPException(403, "Only the workspace owner can do this.")
         if request.headers.get("X-Workspace", row["workspace"]) != row["workspace"]:
             raise HTTPException(409, "Your workspace changed. Refresh this page.")
-        if row["seen"] < now - 60:
+        if row["seen"] < now - 60 and request.headers.get("X-Workspace-Passive") != "1":
             db.execute("UPDATE sessions SET seen=? WHERE key=?", (now, key))
         return Principal(row["user_id"], row["email"], row["name"], row["workspace"], row["role"])
 
@@ -222,7 +244,12 @@ class Identity:
         @api.get("/me")
         def me(request: Request):
             with self.db() as db:
-                return self._profile(db, self._actor(db, request))
+                actor = self._actor(db, request)
+                session = db.execute("SELECT min(expires, seen + ?) - ? AS remaining FROM sessions WHERE key=?",
+                                     (IDLE, int(time()), digest(request.cookies[COOKIE]))).fetchone()
+                if not session or session["remaining"] <= 0:
+                    raise HTTPException(401, "Sign in to continue.")
+                return self._profile(db, actor) | {"session_seconds": session["remaining"]}
 
         @api.post("/login")
         def login(request: Request, response: Response, body: Login):
@@ -233,8 +260,29 @@ class Identity:
             if not user or not secrets.compare_digest(candidate, user["verifier"]):
                 raise HTTPException(401, "Invalid email or password.")
             with self.db(write=True) as db:
+                # A reset may have revoked all sessions while scrypt was running.
+                if not db.execute("SELECT 1 FROM users WHERE id=? AND salt=?", (user["id"], user["salt"])).fetchone():
+                    raise HTTPException(401, "Invalid email or password.")
                 db.execute("DELETE FROM attempts WHERE bucket=?", (digest("account." + body.email),))
                 return self._session(db, request, response, user["id"])
+
+        @api.post("/password")
+        def password(request: Request, response: Response, body: ChangePassword):
+            actor = self.current(request)
+            self._limit(request, actor.email)
+            with self.db() as db:
+                user = db.execute("SELECT * FROM users WHERE id=?", (actor.user_id,)).fetchone()
+            if not secrets.compare_digest(verifier(body.current_password, user["salt"]), user["verifier"]):
+                raise HTTPException(403, "Check your current password.")
+            if body.current_password == body.new_password:
+                raise HTTPException(422, "Choose a different password.")
+            salt = os.urandom(16)
+            replacement = verifier(body.new_password, salt)
+            with self.db(write=True) as db:
+                self._actor(db, request)
+                if not replace_password(db, user, salt, replacement):
+                    raise HTTPException(409, "Your password changed. Sign in again.")
+                return self._session(db, request, response, actor.user_id, actor.workspace)
 
         @api.post("/logout")
         def logout(request: Request, response: Response):
@@ -331,3 +379,50 @@ class Identity:
                               (actor.workspace, body.user_id)).rowcount != 1:
                     raise HTTPException(404, "Member not found.")
                 return {"ok": True}
+
+
+def main(argv=None):
+    """Operator recovery requires local access to an existing identity database."""
+    import argparse
+    import getpass
+    import sys
+    import warnings
+
+    parser = argparse.ArgumentParser(description="Reset a local workspace account and revoke its sessions.")
+    parser.add_argument("command", choices=["reset-password"])
+    parser.parse_args(argv)
+    if not sys.stdin.isatty():
+        raise SystemExit("Run recovery from a private, interactive terminal.")
+    root = Path(os.getenv("RELAY_CUTOVER_DIR") or Path.home() / ".relay-cutover")
+    uri = (root / "identity.db").resolve().as_uri() + "?mode=rw"
+    try:
+        with closing(sqlite3.connect(uri, uri=True, timeout=8)) as db:
+            db.row_factory = sqlite3.Row
+            email = input("Account email: ").strip().lower()
+            user = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+            if not user:
+                raise SystemExit("Unknown account. Check the email and server data directory.")
+            with warnings.catch_warnings():
+                # Refuse getpass's fallback to terminal input with echo enabled.
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                password = strong(SecretStr(getpass.getpass("New password (15–256 characters): ")))
+                if password != SecretStr(getpass.getpass("Repeat new password: ")):
+                    raise SystemExit("Passwords do not match. No changes made.")
+            if secrets.compare_digest(verifier(password, user["salt"]), user["verifier"]):
+                raise SystemExit("Choose a different password.")
+            salt = os.urandom(16)
+            replacement = verifier(password, salt)
+            with db:
+                if not replace_password(db, user, salt, replacement):
+                    raise SystemExit("The account changed during recovery. Try again.")
+    except (EOFError, KeyboardInterrupt, getpass.GetPassWarning):
+        raise SystemExit("Recovery cancelled. Use a terminal that can hide input.") from None
+    except ValueError:
+        raise SystemExit("Choose a password of 15 to 256 characters.") from None
+    except sqlite3.Error:
+        raise SystemExit("Unable to update the existing account database. Check RELAY_CUTOVER_DIR.") from None
+    print("Password reset. All sessions for this account have been revoked.")
+
+
+if __name__ == "__main__":
+    main()

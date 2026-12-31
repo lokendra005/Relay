@@ -1,17 +1,31 @@
-const channel = 'BroadcastChannel' in window ? new BroadcastChannel('knotlane-account') : null
-if (channel) channel.onmessage = () => location.replace('/work')
+const channel = 'BroadcastChannel' in window ? new BroadcastChannel('knotshift-account') : null
+if (channel) channel.onmessage = () => redirect('/work')
+window.addEventListener('pagehide', mask)
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
 
+function mask() {
+  document.body.classList.add('account-masked')
+}
+
+function signInPath() {
+  if (location.pathname === '/review') return '/signin?next=review' + (location.hash === '#new' ? '#new' : '')
+  const valid = ['#sales', '#procurement', '#general', '#monitor'].includes(location.hash)
+  return location.pathname === '/work' && valid ? '/signin?next=work' + location.hash : '/signin'
+}
+
 function redirect(url) {
+  mask()
   location.replace(url)
   // Don't let the importing module render private data while the browser navigates.
   return new Promise(() => {})
 }
 
-async function profile() {
+async function profile(passive = false) {
   try {
-    const response = await fetch('/api/account/me', {cache: 'no-store'})
-    if (response.status === 401) return redirect(location.pathname==='/review'?'/signin?next=review'+location.hash:'/signin')
+    const response = await fetch('/api/account/me', {
+      cache: 'no-store', headers: passive ? {'X-Workspace-Passive': '1'} : {}
+    })
+    if (response.status === 401) return redirect(signInPath())
     if (!response.ok) throw Error('Account unavailable')
     return await response.json()
   } catch {
@@ -22,18 +36,58 @@ async function profile() {
     retry.onclick = () => location.reload()
     message.append(retry)
     document.body.replaceChildren(message)
+    document.body.classList.remove('account-masked')
     return new Promise(() => {})
   }
 }
 
-export const account = await profile()
+export const account = await profile(document.hidden)
+
+// Keep hidden tabs and expired pages covered until the server confirms access.
+let expiryTimer
+let lastInteraction = Date.now()
+let lastCheck = lastInteraction
+let checkVersion = 0
+function scheduleCheck(seconds) {
+  clearTimeout(expiryTimer)
+  expiryTimer = setTimeout(() => recheck(true), seconds * 1000)
+}
+
+async function recheck(passive) {
+  const version = ++checkVersion
+  if (passive) mask()
+  if (document.hidden) return
+  const current = await profile(passive)
+  if (document.hidden || version !== checkVersion) return
+  if (current.user_id !== account.user_id || current.workspace !== account.workspace ||
+      current.role !== account.role) return redirect('/work')
+  scheduleCheck(current.session_seconds)
+  document.body.classList.remove('account-masked')
+}
+
+function interaction() {
+  lastInteraction = Date.now()
+  if (lastInteraction - lastCheck > 5 * 60_000) {
+    lastCheck = lastInteraction
+    recheck(false)
+  }
+}
+
+for (const type of ['keydown', 'pointerdown', 'wheel']) {
+  document.addEventListener(type, interaction, {passive: true})
+}
+document.addEventListener('visibilitychange', () => recheck(true))
+if (document.hidden) mask()
+scheduleCheck(account.session_seconds)
 
 export async function scopedFetch(input, init) {
   const request = new Request(input, init)
   if (new URL(request.url).origin !== location.origin) throw Error('Expected a local workspace request.')
   request.headers.set('X-Workspace', account.workspace)
+  // Polling the monitor must not keep an unattended session alive.
+  if (document.hidden || Date.now() - lastInteraction > 60_000) request.headers.set('X-Workspace-Passive', '1')
   const response = await fetch(request, {mode: 'same-origin'})
-  if (response.status === 401) return redirect(location.pathname==='/review'?'/signin?next=review'+location.hash:'/signin')
+  if (response.status === 401) return redirect(signInPath())
   if (response.status === 409) {
     const info = await response.clone().json().catch(() => ({}))
     if (info.detail === 'Your workspace changed. Refresh this page.') return redirect('/work')
@@ -93,6 +147,18 @@ function openPanel() {
         <button>Join</button>
       </form>
     </details>
+    <details>
+      <summary>Change password</summary>
+      <form id="acct-password" method="post">
+        <input type="text" autocomplete="username" hidden readonly>
+        <label>Current password<input name="current_password" type="password" autocomplete="current-password" maxlength="256" required></label>
+        <label>New password<input name="new_password" type="password" autocomplete="new-password" minlength="15" maxlength="256" required></label>
+        <p>Use 15 to 256 characters. Changing your password signs you out on other devices.</p>
+        <label>Confirm new password<input name="confirm" type="password" autocomplete="new-password" minlength="15" maxlength="256" required></label>
+        <button>Update password</button>
+        <p role="status"></p>
+      </form>
+    </details>
     <div id="acct-team">
       <form id="acct-invite">
         <label>Invite a member<input type="email" name="email" placeholder="teammate@company.com" maxlength="254" required></label>
@@ -145,13 +211,29 @@ function openPanel() {
 
   function navigate(url) {
     channel?.postMessage('changed')
-    location.replace(url)
+    redirect(url)
   }
 
   find('#acct-logout').onclick = event => update(event.currentTarget, async () => {
     await api('logout', {})
     navigate('/signin')
   })
+
+  const password = find('#acct-password')
+  password.querySelector('[autocomplete=username]').defaultValue = account.email
+  password.onsubmit = event => {
+    event.preventDefault()
+    const status = password.querySelector('[role=status]')
+    status.textContent = ''
+    update(password.querySelector('button'), async () => {
+      const {current_password, new_password, confirm} = Object.fromEntries(new FormData(password))
+      if (new_password !== confirm) throw Error('The new passwords do not match.')
+      await api('password', {current_password, new_password})
+      password.reset()
+      status.textContent = 'Password updated. All other sessions have ended.'
+      channel?.postMessage('changed')
+    })
+  }
 
   for (const [id, path] of [['switch', 'switch'], ['create', 'workspaces'], ['join', 'join']]) {
     const form = find('#acct-' + id)

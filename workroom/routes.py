@@ -1,22 +1,18 @@
-"""Desktop API. Included behind the same origin and host checks as Cutover."""
-from fastapi import APIRouter, HTTPException
+"""Desktop API behind the same origin and host checks as Cutover."""
+import subprocess
+from typing import Literal
 
 import httpx
+from fastapi import APIRouter, HTTPException
+
+from . import erp, exports, knuten, purchasing, register
+from .engine import Engine, Request, inputs
+from .github import repository
+from .journal import Journal
+from .model import ENDPOINT
+from .requests import Decision, Memory, Purchase
 from .settings import Settings
 from .teams import Goal, plan
-from typing import Literal
-from . import knuten
-from .requests import Memory, Decision, Purchase
-from . import purchasing, register
-import subprocess
-from . import erp
-from .model import ENDPOINT
-from .github import repository
-from .engine import inputs
-from .model import ENDPOINT
-from .github import repository
-from .engine import Engine, Request
-from .journal import Journal
 
 
 def routes(root):
@@ -135,5 +131,9 @@ def routes(root):
             return repository(slug.strip())
         except (ValueError, KeyError, httpx.HTTPError):
             raise HTTPException(422, "Check the public repository name or GitHub rate limit.")
+
+    @api.get("/jobs/{key}/evidence")
+    def evidence(key: str):
+        return exports.evidence(detail(key))
 
     return api

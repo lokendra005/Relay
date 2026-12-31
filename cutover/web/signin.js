@@ -1,3 +1,5 @@
+import { workFragment } from './work-fragment.js'
+
 const form = document.querySelector('form')
 const submit = form.querySelector('button')
 const notice = form.querySelector('[role="alert"]')
@@ -7,9 +9,8 @@ const joining = () => location.hash === '#join'
 
 // Capture the intended destination before toggling between join and sign-in.
 const next = new URLSearchParams(location.search).get('next')
-const workSection = ['#sales', '#procurement', '#general', '#monitor'].includes(location.hash)
 const destination = next === 'review' ? '/review' + (location.hash === '#new' ? '#new' : '')
-  : next === 'work' && workSection ? '/work' + location.hash : '/work'
+  : next === 'work' ? '/work' + workFragment(location.hash) : '/work'
 
 function render() {
   const join = joining()

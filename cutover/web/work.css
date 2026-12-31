@@ -126,5 +126,6 @@ input[type=checkbox]{margin:3px 0;width:18px;height:18px;accent-color:var(--acce
 .receipt .state{margin-left:auto;text-transform:capitalize}
 .receipt p,.proposal p{margin-block:12px}
 .receipt pre{padding:16px;background:var(--tint);border-radius:8px;white-space:break-spaces}
-.receipt small{font:12px Jet,monospace}
+.receipt small{display:block;margin-top:6px;font:12px/1.5 Jet,monospace}
+.receipt > b span{display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .delivery{margin-bottom:32px}

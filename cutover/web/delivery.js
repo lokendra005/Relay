@@ -99,7 +99,7 @@ export function delivery({api,action,esc,account,error}){
             <pre dir="auto">${esc(a.body)}</pre><small>Fingerprint · ${esc(a.digest)}</small>
           </details>
           ${a.approved_by?'<p>Approved by '+esc(a.approved_by)+' · '+esc(new Date(a.approved_at).toLocaleString())+'</p>':''}
-          ${sent?'<b>Verified receipt · '+esc(a.receipt.id)+'</b> ':''}
+          ${sent?'<b>Verified receipt · <span>'+esc(a.receipt.id)+'</span></b> ':''}
           ${sent && a.kind==='gmail_draft' && a.receipt.message_id?'<small>Gmail message ID · '+esc(a.receipt.message_id)+'</small>':''}
           ${a.kind==='slack' && a.via==='codex_apps' && a.status==='preview'?'<p>Slack may append “Sent using ChatGPT” to this message.</p>':''}
           ${sent && a.receipt.attribution?'<p>Slack appended “'+esc(a.receipt.attribution)+'”.</p>':''}

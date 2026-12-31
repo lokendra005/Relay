@@ -20,12 +20,14 @@ class _Config(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     claude: bool = False  # Explicitly authorize the service account's local Claude CLI.
     claude_key: SecretStr | None = None
+    codex: bool = False
     codex_key: SecretStr | None = None
     openai_key: SecretStr | None = None
 
     def enabled(self):
         ids = ["local"]
-        if self.codex_key:
+        codex_cli = self.codex and self.codex_key is None and shutil.which("codex") and os.access(_SEATBELT, os.X_OK)
+        if codex_cli or (self.codex_key and not self.codex):
             ids.append("codex")
         use_cli = self.claude and self.claude_key is None and shutil.which("claude")
         if use_cli or (self.claude_key and not self.claude):
@@ -53,6 +55,73 @@ def _config(root):
 def available(root: Path | None) -> list[str]:
     """Report configured choices without probing external accounts or returning secrets."""
     return _config(root).enabled()
+
+
+# Only enable CLI versions whose outgoing request passes the no-tools integration test.
+_CODEX_VERSION = "codex-cli 0.153.4"
+_CODEX_MODEL = "gpt-5.6-luna"
+_SEATBELT = "/usr/bin/sandbox-exec"
+# --ignore-user-config still reads the user's global AGENTS.md.
+_PROFILE = r'(version 1) (allow default) (deny file-read* (regex #"/AGENTS(\.override)?\.md$"))'
+
+
+def _codex_cli(instruction, payload):
+    binary = shutil.which("codex")
+    if not binary:
+        raise ValueError
+    env = {k: os.environ[k] for k in ("HOME", "USER", "PATH", "LANG") if k in os.environ}
+    with TemporaryDirectory() as cwd:
+        def run(argv, *, home=cwd, data=None):
+            return subprocess.run(argv, cwd=cwd, env=dict(env, HOME=home), input=data,
+                                  encoding="utf-8", stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  check=True, timeout=90 if data else 10).stdout
+
+        if run([binary, "--version"]).strip() != _CODEX_VERSION:
+            raise ValueError
+        status = subprocess.run([binary, "login", "status"], cwd=cwd, env=env, capture_output=True,
+                                encoding="utf-8", timeout=10, check=True)
+        if status.stderr.strip() != "Logged in using ChatGPT":
+            raise ValueError
+        # Model catalogs can add tools even when their CLI feature flags are off.
+        catalog = json.loads(run([binary, "debug", "models", "--bundled"]))
+        model, = [m for m in catalog["models"] if m["slug"] == _CODEX_MODEL]
+        model.update(shell_type="disabled", apply_patch_tool_type=None, supports_search_tool=False,
+                     tool_mode="default", experimental_supported_tools=[], node_repl_disabled=True,
+                     multi_agent_version=None)
+        path = Path(cwd) / "models.json"
+        path.write_text(json.dumps({"models": [model]}))
+        argv = [_SEATBELT, "-p", _PROFILE, binary, "-a", "never", "exec", "--strict-config",
+                "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+                "--skip-git-repo-check", "--json", "--model", _CODEX_MODEL]
+        for flag in ("shell_tool unified_exec hooks apps browser_use computer_use image_generation "
+                     "multi_agent plugins remote_plugin skill_search sleep_tool tool_suggest "
+                     "shell_snapshot view_image code_mode_host goals workspace_dependencies").split():
+            argv.extend(["--disable", flag])
+        for option in ('web_search="disabled"', 'history.persistence="none"',
+                       'model_reasoning_effort="low"', 'analytics.enabled=false', 'allow_login_shell=false',
+                       'tools.experimental_request_user_input.enabled=false', 'tools.update_plan.enabled=false',
+                       'project_doc_max_bytes=0', 'include_environment_context=false',
+                       'skills.bundled.enabled=false', 'skills.include_instructions=false',
+                       'features.skip_host_skill_discovery=true', 'suppress_unstable_features_warning=true',
+                       'include_apps_instructions=false', 'include_permissions_instructions=false',
+                       'include_collaboration_mode_instructions=false',
+                       'model_catalog_json=' + json.dumps(str(path)),
+                       'developer_instructions=' + json.dumps(instruction)):
+            argv.extend(["-c", option])
+        stdout = run([*argv, "-"], home=env["HOME"], data=payload)
+
+    events = [json.loads(line) for line in stdout.splitlines()]
+    # The OS denial above is reported as a pre-turn CLI warning.
+    thread, *warnings, start, completed, end = events
+    for warning in warnings:
+        if (warning["type"] != "item.completed" or warning["item"]["type"] != "error"
+                or not str(warning["item"]["message"]).startswith("Failed to read global AGENTS.md instructions")):
+            raise ValueError
+    if (thread["type"] != "thread.started" or start["type"] != "turn.started"
+            or completed["type"] != "item.completed" or completed["item"]["type"] != "agent_message"
+            or end["type"] != "turn.completed"):
+        raise ValueError
+    return completed["item"]["text"]
 
 
 def _claude_cli(instruction, payload):
@@ -129,6 +198,8 @@ def ask(root: Path | None, provider: str, instruction: str, evidence: dict) -> s
                 answer = _claude_cli(instruction, payload)
             else:
                 answer = _anthropic(config.claude_key.get_secret_value(), instruction, payload)
+        elif provider == "codex" and config.codex:
+            answer = _codex_cli(instruction, payload)
         else:
             key = config.codex_key if provider == "codex" else config.openai_key
             answer = _openai(provider, key.get_secret_value(), instruction, payload)

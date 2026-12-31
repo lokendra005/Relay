@@ -335,7 +335,7 @@ def _workspace_app(root):
 
     from workroom.journal import AtCapacity
     from workroom.routes import routes, owner, principal, preflight
-    from workroom import actions
+    from workroom import actions, sources
 
     @app.exception_handler(AtCapacity)
     async def full_queue(request, exc):
@@ -343,4 +343,5 @@ def _workspace_app(root):
 
     app.include_router(routes(root))
     app.include_router(actions.routes(root, principal, preflight))
+    app.include_router(sources.routes(root, principal))
     return app

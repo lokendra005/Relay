@@ -169,6 +169,7 @@ function general(form){
   form.classList.add("builder")
   attachContext(form)
   repoSource(form)
+  if(isOwner)importContext(form)
   previousWork(form).catch(error)
   templates(form)
   const brief=form.elements.brief, context=form.elements.context
@@ -246,7 +247,7 @@ function compose(channel){
 function sales(form){
   $('h1',page).textContent='Research prospects'
   form.innerHTML=`
-    <label>Opening paragraph<textarea required minlength="5" maxlength="900" name="brief" rows="3" placeholder="Introduce your product in your own words. Knotlane will add a question for each team."></textarea></label>
+    <label>Opening paragraph<textarea required minlength="5" maxlength="900" name="brief" rows="3" placeholder="Introduce your product in your own words. Knotshift will add a question for each team."></textarea></label>
     <label>Public GitHub source<select name="mode"><option value="accounts">Known organizations</option><option value="topic">Discover by project topic</option></select></label>
     <label id="known">Organization handles<input name="accounts" placeholder="supabase, posthog" maxlength="220"></label>
     <div id="discovery" hidden><label>Project topic<input name="topic" placeholder="developer-tools" maxlength="50"></label>
@@ -299,7 +300,7 @@ function procurement(form){
     <div id="quotes"></div>
     <div class="bar"><button id="quote" type="button">+ Quote</button><button id="example" type="button">Load example</button>
     <button type="submit" class="action">Check offers →</button></div>
-    <p><small>Use all-in prices. Knotlane checks the local supplier register and never places orders.</small></p>`
+    <p><small>Use all-in prices. Knotshift checks the local supplier register and never places orders.</small></p>`
   const f=form.elements
   $('#quote').onclick=()=>addQuote()
   $('#example').onclick=()=>{
@@ -629,6 +630,41 @@ function sources(job){
   box.innerHTML='<summary>Inputs and evidence</summary>'+facts+
     '<h3>Original request</h3><pre>'+esc(JSON.stringify(job.inputs,null,2))+'</pre>'
   $('#result').after(box)
+}
+
+function importContext(form){
+  const box=document.createElement('details')
+  box.id='import-source'
+  box.innerHTML=`<summary>Bring in a message or issue</summary>
+    <label>Source<select id="source-service"><option value="github">GitHub issue</option><option value="slack">Slack message</option><option value="gmail">Gmail message</option></select></label>
+    <label><span></span><input maxlength="254" autocomplete="off"></label>
+    <label><span></span><input maxlength="128" autocomplete="off"></label>
+    <button type="button">Load into handoff</button>
+    <p><small>Review and redact the imported text. It will be shared with this workspace when you start a run.</small></p>`
+  $('#kit h3',form).after(box)
+  const service=$('select',box)
+  const [target,id]=box.querySelectorAll('input')
+  const labels={github:['Repository · owner/project','Issue number'],slack:['Channel ID','Message timestamp · ts'],gmail:['Sender email','Gmail API message ID']}
+  service.onchange=()=>{
+    const [who,what]=labels[service.value]
+    target.previousElementSibling.textContent=who
+    id.previousElementSibling.textContent=what
+    target.value=id.value=''
+  }
+  service.onchange()
+  $('button',box).onclick=e=>action(e.currentTarget,async()=>{
+    if(!target.value.trim()||!id.value.trim())throw Error('Enter both source fields first.')
+    const input={service:service.value,target:target.value.trim(),id:id.value.trim()}
+    const item=await api('sources',input)
+    if(!form.isConnected)return
+    const field=form.elements.context
+    const value=[field.value,'[External evidence · '+item.source+']',item.title,item.body].filter(Boolean).join('\n')
+    if(value.length>field.maxLength)throw Error('Shorten the handoff. The combined text would exceed 6,000 characters.')
+    field.value=value
+    box.open=false
+    field.focus()
+    field.setSelectionRange(value.length,value.length)
+  })
 }
 
 function repoSource(form){

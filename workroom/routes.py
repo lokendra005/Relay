@@ -6,6 +6,8 @@ from .settings import Settings
 from .teams import Goal, plan
 from typing import Literal
 from . import knuten
+from .requests import Memory, Decision, Purchase
+from . import purchasing, register
 from .engine import Engine, Request
 from .journal import Journal
 
@@ -51,5 +53,26 @@ def routes(root):
             return knuten.memories(Settings.load(), channel)
         except (OSError, httpx.HTTPError, ValueError, KeyError):
             raise HTTPException(503, "Could not read Knuten. Check your local connection.")
+
+    @api.post("/memory/{channel}", status_code=201)
+    def remember(channel: Literal["sales", "procurement", "general"], item: Memory):
+        try:
+            return {"id": knuten.remember(Settings.load(), channel, item.title, item.summary)}
+        except (OSError, httpx.HTTPError, ValueError, KeyError):
+            raise HTTPException(503, "Could not confirm the entry. Refresh Knuten before retrying.")
+
+    @api.post("/jobs/{key}/decide")
+    def decide(key: str, body: Decision):
+        job = detail(key)
+        if job["status"] != "review":
+            raise HTTPException(409, "This run is not awaiting review.")
+        if job["channel"] == "procurement" and body.approve:
+            try:
+                purchasing.verify(Purchase(**job["inputs"]), register.read(), job["outcome"]["winner"])
+            except (ValueError, OSError):
+                raise HTTPException(409, "Supplier check failed. Refresh the register and recheck quotes.")
+        if not db.decide(key, body.approve, body.reviewer, body.note):
+            raise HTTPException(409, "The draft already has a decision.")
+        return detail(key)
 
     return api

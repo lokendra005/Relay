@@ -22,3 +22,12 @@ def test_discover_companies_once(monkeypatch):
                                              ("Organization", "b"), ("Organization", "C")]]}
     monkeypatch.setattr(github, "get", search)
     assert github.discover("devops") == {"b": "B/repo", "c": "C/repo"}
+
+
+def test_one_sales_source():
+    from workroom.requests import Sales
+    fields = dict(channel="sales", brief="Reach data teams")
+    assert Sales(**fields, accounts=["a", "A", "b"]).accounts == ["a", "b"]
+    for inputs in ({}, {"topic": "ai", "accounts": ["a"]}, {"topic": "ai", "limit": 30}):
+        with pytest.raises(ValueError):
+            Sales(**fields, **inputs)

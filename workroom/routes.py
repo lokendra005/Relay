@@ -1,6 +1,9 @@
 """Desktop API. Included behind the same origin and host checks as Cutover."""
 from fastapi import APIRouter, HTTPException
 
+import httpx
+from .settings import Settings
+from .teams import Goal, plan
 from .engine import Engine, Request
 from .journal import Journal
 
@@ -32,5 +35,12 @@ def routes(root):
         if not db.cancel(key):
             raise HTTPException(409, "This run is no longer active.")
         return detail(key)
+
+    @api.post("/plan")
+    def staff(goal: Goal):
+        try:
+            return plan(Settings.load(), goal)
+        except (OSError, httpx.HTTPError, ValueError, KeyError):
+            raise HTTPException(503, "Planner unavailable. Check the model or assign agents manually.")
 
     return api

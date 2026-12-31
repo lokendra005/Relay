@@ -36,7 +36,8 @@ def test_exact_plain_text_write_and_verify_message_id(draft, terminator):
     labels = ["DRAFT"] if draft else ["SENT", "INBOX"]
     client.call.side_effect = [response, saved(ACTION["body"].replace("\n", "\r\n") + terminator, label_ids=labels)]
     action = dict(ACTION, kind="gmail_draft" if draft else "gmail_send")
-    assert connected_mail.deliver(client, action) == {"id": response["id"], "verified": True, "url": ""}
+    receipt = connected_mail.deliver(client, action)
+    assert receipt == {"id": response["id"], "message_id": ITEM.id, "verified": True, "url": ""}
     assert client.call.call_args_list == [
         call("gmail.create_draft" if draft else "gmail.send_email", from_address=ACTION["account"],
              to=ACTION["target"], subject=ACTION["title"],

@@ -57,7 +57,7 @@ def verify(client, action, ref):
         body += "\n"
     mail.set_payload(body, charset="utf-8")
     _verify_mail(parsed, mail)
-    return {"id": key, "url": "", "verified": True}
+    return {"id": key, "message_id": message_id, "url": "", "verified": True}
 
 
 def source(client, item):

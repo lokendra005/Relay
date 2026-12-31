@@ -67,6 +67,11 @@ async function route(){
   $('#channels').innerHTML=Object.entries(channels).map(([k,name])=>'<a href="#'+k+'" aria-current="'+(channel===k)+'">'+name+'</a>').join('')
   $('#recent').innerHTML=jobs.slice(0,7).map(j=>'<a href="#run/'+j.id+'" aria-current="'+(id===j.id)+'">'+esc(j.brief)+'</a>').join('')||'<small>No runs yet</small>'
   $('#title').textContent='# '+channels[channel]
+  $("#monitor").setAttribute("aria-current",String(key==="monitor"))
+  if(key==="monitor"){
+    $("#channels [aria-current=true]")?.removeAttribute("aria-current")
+    return monitor(jobs,version)
+  }
   if(key==='run' && /^[a-f0-9]{32}$/.test(id)){
     const job=await api('jobs/'+id)
     if(version===view)thread(job)
@@ -377,4 +382,37 @@ async function restore(form,id,loaded){
     if(new FormData(form).getAll('memory').length!==data.memory_ids.length)error(Error('Some memory is unavailable. Review your selection.'))
   }
   form.elements.context.focus()
+}
+
+function monitor(jobs,version){
+  $('#title').textContent='All activity'
+  page.innerHTML=`<h1>Team activity</h1>
+    <p class="intro">Track specialists across channels and pick up work that needs your input.</p>
+    <div class="bar launch">${Object.entries(channels).map(([key,label])=>'<a href="#'+key+'">+ '+label+'</a>').join('')}</div>
+    <div id="overview"></div>`
+  function render(list){
+    const root=$('#overview')
+    const groups=[
+      ['In progress',['running','queued']],
+      ['Needs attention',['blocked','failed']],
+      ['Ready for review',['review']],
+      ['Closed',['approved','rejected','cancelled']]
+    ]
+    root.innerHTML=groups.map(([label,states])=>{
+      const rows=list.filter(j=>states.includes(j.status))
+      return rows.length?'<h3>'+label+' · '+rows.length+'</h3>'+rows.map(row).join(''):''
+    }).join('')||'<p>No runs yet. Choose a channel above to start.</p>'
+  }
+  async function refresh(){
+    if(version!==view)return
+    try{
+      if(!document.hidden){
+        const next=await api('jobs')
+        if(version===view)render(next)
+      }
+    }catch(e){error(e)}
+    if(version===view)setTimeout(refresh,4000)
+  }
+  render(jobs)
+  setTimeout(refresh,4000)
 }

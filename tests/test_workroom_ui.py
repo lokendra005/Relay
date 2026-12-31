@@ -1,4 +1,5 @@
 """Exercise the real desktop app with isolated connections and a deterministic local worker."""
+from contextlib import nullcontext
 from uuid import uuid4
 
 from workspace_login import browser_login
@@ -57,8 +58,13 @@ def test_mobile_delegation_and_revision(page):
 def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     (tmp_path / "suppliers.csv").write_text(
         "vendor,name,purchasing\nV01,Aster Tools,yes\nV02,Aster Services,no\nV03,Harbor Supply,yes\n")
-    monkeypatch.setattr("workroom.model.generate", lambda *a: "Confirm availability.")
-    policy = dict(id="internal", title="Buyer record", summary="Required text: PO-651\nForbidden text: internal only")
+    notes = "Confirm availability. Can the buyer verify an approved supplier, a valid quote and an independent budget check?"
+    monkeypatch.setattr("workroom.model.generate", lambda *a: notes)
+    monkeypatch.setattr("workroom.connectors.connect", lambda *a: nullcontext((None, "Test account")))
+    policy = dict(id="internal", title="Buyer record", summary=(
+        "Required text: PO-651\nRequired text: RFQ-87\nForbidden text: internal only\n"
+        "Require an approved supplier, a valid quote and an independent budget check. "
+        "Purchase requests must stay in draft until the operator reviews them."))
     monkeypatch.setattr("workroom.knuten.memories", lambda *a: [policy])
     page.click('[href="#procurement"]')
     page.click("#example")
@@ -78,33 +84,45 @@ def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     page.get_by_text("Approved by reviewer@example.org").wait_for()
     form = page.locator(".proposal")
     assert form.locator("[name=kind]").input_value() == "slack"
-    assert form.locator("code").all_inner_texts() == ["PO-651", "internal only"]
-    assert page.locator(".decisions code").all_inner_texts() == ["PO-651", "internal only"]
-    assert "internal only" not in form.locator("[name=body]").input_value()
-    assert "Confirm availability." not in form.locator("[name=body]").input_value()
+    assert form.locator("code").all_inner_texts() == ["PO-651", "RFQ-87", "internal only"]
+    assert page.locator(".decisions code").all_inner_texts() == ["PO-651", "RFQ-87", "internal only"]
     assert form.locator("[name=target]").input_value() == ""
     assert form.locator("[name=title]").is_disabled()
-    assert form.locator("[name=body]").input_value() == (
-        "Source 15 calibrated tool kits for assembly.\n"
-        "Recommend Aster Tools (V01) at ₹45,000.00 with delivery in 6 days.\n"
-        "Budget ₹50,000.00 · ₹5,000.00 remaining\n"
-        "No order placed or funds reserved."
+    body = form.locator("[name=body]").input_value()
+    assert body == (
+        "Draft purchase request awaiting operator review.\n"
+        "PO-651\nRFQ-87\n"
+        "We recommend Aster Tools (V01) at ₹45,000.00 with delivery in 6 days.\n"
+        "Budget ₹50,000.00 · ₹5,000.00 would remain.\n"
+        "No order placed or funds reserved.\n\n"
+        "Is this an approved supplier?\n"
+        "Do we have a valid quote?\n"
+        "Has an independent budget check been completed?"
     )
+    # Exercise the actual preview preflight without creating any external action.
+    form.locator("[name=target]").fill("C12345")
+    form.locator("[type=submit]").click()
+    assert page.locator(".receipt pre").text_content() == body
+    assert page.locator(".receipt .state").text_content() == "preview"
+    form.locator("[name=kind]").select_option("gmail_draft")
+    assert form.locator("[name=title]").input_value() == "Draft purchase request for review"
+    assert form.locator("[name=target]").input_value() == ""
 
 
 @pytest.mark.parametrize("approve", [False, True])
 def test_sales_draft_requires_approval_before_export_or_delivery(page, monkeypatch, approve):
     unsafe = '<img src=x onerror="alert(1)">'
     monkeypatch.setattr("workroom.github.organization", lambda name: {
-        "name": unsafe, "handle": name, "description": "Test", "source": "https://github.com/" + name})
+        "name": unsafe if name.lower() == "acme" else "Harbor", "handle": name,
+        "description": "Test", "source": "https://github.com/" + name})
     monkeypatch.setattr("workroom.model.generate", lambda *args: "How does onboarding work?")
     page.click('[href="#sales"]')
     page.wait_for_selector("[name=accounts]")
     page.fill('[name=brief]', "We build team tools.")
-    page.fill('[name=accounts]', "Acme, acme")
+    page.fill('[name=accounts]', "Acme, acme, Harbor")
     page.click('#compose [type=submit]')
     page.wait_for_selector("#decision form")
-    assert page.locator('#result article').count() == 1
+    assert page.locator('#result article').count() == 2
     assert unsafe in page.inner_text('#result')
     assert not page.locator('#result img').count()
     assert page.input_value("[name=reviewer]") == "reviewer@example.org"
@@ -118,7 +136,15 @@ def test_sales_draft_requires_approval_before_export_or_delivery(page, monkeypat
     form = page.locator(".proposal")
     assert form.locator("[name=kind]").input_value() == "gmail_draft"
     assert form.locator("[name=target]").input_value() == ""
-    assert form.locator("[name=body]").input_value() == page.inner_text("#result .copy")
+    drafts = page.locator("#result .copy").all_inner_texts()
+    assert form.locator("[name=body]").input_value() == drafts[0]
+    assert form.locator("[name=title]").input_value() == "A question about your team’s workflow"
+    form.locator("[name=title]").fill("Private note for the first recipient")
+    form.locator("[name=target]").fill("first@example.org")
+    form.get_by_label("Load draft").select_option(index=1)
+    assert form.locator("[name=body]").input_value() == drafts[1]
+    assert form.locator("[name=target]").input_value() == ""
+    assert form.locator("[name=title]").input_value() == "A question about your team’s workflow"
 
 
 def test_numeric_draft_can_be_checked_against_the_original_handoff(page, monkeypatch):
@@ -183,6 +209,8 @@ def test_knuten_check_and_missing_selection_on_revision(page, monkeypatch):
     assert "Returns" not in page.inner_text(".decisions")
     page.click('#decision [value="yes"]')
     page.wait_for_selector(".proposal")
+    assert page.input_value(".proposal [name=title]") == "Project update"
+    assert page.input_value(".proposal [name=body]") == "Confirm the delivery date."
     assert "Local policy checks" in page.inner_text(".policy summary")
     revised = page.url.split("/")[-1]
     page.click(".back")

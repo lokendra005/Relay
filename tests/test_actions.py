@@ -268,6 +268,29 @@ def test_required_review_cannot_be_supplied_only_in_subject(tmp_path, actor, pro
     assert web.get(url).json() == [] and not provider.writes
 
 
+def test_sales_preview_uses_only_the_greeted_prospect_and_original_introduction(tmp_path, actor, provider, monkeypatch):
+    monkeypatch.setattr("workroom.actions.Settings.load", lambda: None)
+    monkeypatch.setattr("workroom.policy.generate", lambda *_a, **_k: pytest.fail("No ungrounded classifier"))
+    db = Journal(tmp_path)
+    intro = "We help teams review work."
+    key = db.create("sales", intro, {})
+    db.start(key)
+    db.record(key, "Knuten", "Loaded", [dict(id="a", summary="Use only verified public information.")])
+    profiles = [dict(name=name, description=desc, source="https://github.com/" + name)
+                for name, desc in [("Alpha", "Open source"), ("Beta", "20 reviewers")]]
+    db.finish(key, "review", dict(drafts=[dict(profile=p, draft="Reviewed") for p in profiles]))
+    db.decide(key, True, "Owner", "Checked")
+    web = client(tmp_path, actor, lambda job: [])
+    url = API + "/jobs/" + key
+    body = f"Hi Beta team,\n\n{intro}\n\nHow do your 20 reviewers manage changes?"
+    action = EMAIL | dict(kind="gmail_draft", title="A question about your team’s workflow", body=body)
+    for edit in [dict(title="Since your acquisition"), dict(body=body.replace("Beta", "Alpha")),
+                 dict(body=body.replace("Beta", "Unknown")), dict(body=body.replace("20", "100")),
+                 dict(body=body.replace(intro, "We are your partners.")), dict(body=body.replace("20", "Acme"))]:
+        assert web.post(url, json=action | edit).status_code == 409
+    assert web.post(url, json=action).status_code == 200 and not provider.writes
+
+
 def test_csv_edit_cannot_change_total_in_preview_or_legacy_dispatch(tmp_path, actor, web, provider):
     from workroom.columns import totals
     from workroom.routes import preflight

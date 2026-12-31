@@ -112,9 +112,14 @@ def routes(root, principal, preflight=None):
                 decisions = next((s["detail"] for s in job["steps"] if s["actor"] == "Knuten"), [])
                 if decisions:
                     settings = Settings.load()
+                    context = {}
+                    if job["channel"] == "sales":
+                        profiles = [d["profile"] for d in job["outcome"]["drafts"]
+                                    if body.startswith(f"Hi {d['profile']['name']} team,\n\n")]
+                        context = dict(profile=profiles[0] if len(profiles) == 1 else {}, brief=job["brief"])
                     # A subject can contradict the body, but cannot supply a missing obligation.
                     for text in ([title + "\n" + body, body] if title else [body]):
-                        checks = policy.screen(settings, decisions, text, "Message", job["channel"])
+                        checks = policy.screen(settings, decisions, text, "Message", job["channel"], **context)
                         failures = policy.issues(checks)
                         if failures:
                             raise HTTPException(409, failures[0] + ". Revise the message.")

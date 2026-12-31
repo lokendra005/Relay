@@ -72,3 +72,23 @@ def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     assert data["status"] == "draft" and data["supplier"] == "V01"
     page.reload()
     page.get_by_text("Approved by Test operator").wait_for()
+
+
+def test_sales_reviewer_can_reject_and_no_exports_appear(page, monkeypatch):
+    unsafe = '<img src=x onerror="alert(1)">'
+    monkeypatch.setattr("workroom.github.organization", lambda name: {
+        "name": unsafe, "handle": name, "description": "Test", "source": "https://github.com/" + name})
+    monkeypatch.setattr("workroom.model.generate", lambda *args: "How does onboarding work?")
+    page.click('[href="#sales"]')
+    page.wait_for_selector("[name=accounts]")
+    page.fill('[name=brief]', "We build team tools.")
+    page.fill('[name=accounts]', "Acme, acme")
+    page.click('#compose [type=submit]')
+    page.wait_for_selector("#decision form")
+    assert page.locator('#result article').count() == 1
+    assert unsafe in page.inner_text('#result')
+    assert not page.locator('#result img').count()
+    page.fill("[name=reviewer]", "Test operator")
+    page.click('[value="no"]')
+    page.wait_for_selector('.state.rejected')
+    assert not page.locator('a[href$="/prospects"],a[href$="/emails"]').count()

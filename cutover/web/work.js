@@ -117,14 +117,17 @@ function general(form){
   form.innerHTML=`
     <label>Goal<textarea name="brief" required minlength="5" maxlength="900" rows="3" placeholder="Review our incident timeline and draft an action plan."></textarea></label>
     <label>Knowledge handoff<textarea name="context" rows="4" maxlength="6000" placeholder="Paste the facts, documents, constraints and acceptance criteria your team should use."></textarea></label>
+    <aside id="kit"><h3>Team resources</h3>
     <details><summary>Calculate a CSV total</summary>
       <label>Column name<input name="total_column" maxlength="80" placeholder="amount"></label>
       <small>Use only CSV in the handoff. Enter the exact column header for a decimal sum.</small>
     </details>
-    <div class="bar"><button type="button" id="plan">Suggest a team</button><button type="button" id="add">+ Add agent</button></div>
+    </aside>
+    <div class="bar"><button class="action" type="button" id="plan">Suggest a team</button><button type="button" id="add">+ Add agent</button></div>
     <div id="team"></div>
     <label>Execution<select name="order"><option value="parallel">Parallel · Independent assignments</option><option value="sequential">In order · Pass each answer to the next agent</option></select></label>
     <div class="bar"><small>Up to four specialists · Runs locally</small><button class="action" type="submit">Start run →</button></div>`
+  form.classList.add("builder")
   attachContext(form)
   repoSource(form)
   previousWork(form).catch(error)
@@ -350,7 +353,8 @@ async function memory(form,channel){
   const box=document.createElement('details')
   box.className='knowledge'
   box.innerHTML='<summary>Knuten memory</summary><div class="records">Loading…</div>'
-  form.prepend(box)
+  if(channel==='general')$('#kit h3',form).after(box)
+  else form.prepend(box)
   const area=$('.records',box)
   try{
     const rows=await api('memory/'+channel)
@@ -520,7 +524,7 @@ function templates(form){
     localStorage.setItem(key,JSON.stringify(teams))
     draw()
   })
-  $('#team').before(area)
+  $('#kit').append(area)
   draw()
 }
 
@@ -549,7 +553,7 @@ function sources(job){
 function repoSource(form){
   const box=document.createElement('details')
   box.innerHTML='<summary>Research a public repository</summary><label>GitHub repository<input placeholder="owner/project" maxlength="140"></label><button type="button">Add issue snapshot</button>'
-  form.elements.context.closest('label').after(box)
+  $('#kit h3').after(box)
   $('button',box).onclick=e=>action(e.currentTarget,async()=>{
     const field=form.elements.context
     const repo=await api('research/repository?slug='+encodeURIComponent($('input',box).value))
@@ -584,7 +588,7 @@ async function previousWork(form){
   select.add(new Option('Choose work to append…',''))
   for(const job of completed)select.add(new Option(job.brief.slice(0,90),job.id))
   label.append(select)
-  form.elements.context.closest('label').before(label)
+  $('#kit').append(label)
   select.onchange=async()=>{
     if(!select.value)return
     const id=select.value

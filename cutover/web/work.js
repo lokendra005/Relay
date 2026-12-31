@@ -235,6 +235,7 @@ function controls(job,active){
 function resultView(job){
   const out=job.outcome
   if(out.error)return '<p class="panel failed">'+esc(out.error)+'</p>'
+  if(job.channel==="procurement")return purchaseView(out)
   if(job.channel==="sales")return campaign(out)
   if(job.channel==='general'){
     const issues=out.missing?.map(note=>'<p class="blocked">'+esc(note)+'</p>').join('')||''
@@ -255,4 +256,17 @@ function campaign(out){
       <details><summary>Research note</summary><p>${esc(d.research)}</p></details>
       <h3>Unsent draft</h3><div class="copy">${esc(d.draft)}</div></article>`
   }).join('')
+}
+
+function purchaseView(out){
+  let heading='<h2>No eligible supplier</h2>'
+  if(out.winner)heading=`<h3>Recommended offer</h3><h2>${esc(out.winner.name)} · ${rupees(out.winner.amount)}</h2>
+    <p>${rupees(out.remaining_paise)} under budget. No funds reserved.</p>`
+  return `<div class="panel">${heading}
+    <h3>Quote checks</h3>${out.quotes.map(q=>`<div class="offer">
+    <b>${esc(q.name)} · ${esc(q.vendor)}</b>
+    <p>${rupees(q.amount)} · ${q.lead_days} days</p>
+    <small class="${q.issues.length?'blocked':'state'}">${esc(q.issues.join(' · ')||'Eligible')}</small>
+    </div>`).join('')}
+    ${out.notes?'<h3>Buyer checklist</h3><div class="copy">'+esc(out.notes)+'</div>':''}</div>`
 }

@@ -4,6 +4,8 @@ import io
 import re
 from decimal import Decimal
 
+from .channels import TEAM_CHANNELS
+
 
 def totals(source: str, column: str):
     try:
@@ -86,7 +88,7 @@ def check_summary(summary, calculation, source, *, title=""):
 
 def release_issues(job, body=None, title=""):
     """Recompute the original CSV and check stored and outgoing drafts without calling a provider."""
-    if job["channel"] != "general":
+    if job["channel"] not in TEAM_CHANNELS:
         return []
     inputs, outcome = job["inputs"], job["outcome"]
     column = inputs.get("total_column")

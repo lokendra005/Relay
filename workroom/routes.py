@@ -1,13 +1,13 @@
 """Desktop API behind the same origin and host checks as Cutover."""
 import subprocess
 from contextvars import copy_context
-from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, Request as HTTPRequest
 
 from contracts import digest
 from . import providers, erp, exports, knuten, policy, purchasing, register
+from .channels import Channel, STARTERS, TEAM_CHANNELS
 from .columns import release_issues
 from .requests import General
 from .engine import Engine, Request, inputs
@@ -17,7 +17,7 @@ from .model import ENDPOINT
 from .requests import Decision, Memory, Purchase
 from .settings import Settings
 from .teams import Goal, plan
-from .requirements import check_outputs, draft_target, forbidden_text, length_issue, required_text, violations
+from .requirements import approval_issue, check_outputs, draft_target, forbidden_text, length_issue, required_text, violations
 
 
 def principal(request: HTTPRequest):
@@ -38,7 +38,7 @@ def preflight(job, *, fields=()):
         except (ValueError, OSError):
             raise HTTPException(409, "Supplier check failed. Refresh the register and recheck quotes.")
     snapshot = next((s["detail"] for s in job["steps"] if s["actor"] == "Knuten"), [])
-    if job["channel"] == "general":
+    if job["channel"] in TEAM_CHANNELS:
         issues = release_issues(job)
         if issues:
             raise HTTPException(409, issues[0])
@@ -50,21 +50,23 @@ def preflight(job, *, fields=()):
                 or any(not isinstance(item, dict) or not isinstance(item.get("id"), str) for item in snapshot)
                 or {item["id"] for item in snapshot} != ids):
             raise HTTPException(409, "Missing decision history. Start a new run.")
-        if not ids:
-            return []
+    if job["channel"] in ("operations", "people"):
+        for _, text in policy.drafts(job["channel"], job["outcome"]):
+            issue = approval_issue(job["channel"], job["inputs"].get("context", ""), text)
+            if issue:
+                raise HTTPException(409, issue)
+    settings = None
+    if snapshot or job["channel"] not in TEAM_CHANNELS:
+        try:
+            settings = Settings.load()
+            current = knuten.memories(settings, job["channel"])
+        except (OSError, ValueError, KeyError, httpx.HTTPError):
+            raise HTTPException(503, "Could not verify the decisions for this run.")
+        matches = all(item in current for item in snapshot) if job["channel"] in TEAM_CHANNELS else snapshot == current
+        if not matches:
+            raise HTTPException(409, "Knuten decisions changed. Review memory and start a fresh run.")
     try:
-        settings = Settings.load()
-        current = knuten.memories(settings, job["channel"])
-    except (OSError, ValueError, KeyError, httpx.HTTPError):
-        raise HTTPException(503, "Could not verify the decisions for this run.")
-    if job["channel"] == "general":
-        matches = all(item in current for item in snapshot)
-    else:
-        matches = snapshot == current
-    if not matches:
-        raise HTTPException(409, "Knuten decisions changed. Review memory and start a fresh run.")
-    try:
-        required = required_text(snapshot)
+        required = required_text(snapshot, job["inputs"].get("must_include", []))
         forbidden = forbidden_text(snapshot)
         if any(violations(field, forbidden) for field in fields):
             raise HTTPException(409, "An export field contains text prohibited by Knuten.")
@@ -84,6 +86,10 @@ def routes(root):
     runner = Engine(db)
     db.recover()
 
+    @api.get("/channels")
+    def channels():
+        return STARTERS
+
     @api.get("/providers")
     def enabled(actor=Depends(principal)):
         return providers.available(root) if actor.role == "owner" else ["local"]
@@ -97,8 +103,8 @@ def routes(root):
                 raise HTTPException(409, "A selected provider is unavailable in this workspace.")
 
     @api.get("/jobs")
-    def jobs(actor=Depends(principal)):
-        return db.jobs(actor.workspace)
+    def jobs(channel: Channel | None = None, approved_only: bool = False, actor=Depends(principal)):
+        return db.jobs(actor.workspace, channel=channel, approved_only=approved_only)
 
     def read(key, action_workspace=None):
         try:
@@ -133,14 +139,14 @@ def routes(root):
             raise HTTPException(503, "Planner unavailable. Check the model or assign agents manually.")
 
     @api.get("/memory/{channel}")
-    def memory(channel: Literal["sales", "procurement", "general"]):
+    def memory(channel: Channel):
         try:
             return knuten.memories(Settings.load(), channel)
         except (OSError, httpx.HTTPError, ValueError, KeyError):
             raise HTTPException(503, "Could not read Knuten. Check your local connection.")
 
     @api.post("/memory/{channel}", status_code=201)
-    def remember(channel: Literal["sales", "procurement", "general"], item: Memory, actor=Depends(owner)):
+    def remember(channel: Channel, item: Memory, actor=Depends(owner)):
         try:
             required_text([item.model_dump()])
         except ValueError as exc:
@@ -252,7 +258,7 @@ def routes(root):
     @api.get("/jobs/{key}/deliverable")
     def deliverable(key: str):
         job = detail(key)
-        if job["channel"] != "general" or job["status"] != "approved":
+        if job["channel"] not in TEAM_CHANNELS or job["status"] != "approved":
             raise HTTPException(409, "Approve the team's work first.")
         preflight(job)
         return exports.deliverable(job)
@@ -285,7 +291,7 @@ def routes(root):
         except (OSError, ValueError, KeyError, TypeError, httpx.HTTPError):
             raise HTTPException(503, "Could not confirm the private Knuten channel.")
         signature = digest([actor.user_id, actor.workspace, target["workspace_id"], target["id"], target["name"], content])
-        return settings, job["channel"], dict(content=content, channel=target["name"], digest=signature)
+        return settings, target["id"], dict(content=content, channel=target["name"], digest=signature)
 
     @api.get("/jobs/{key}/discuss")
     def discussion_preview(key: str, actor=Depends(owner)):
@@ -293,13 +299,13 @@ def routes(root):
 
     @api.post("/jobs/{key}/discuss", status_code=201)
     def discuss(key: str, confirmation: str = Body("", embed=True), actor=Depends(owner)):
-        settings, channel, preview = approval_receipt(key, actor)
+        settings, target_id, preview = approval_receipt(key, actor)
         if confirmation != preview["digest"]:
             raise HTTPException(409, "Confirm the exact receipt and channel before posting.")
         try:
             if not db.claim_discussion(key):
                 raise HTTPException(409, "Already submitted. Check the Knuten channel.")
-            message_id = knuten.post(settings, channel, preview["content"])
+            message_id = knuten.post(settings, target_id, preview["content"])
             db.confirm_discussion(key, message_id)
             return {"id": message_id}
         except (OSError, ValueError, KeyError, httpx.HTTPError):

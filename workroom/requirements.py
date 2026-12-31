@@ -2,6 +2,8 @@
 import re
 import unicodedata
 
+from .channels import TEAM_CHANNELS
+
 
 # Recognize direct identifier instructions, not IDs mentioned in background prose.
 _REFERENCE = re.compile(
@@ -72,8 +74,28 @@ def _rules(decisions):
     return list(dict.fromkeys(required)), list(prohibited.values()), prose
 
 
-def required_text(decisions):
-    return _rules(decisions)[0]
+def required_text(decisions, phrases=()):
+    required, forbidden, _ = _rules(decisions)
+    if any(violations(phrase, forbidden) for phrase in phrases):
+        raise ValueError("The requested wording conflicts with a Knuten prohibition.")
+    return list(dict.fromkeys([*required, *phrases]))
+
+
+def approval_issue(channel, context, draft):
+    """A pending authorization cannot turn into a grant in an agent or an edited message."""
+    if channel not in ("operations", "people"):
+        return
+    pending = (r"\b(?:(?:pending|awaiting) (?:\w+ ){0,3}approval|approval (?:is )?pending|"
+               r"(?:not|no) (?:\w+ ){0,6}(?:approved|authorized|granted|enabled|activated))\b")
+    if not re.search(pending, _fold(context)):
+        return
+    text = re.sub(pending, "", _fold(draft))
+    command = (r"(?:grant|enable|activate) (?:\w+ ){0,2}access" if channel == "people" else
+               r"(?:ship|dispatch|release) (?:the |a )?(?:partial )?(?:shipment|order|goods|stock|units|\d+ units)")
+    text = re.sub(r"\b(?:do not|don't|never|cannot|must not) (?:" + command + r")\b", "", text)
+    if re.search(r"\b(?:approved|authorized|granted|approval (?:was |is )?(?:received|confirmed)|"
+                 r"access (?:(?:is|was|has been) )?(?:active|enabled|activated)|" + command + r")\b", text):
+        return "The source says approval is pending. Remove any authorization or access claim."
 
 
 def forbidden_text(decisions):
@@ -103,7 +125,7 @@ def check_outputs(channel, outcome, required):
     else:
         texts = [a["answer"] for a in outcome.get("agents", [])] + [outcome.get("summary", "")]
     missing = [v for v in required if not texts or any(not present(text, v) for text in texts)]
-    return ["Missing required Knuten text: " + ", ".join(missing)] if missing else []
+    return ["Missing required wording: " + ", ".join(missing)] if missing else []
 
 
 _SENTENCES = "one two three four five six seven eight nine ten".split()
@@ -120,7 +142,7 @@ def sentence_target(goal):
 
 def draft_target(job):
     inputs = job["inputs"]
-    if job["channel"] == "general" and (inputs.get("mode") == "sequential" or len(inputs.get("assignments", [])) == 1):
+    if job["channel"] in TEAM_CHANNELS and (inputs.get("mode") == "sequential" or len(inputs.get("assignments", [])) == 1):
         return sentence_target(job["brief"])
 
 

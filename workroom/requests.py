@@ -2,6 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from .channels import TeamChannel
 from .github import handle
 
 Brief = Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=900)]
@@ -41,12 +42,14 @@ class ApprovedDecision(BaseModel):
 
 class General(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    channel: Literal["general"]
+    channel: TeamChannel
     brief: Brief
     context: str = Field(default="", max_length=6000)
     assignments: list[Assignment] = Field(min_length=1, max_length=4)
     mode: Literal["parallel", "sequential"] = "parallel"
     total_column: str = Field(default="", max_length=80)
+    must_include: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]] = Field(
+        default_factory=list, max_length=10)
     memory_ids: list[str] = Field(default_factory=list, max_length=5)
     remote_consent: bool = Field(default=False, strict=True)
     approved_decisions: list[ApprovedDecision] = Field(default_factory=list, max_length=5)
@@ -57,6 +60,8 @@ class General(BaseModel):
 
     @model_validator(mode="after")
     def validate_consent(self):
+        if any(not phrase.isprintable() for phrase in self.must_include):
+            raise ValueError("Use one printable phrase per line.")
         if self.remote:
             if not self.remote_consent:
                 raise ValueError("Confirm sharing this handoff with the selected providers.")

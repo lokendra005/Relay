@@ -79,19 +79,22 @@ class Journal:
                        (key, channel, brief, now(), json.dumps(inputs), parent))
         return key
 
-    def jobs(self, workspace=None):
+    def jobs(self, workspace=None, *, channel=None, approved_only=False):
         # Aggregate only the visible runs. Never load message bodies into the monitor.
         with self.db() as db:
             rows = db.execute("""
                 WITH recent AS (
-                    SELECT id,channel,brief,status,created,parent FROM jobs ORDER BY created DESC LIMIT 200
+                    SELECT id,channel,brief,status,created,parent FROM jobs
+                    WHERE (:channel IS NULL OR channel=:channel)
+                      AND (:approved_only=0 OR status='approved')
+                    ORDER BY created DESC LIMIT 200
                 )
                 SELECT recent.*,
-                    CASE WHEN a.status='executing' AND a.approved_at < ? THEN 'uncertain'
+                    CASE WHEN a.status='executing' AND a.approved_at < :cutoff THEN 'uncertain'
                          ELSE a.status END AS delivery_status, count(a.id) AS total
-                FROM recent LEFT JOIN actions a ON a.job=recent.id AND a.workspace=?
+                FROM recent LEFT JOIN actions a ON a.job=recent.id AND a.workspace=:workspace
                 GROUP BY recent.id, delivery_status ORDER BY recent.created DESC
-            """, (_claim_cutoff(), workspace))
+            """, dict(channel=channel, approved_only=approved_only, cutoff=_claim_cutoff(), workspace=workspace))
             jobs = {}
             for row in rows:
                 item = dict(row)

@@ -58,7 +58,7 @@ def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     (tmp_path / "suppliers.csv").write_text(
         "vendor,name,purchasing\nV01,Aster Tools,yes\nV02,Aster Services,no\nV03,Harbor Supply,yes\n")
     monkeypatch.setattr("workroom.model.generate", lambda *a: "Confirm availability.")
-    policy = dict(id="internal", title="Buyer record", summary="Required text: PO-651")
+    policy = dict(id="internal", title="Buyer record", summary="Required text: PO-651\nForbidden text: internal only")
     monkeypatch.setattr("workroom.knuten.memories", lambda *a: [policy])
     page.click('[href="#procurement"]')
     page.click("#example")
@@ -78,7 +78,9 @@ def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     page.get_by_text("Approved by reviewer@example.org").wait_for()
     form = page.locator(".proposal")
     assert form.locator("[name=kind]").input_value() == "slack"
-    assert form.locator("code").inner_text() == "PO-651"
+    assert form.locator("code").all_inner_texts() == ["PO-651", "internal only"]
+    assert page.locator(".decisions code").all_inner_texts() == ["PO-651", "internal only"]
+    assert "internal only" not in form.locator("[name=body]").input_value()
     assert "Confirm availability." not in form.locator("[name=body]").input_value()
     assert form.locator("[name=target]").input_value() == ""
     assert form.locator("[name=title]").is_disabled()
@@ -141,6 +143,11 @@ def test_knuten_check_and_missing_selection_on_revision(page, monkeypatch):
     memory = [{"id": "policy", "title": "Returns", "summary": "Required text: R-457\nDo not promise a refund."},
               {"id": "shipping", "title": "Shipping", "summary": "Check the delivery date."}]
     monkeypatch.setattr("workroom.knuten.memories", lambda *a: memory)
+
+    def checked(settings, rules, text, source, channel="general"):
+        return [dict(source=source, rule=r, status="pass", evidence=text) for r in rules]
+
+    monkeypatch.setattr("workroom.policy.review", checked)
     answers = iter(["Order received.", "Order R-457 received."])
     monkeypatch.setattr("workroom.teams.generate", lambda *a, **kw: next(answers))
     page.reload()
@@ -156,7 +163,9 @@ def test_knuten_check_and_missing_selection_on_revision(page, monkeypatch):
     assert page.inner_text(".decisions code") == "R-457"
     assert "Do not promise a refund." in page.inner_text(".decisions")
     assert "Check the delivery date." in page.inner_text(".decisions")
-    assert "Revised" in page.inner_text("#result details summary")
+    assert "Revised" in page.inner_text("#result .contribution summary")
+    page.click(".policy:not([open]) summary")
+    assert "Looks consistent" in page.inner_text(".policy")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     memory.pop(0)
     page.get_by_text("Edit handoff", exact=True).click()
@@ -174,6 +183,7 @@ def test_knuten_check_and_missing_selection_on_revision(page, monkeypatch):
     assert "Returns" not in page.inner_text(".decisions")
     page.click('#decision [value="yes"]')
     page.wait_for_selector(".proposal")
+    assert "Local policy checks" in page.inner_text(".policy summary")
     revised = page.url.split("/")[-1]
     page.click(".back")
     previous = page.get_by_label("Pass in a previously approved deliverable")
@@ -221,3 +231,37 @@ def test_failed_reload_guards_prior_selections_and_blocked_result(page, monkeypa
     assert "K-218" in page.inner_text("#result .blocked")
     assert page.inner_text(".decisions code") == "K-218"
     assert not page.locator("#decision form").count()
+
+
+def test_policy_evidence_links_and_older_runs(page):
+    page.set_viewport_size({"width": 320, "height": 740})
+    key = uuid4().hex
+    rule = "Avoid firm delivery promises."
+    excerpt = "Guaranteed <img src=x> by tomorrow."
+    job = dict(
+        id=key, channel="general", brief="Answer the customer", created="2027-01-01", status="blocked",
+        inputs={}, steps=[dict(actor="Knuten", created="2027-01-01", message="Loaded",
+                              detail=[dict(title="Delivery", summary=rule)])],
+        outcome=dict(agents=[dict(role="Support", task="Draft a reply", agent=1, answer=excerpt)],
+                     missing=["Check the delivery promise."], forbidden_text=["<img src=x>" + "x" * 120],
+                     policy_checks=[dict(source="Support", rule=rule, status="fail", evidence=excerpt),
+                                    dict(source="Support", rule="Check the carrier.", status="uncertain", evidence=""),
+                                    dict(source="Support", rule="Forbidden text: TOMORROW", status="fail",
+                                         evidence="TOMORROW")]))
+    page.route("**/api/work/jobs/" + key, lambda route: route.fulfill(json=job))
+    page.goto(page.url.split("#")[0] + "#run/" + key)
+    checks = page.locator(".policy[open]")
+    assert "Possible conflict · Support" in checks.inner_text()
+    assert "Uncertain" in checks.inner_text()
+    assert checks.inner_text().count("No excerpt available.") == 2
+    assert not page.locator("#result img").count()
+    assert not checks.get_by_text("Reassign this task").count()
+    checks.get_by_role("button", name=rule).click()
+    assert page.inner_text(".decisions mark") == rule
+    checks.get_by_role("button", name=excerpt).click()
+    assert page.inner_text(".contribution[open] mark") == excerpt
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    job["outcome"].pop("policy_checks")
+    page.reload()
+    page.wait_for_selector(".decisions")
+    assert not page.locator(".policy").count()

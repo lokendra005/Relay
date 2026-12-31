@@ -101,6 +101,9 @@ input[type=checkbox]{margin:3px 0;width:18px;height:18px;accent-color:var(--acce
 .decisions h3{margin:16px 0 6px;font:600 15px var(--font-text);text-transform:none;letter-spacing:normal}
 .decisions p{margin-top:6px;font-size:15px}
 .decisions code,.proposal code{display:inline-block;max-width:100%;overflow-wrap:anywhere;white-space:pre-wrap;background:var(--tint);padding:4px 8px;border-radius:6px;margin-bottom:4px}
+.policy{margin-top:16px;padding-bottom:0}
+.policy>div{margin-top:12px;border-left:2px solid var(--line);padding-left:12px}
+.policy button{display:inline;padding:0;min-height:0;border:0;color:var(--accent);text-decoration:underline;text-underline-offset:3px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
 .person details{grid-column:1/-1;border-top:0;font-size:14px;padding:0 0 16px;color:var(--accent)}
 #monitor{margin-top:20px;font-weight:560}
 .launch{margin:22px 0 36px}.launch a{padding:10px 16px;border-radius:9px;text-decoration:none;font-weight:550}

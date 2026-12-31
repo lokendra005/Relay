@@ -152,6 +152,8 @@ export function delivery({api,action,esc,account,error}){
       <label>Title or subject<input name="title" required maxlength="200"></label>
       ${out.required_text?.length?'<p class="wording">Keep this wording in the message body</p>'+
         out.required_text.map(value=>'<code>'+esc(value)+'</code>').join(' '):''}
+      ${out.forbidden_text?.length?'<p class="wording blocked">Keep this wording out of the title and message</p>'+
+        out.forbidden_text.map(value=>'<code>'+esc(value)+'</code>').join(' '):''}
       <label>Message<textarea rows="6" name="body" required maxlength="16000"></textarea></label>
       <button type="submit">Preview action</button>`
     const f=form.elements

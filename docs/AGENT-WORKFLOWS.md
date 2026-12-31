@@ -5,10 +5,28 @@ Start at the [agent workspace](http://127.0.0.1:8765/work). Select the connectio
 ## Give the right knowledge to the right team
 
 1. Choose General and describe the deliverable. In **Knowledge handoff**, paste facts and constraints, attach a small text file, or fetch a public GitHub issue snapshot. Inspect any external content before sharing it. The combined limit is 6,000 characters.
-2. Use **Knuten memory** for relevant, human-authored decisions. Save new guidance below the composer. General shares only the decisions you select. The specialized workflows load recent channel decisions automatically. Model-generated Knuten summaries are excluded.
+2. Use **Knuten memory** for relevant, human-authored decisions. Save new guidance below the composer. General shares up to five decisions you select. Sales and Procurement load all active human decisions in their own channel. Model-generated Knuten summaries are excluded.
 3. Choose **Suggest a team** or add agents manually. Edit each task and give role-specific context under **Specialist handoff**. An agent sees its instructions plus shared evidence. Its output can carry that information into downstream work, so this is not a confidentiality boundary.
-4. Choose parallel execution for independent work or sequential execution for a chain. Parallel drafts keep each specialist’s answer under their role. In a chain, each specialist receives earlier answers. The final specialist writes the draft, so give them the complete deliverable as their task. Check figures against the source before approving. Only explicit CSV calculations use deterministic arithmetic in General.
+4. Choose parallel execution for independent work or sequential execution for a chain. Parallel drafts keep each specialist’s answer under their role. In a chain, each specialist receives the preceding answer and the original handoff. The final specialist writes the draft, so give them the complete deliverable as their task. Check figures against the source before approving. Only explicit CSV calculations use deterministic arithmetic in General.
 5. Choose an enabled provider for each specialist. The default runs locally. Only owners can approve sending a handoff to a remote provider. Select **Start run**. Open **All activity** to switch between running teams, blocked jobs, reviews and closed work. Review the evidence against the source before relying on a model answer. The model can omit facts or invent details.
+
+### Keep a required reference in every draft
+
+Write each exact value on its own line in a Knuten decision. For example, a warranty policy could read
+
+```text
+Required text: K-218
+Required text: technician review
+Do not promise compensation.
+```
+
+Check **Required wording** before approval. Values are case-sensitive and limited to 160 characters per line. Direct instructions such as “Use case reference K-218 in the reply.” also work for simple identifiers. Use the explicit lines for other formats, dates, amounts or phrases. An ID in a background example is not automatically required. Use only wording suitable for the intended audience.
+
+Each General specialist must include the values. A local specialist gets one correction attempt. A missing value or a request for input stops a chain. KaryaTrail never retries a remote draft automatically. Use **Edit handoff** to revise it. Sales checks every draft. Procurement places the wording in the buyer record, separate from checks on the supplier.
+
+The approval, export and delivery checks use the saved decisions and compare them with Knuten. Edited message bodies must retain required wording even if the subject includes it. If a decision changes or disappears, review the current guidance and start a fresh run. The historical record remains available. Oversized handoffs and incomplete decision lists stop processing.
+
+Exact wording cannot establish whether an answer follows a policy. Read the full decisions alongside the draft, especially for prohibitions, exceptions and promises to customers.
 
 ### Three requests to try
 

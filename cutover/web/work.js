@@ -536,7 +536,9 @@ function roster(job){
     const active=['queued','running'].includes(job.status)
     const label={done:'Finished',waiting:'Needs input'}[state]||
       (active?(state==='working'?'Working':'Queued'):(state==='working'?'Interrupted':'Not started'))
-    return '<div class="agent"><b>'+esc(a.role)+'</b><small>'+label+'</small><p>'+esc(a.task)+'</p></div>'
+    const elapsed=step?.detail.elapsed_ms
+    const timing=elapsed===undefined?'':' · '+(elapsed/1000).toFixed(1)+'s'
+    return '<div class="agent"><b>'+esc(a.role)+'</b><small>'+label+timing+'</small><p>'+esc(a.task)+'</p></div>'
   })
   return '<div class="roster">'+agents.join('')+'</div>'
 }

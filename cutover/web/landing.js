@@ -1,16 +1,13 @@
-const mesh = document.querySelector('.mesh');
-for (let i = 0; i < 54; i++) {
-  const curve = document.createElementNS(mesh.namespaceURI, 'path');
-  curve.setAttribute('d', `M-10 ${165+i*12} C${110+i*3} ${-205+i*22} ${350-i*6} ${500+i*10} 620 ${-70+i*12}`);
-  mesh.append(curve);
-}
-
 const preview = document.querySelector('.app-frame');
 const views = preview.querySelectorAll('button');
+const flow = preview.querySelector('.flow');
+const imported = flow.getAttribute('aria-label');
 for (const button of views) {
   button.onclick = () => {
     const approved = button.dataset.view === 'expected';
     preview.classList.toggle('aligned', approved);
+    flow.setAttribute('aria-label', approved ?
+      'Approved map, ₹40,000 each. INV-1042 to Aster Tools (V01), INV-1043 to Aster Services (V02).' : imported);
     for (const option of views) option.setAttribute('aria-pressed', option === button);
     preview.querySelector('.signal').textContent = approved ? '✓' : '!';
     preview.querySelector('.result strong').textContent = approved ?
@@ -18,21 +15,25 @@ for (const button of views) {
   };
 }
 
-const menu = document.querySelector('#menu');
-const links = document.querySelector('#links');
-function toggle(open) {
-  menu.setAttribute('aria-expanded', open);
-  links.classList.toggle('open', open);
-}
-menu.onclick = () => toggle(!links.classList.contains('open'));
-document.addEventListener('click', event => {
-  if (!menu.contains(event.target)) toggle(false);
-});
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && links.classList.contains('open')) {
-    toggle(false);
-    menu.focus();
+const tabs = [...document.querySelectorAll('.steps [role=tab]')];
+function select(tab) {
+  for (const item of tabs) {
+    const active = tab === item;
+    item.setAttribute('aria-selected', active);
+    item.tabIndex = active ? 0 : -1;
+    document.getElementById(item.getAttribute('aria-controls')).hidden = !active;
   }
+}
+tabs.forEach((tab, index) => {
+  tab.onclick = () => select(tab);
+  tab.onkeydown = event => {
+    const next = {ArrowDown:index + 1, ArrowUp:index - 1, Home:0, End:tabs.length - 1}[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const target = tabs[(next + tabs.length) % tabs.length];
+    select(target);
+    target.focus();
+  };
 });
 
 const matrix = document.querySelector('.matrix');

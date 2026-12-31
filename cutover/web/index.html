@@ -1,57 +1,66 @@
 <!doctype html>
-<html class="m-enter" lang="en" data-type="software" data-radius="sharp">
+<html lang="en" data-type="software" data-radius="soft" data-buttons="pill" data-motion="live">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101628">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
-  <title>KaryaTrail Cutover — Invoice checks for ERP migrations</title>
-  <meta name="description" content="Match open invoices to approved suppliers, spot errors that survive a balance check and verify your next ERP import. Runs on your computer.">
-  <meta name="theme-color" content="#f7f8f4">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="KaryaTrail Cutover — Invoice checks for ERP migrations">
+  <title>Invoice checks for ERP migrations · KaryaTrail</title>
+  <meta name="description" content="Check open invoices against approved suppliers and dates before an ERP migration. Try the sample files or review your own exports.">
+  <meta property="og:title" content="KaryaTrail · Invoice checks">
   <meta property="og:description" content="Catch supplier mix-ups even when balances match. Compare exports locally and verify the next import.">
-  <meta property="og:image" content="https://raw.githubusercontent.com/lokendra005/Relay/main/cutover/web/share.jpg">
-  <meta property="og:image:alt" content="Relay shows two ₹40,000 invoices assigned to the wrong suppliers.">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="mark.svg">
-  <link rel="preload" href="fonts/reddit-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="landing.css">
-  <script type="module" src="landing.js"></script>
-  <script type="module" src="assets/moments/moments.js"></script>
+  <link rel="icon" href="/mark.svg">
+  <link rel="preload" as="font" type="font/woff2" href="/fonts/reddit-sans.woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/motion/motion.css">
+  <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/landing.css">
+  <script src="/site.js" defer></script>
+  <script src="/landing.js" defer></script>
+  <script type="module" src="/assets/motion/motion.js"></script>
+  <script type="module" src="/assets/moments/moments.js"></script>
 </head>
 <body>
-  <header class="nav">
-    <a class="skip" href="#main">Skip to content</a>
-    <nav class="wrap" aria-label="Main">
-      <a class="brand" href="#main"><img src="mark.svg" alt="" width="36" height="36">KaryaTrail <span>Cutover</span></a>
-      <div class="links" id="links"><a href="#workflow">Invoice review</a><a href="#rehearsal">Tryton test</a><a href="#pilot">Pilot</a></div>
-      <a class="workspace" href="/review">Open workspace <span aria-hidden="true">↗</span></a>
-      <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="links"><span></span><span></span></button>
-    </nav>
+  <header class="nav nav-cards">
+    <div class="wrap">
+      <a class="skip" href="#main">Skip to content</a>
+      <a href="/" class="logo"><img src="/mark.svg" width="42" height="42" alt="">KaryaTrail</a>
+      <button id="menu" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="links">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg>
+      </button>
+      <nav id="links" class="nav__links" aria-label="Main">
+        <a href="#workflow">Invoice review</a>
+        <a href="#rehearsal">Tryton test</a>
+        <a href="#pilot">Pilot</a>
+      </nav>
+      <a class="btn secondary workspace" href="/review">Open review <span aria-hidden="true">↗</span></a>
+    </div>
   </header>
   <main id="main">
     <section class="hero hero--split" aria-label="Invoice checks for ERP migrations" data-enter>
-      <div class="wrap"><div class="hero-text split"><div class="intro">
-        <div class="kicker"><i></i> Accounts payable</div>
-        <h1>Catch invoice errors before ERP go-live.</h1>
-        <p class="lead">Find bills assigned to the wrong supplier even when balances match.</p>
-        <div class="actions">
-          <a class="btn" href="/review#demo">Try the demo <span aria-hidden="true">→</span></a>
-          <a class="btn quiet" href="/review#new">Check your files</a>
+      <div class="wrap"><div class="hero-text split">
+        <div class="intro">
+          <p class="kicker">Accounts payable</p>
+          <h1>Check invoices <em>before go-live.</em></h1>
+          <p class="lead">Two ₹40,000 invoices can switch suppliers without changing either balance. Check the ERP import before you sign off.</p>
+          <div class="btn-row">
+            <a class="btn primary" href="/review#demo">Try the demo <span aria-hidden="true">↗</span></a>
+            <a class="more" href="/review#new">Check your files <span aria-hidden="true">→</span></a>
+          </div>
+          <p class="note">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+            Runs locally. No ERP credentials needed.
+          </p>
         </div>
-        <p class="note"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>Runs locally. No ERP credentials needed.</p>
-      </div>
-      <div class="stage" aria-label="Interactive invoice example">
-        <svg class="mesh" viewBox="0 0 600 700" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <div class="app-frame">
-          <div class="app-head"><span class="mini"><img src="mark.svg" alt="" width="23" height="23">Supplier check</span><span class="example">Example</span></div>
+        <div class="stage hero__media app-frame" data-ui="invoice" role="group" aria-label="Interactive invoice example">
+          <div class="switch" role="group" aria-label="Compare supplier assignments">
+            <button type="button" aria-pressed="true" data-view="actual">ERP import</button>
+            <button type="button" aria-pressed="false" data-view="expected">Approved map</button>
+          </div>
           <div class="check-body">
-            <div class="readout"><span>Total outstanding</span><strong>₹1,00,000</strong><span class="good">✓ Both balances match</span></div>
-            <div class="switch" role="group" aria-label="Compare supplier assignments">
-              <button aria-pressed="true" data-view="actual">ERP import</button><button aria-pressed="false" data-view="expected">Approved map</button>
-            </div>
-            <div class="flow" id="flow">
+            <div class="readout"><span>Sample ledger · 3 invoices</span><strong>₹1,00,000</strong><span class="good">✓ Both balances match</span></div>
+            <div class="flow-labels"><span>Invoice</span><span>Supplier</span></div>
+            <div class="flow" id="flow" role="img" aria-label="ERP import, ₹40,000 each. INV-1042 to Aster Services (V02), INV-1043 to Aster Tools (V01).">
               <div class="lane"><b>INV-1042</b><small>₹40,000</small></div>
               <div class="lane"><b>Aster Tools</b><small>V01</small></div>
               <div class="lane"><b>INV-1043</b><small>₹40,000</small></div>
@@ -65,66 +74,66 @@
             <div class="result" aria-live="polite"><span class="signal" aria-hidden="true">!</span><strong>2 invoices switched suppliers</strong></div>
           </div>
         </div>
-      </div>
       </div></div>
     </section>
 
-    <section id="workflow" class="band">
-      <div class="wrap">
-        <div class="kicker">Sample files</div>
-        <h2>Invoice review in three steps.</h2>
-        <div class="steps">
-          <article>
-            <div class="files mock" aria-label="Download example inputs">
-              <a href="examples/source.csv" download>Get ledger <span>CSV ↓</span></a>
-              <a href="examples/approved.csv" download>Get supplier map <span>CSV ↓</span></a>
-              <a href="examples/import.csv" download>Get ERP export <span>CSV ↓</span></a>
-            </div>
-            <h3>01 &nbsp; Compare your exports</h3>
-            <p>Check the source count against a separate finance report.</p>
-          </article>
-          <article>
-            <div class="paper mock">
-              <div class="record"><b>INV-1042</b><span>Wrong supplier</span></div>
-              <div class="assignment" role="img" aria-label="Aster Tools. Finance approved V01, but the ERP imported V02.">
-                <b>Aster Tools</b>
-                <svg viewBox="0 0 240 36" preserveAspectRatio="none" aria-hidden="true">
-                  <path d="M120 0v6Q120 17 109 17H65Q54 17 54 28v6"/>
-                  <path d="M120 0v6Q120 17 131 17h44Q186 17 186 28v6"/>
-                </svg>
-                <span>Approved <b>V01</b></span><span>Imported <b>V02</b></span>
-              </div>
-            </div>
-            <h3>02 &nbsp; Trace each exception</h3>
-            <p>Trace mismatches to the original rows.</p>
-          </article>
-          <article>
-            <div class="paper mock">
-              <div class="record"><b>INV-1044</b><span>New issue</span></div>
-              <div class="dates" role="img" aria-label="The invoice due date moved from 28 January to 28 February 2027.">
-                <b>Due date</b>
-                <div><span>Jan 2027</span>28</div>
-                <svg viewBox="0 0 36 24" aria-hidden="true"><path d="M2 12h31m-9-9 9 9-9 9"/></svg>
-                <div><span>Feb 2027</span>28</div>
-              </div>
-            </div>
-            <h3>03 &nbsp; Verify the corrections</h3>
-            <p>Recheck the next import before sign-off.</p>
-          </article>
+    <section id="workflow" class="light">
+      <div class="wrap pair">
+        <div class="guide">
+          <h2>Invoice review in three steps</h2>
+          <div class="steps" role="tablist" aria-label="Invoice review steps" aria-orientation="vertical">
+            <button type="button" role="tab" id="compare" aria-selected="true" aria-controls="files">
+              <span>01</span>Compare your exports
+            </button>
+            <button type="button" role="tab" id="trace" aria-selected="false" aria-controls="supplier" tabindex="-1">
+              <span>02</span>Trace the supplier swap
+            </button>
+            <button type="button" role="tab" id="verify" aria-selected="false" aria-controls="correction" tabindex="-1">
+              <span>03</span>Verify the corrections
+            </button>
+          </div>
         </div>
-        <a class="text-link" href="/api/reviews/sample/2/packet" download>Download the sample review <span aria-hidden="true">↓</span></a>
+        <div class="evidence">
+          <div class="paper files" id="files" role="tabpanel" aria-labelledby="compare" tabindex="0">
+            <small>Sample files</small>
+            <h3>Start with three CSVs</h3>
+            <p>Match invoices across both ledgers using the supplier IDs approved by finance.</p>
+            <a href="examples/source.csv" download>Source ledger <span>CSV ↓</span></a>
+            <a href="examples/approved.csv" download>Approved supplier map <span>CSV ↓</span></a>
+            <a href="examples/import.csv" download>ERP export <span>CSV ↓</span></a>
+          </div>
+          <div class="paper" id="supplier" role="tabpanel" aria-labelledby="trace" tabindex="0" hidden>
+            <small>First import · INV-1042</small>
+            <h3>Right amount, wrong supplier</h3>
+            <p>Both invoices are for ₹40,000. The ERP assigned each one to the other supplier.</p>
+            <dl class="comparison">
+              <div><dt>Approved</dt><dd>Aster Tools <b>V01</b></dd></div>
+              <div><dt>Imported</dt><dd>Aster Services <b>V02</b></dd></div>
+            </dl>
+          </div>
+          <div class="paper" id="correction" role="tabpanel" aria-labelledby="verify" tabindex="0" hidden>
+            <small>Recheck · INV-1044</small>
+            <h3>A due date moved</h3>
+            <p>The second import fixed both suppliers but pushed one payment back a month.</p>
+            <dl class="comparison">
+              <div><dt>Source ledger</dt><dd>28 Jan 2027</dd></div>
+              <div><dt>Revised import</dt><dd>28 Feb 2027</dd></div>
+            </dl>
+          </div>
+        </div>
+        <a class="text-link" href="/api/reviews/sample/2/packet" download>Download sample report <span>ZIP ↓</span></a>
       </div>
     </section>
 
     <section id="rehearsal" class="proof">
       <div class="wrap pair">
         <div>
-          <div class="kicker">64 invoices · 23 suppliers</div>
-          <h2>An invoice swap in our Tryton test.</h2>
-          <p>We swapped two £1,170 bills. Every supplier balance matched.</p>
+          <div class="kicker">ERP rehearsal</div>
+          <h2>A Tryton test with 64 invoices</h2>
+          <p>We swapped two £1,170 bills between suppliers. All 23 balances still matched. Follow the three imports to see what changed.</p>
           <p class="source">Based on a <a href="https://www.southkesteven.gov.uk/sites/default/files/2024-04/%C2%A3250%20Report.pdf">public council ledger</a>. Simulated balances, dates, mappings and errors.</p>
         </div>
-        <div class="runs mock">
+        <div class="runs" data-ui="rehearsal">
           <div class="run-title">Test ledger · £210,078.30</div>
           <div class="matrix" role="img" aria-label="62 matching invoices, 2 exceptions"></div>
           <div class="legend">One square per bill. <strong>2 exceptions</strong></div>
@@ -144,11 +153,11 @@
       </div>
     </section>
 
-    <section id="pilot"><div class="wrap pair">
+    <section id="pilot" class="light"><div class="wrap pair">
       <div>
         <div class="kicker">Pilot pricing</div>
-        <h2 data-moment="liquid-type" data-moment-opts='{"strength":0.35}'>Plan your ERP pilot.</h2>
-        <p>Test KaryaTrail with redacted files.</p>
+        <h2 data-moment="liquid-type" data-moment-opts='{"strength":0.35}'>Plan your ERP pilot</h2>
+        <p>Try a first review and a recheck using redacted exports from one company.</p>
         <div class="offer">
           <p class="price"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
             <path d="M7 3h22v30l-6-3-5 3-5-3-6 3zM13 11h10m-10 6h10m-10 6h5"/>
@@ -159,10 +168,10 @@
             <div><dt>Limit</dt><dd>10,000 invoices</dd></div>
           </dl>
         </div>
-        <div class="actions">
-          <a class="btn" href="/review#demo">Try the demo <span aria-hidden="true">→</span></a>
-          <a class="btn quiet" href="/review#new">Check your files</a>
-        </div>
+        <div class="btn-row">
+            <a class="btn primary" href="/review#demo">Try the demo <span aria-hidden="true">↗</span></a>
+            <a class="more" href="/review#new">Check your files <span aria-hidden="true">→</span></a>
+          </div>
       </div>
       <div class="faq">
         <details open><summary>Required files?</summary>
@@ -179,5 +188,6 @@
     </div>
     </section>
   </main>
+  <!-- site-footer -->
 </body>
 </html>

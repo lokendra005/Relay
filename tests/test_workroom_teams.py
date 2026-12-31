@@ -115,3 +115,12 @@ def test_worker_sees_verified_sum(monkeypatch):
     state, result = teams.run(None, req, [], lambda *a: None)
     assert data == ["0.30", "0.30"]
     assert result["calculation"]["sum"] == "0.30"
+
+
+def test_warranty_draft_missing_recipient_is_flagged(monkeypatch):
+    from workroom import teams
+    req = General(channel="general", brief="Prepare warranty escalation",
+                  assignments=[dict(role="Support", task="Check policy")])
+    monkeypatch.setattr(teams, "generate", lambda *args: "Hello [Customer Name], case K-218.")
+    state, result = teams.run(None, req, [], lambda *a: None)
+    assert state == "blocked" and result["missing"] == ["[Customer Name]"]

@@ -1,5 +1,13 @@
 # Relay
 
+## Cutover · Verify open invoices before go-live
+
+Two invoices can land under the wrong suppliers while every balance still matches. Run **Relay Cutover** to catch those swaps, inspect the evidence and check a corrected export for new errors. Everything runs locally.
+
+On macOS use **Start Relay.command**, or run `python -m cutover` after installing requirements. Open [Relay Cutover](http://127.0.0.1:8765/) and try the three-run example. See the [operator guide and example files](docs/CUTOVER.md). Use **Stop Relay.command** to stop the Mac launcher.
+
+## ContextCon agent sandbox
+
 Relay sits between a company's AI agents and the business systems they change. It checks whether the business outcome is actually right, traces a wrong outcome back to the decision that caused it, and recovers only the affected records after a person approves.
 
 ContextCon Build, Bengaluru, 19 Dec 2026. Judging answers are in `SUBMISSION.md`.

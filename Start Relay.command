@@ -1,0 +1,31 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h}"
+url=http://127.0.0.1:8765/
+ready() { curl -fsS --max-time 2 "${url}api/reviews/sample/1" 2>/dev/null | grep -q '"id":"sample"'; }
+if ! ready; then
+  if [[ ! -x .venv/bin/python ]]; then
+    python3 -m venv .venv
+    .venv/bin/python -m pip install 'fastapi>=0.110' 'uvicorn>=0.29' 'pydantic>=2.6'
+  fi
+  mkdir -p data
+  pid=$(.venv/bin/python - <<'PYTHON'
+import subprocess, sys
+with open("data/cutover.log", "w") as log:
+    proc = subprocess.Popen([sys.executable, "-m", "cutover"], start_new_session=True,
+                            stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+    print(proc.pid)
+PYTHON
+)
+  for i in {1..50}; do
+    if ready; then break; fi
+    sleep .2
+  done
+  if ! ready || ! kill -0 $pid 2>/dev/null; then
+    cat data/cutover.log
+    exit 1
+  fi
+  echo "$pid" > data/cutover.pid
+fi
+echo "Relay is running at $url"
+open "$url"

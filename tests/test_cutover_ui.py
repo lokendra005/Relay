@@ -1,0 +1,95 @@
+"""Exercise the actual CSV chooser, evidence packet and human review."""
+import socket
+import threading
+import time
+
+import pytest
+import uvicorn
+
+from cutover.app import WEB, create_app
+
+pw = pytest.importorskip("playwright.sync_api")
+
+
+@pytest.fixture
+def review_server(tmp_path):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(uvicorn.Config(create_app(tmp_path), log_level="error"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets":[sock]}, daemon=True)
+        thread.start()
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(.05)
+        try:
+            yield f"http://127.0.0.1:{sock.getsockname()[1]}"
+        finally:
+            server.should_exit = True
+            thread.join(5)
+
+
+def test_review_flow(review_server, tmp_path):
+    with pw.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except pw.Error as exc:
+            pytest.skip(f"Chromium unavailable: {exc}")
+        pg = browser.new_page()
+        pg.set_default_timeout(4500)
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.goto(review_server)
+        pg.wait_for_selector(".diagram")
+        for width in (1440, 1024, 768, 390):
+            pg.set_viewport_size({"width":width, "height":900})
+            assert pg.evaluate("document.body.scrollWidth") == width
+        pg.click(".diagram")
+        pg.click("[data-action=related]")
+        assert pg.inner_text("#dialog-title") == "INV-1043"
+        pg.keyboard.press("Escape")
+        pg.click("[data-action=next]")
+        pg.click("tbody tr:has-text('Due date') button")
+        assert "2027-01-28 → 2027-02-28" in pg.inner_text("dialog")
+        pg.keyboard.press("Escape")
+        pg.click("[data-action=next]")
+        pg.wait_for_selector("text=Checks passed")
+        pg.click("[data-action=new]")
+        pg.fill("#company", "ACME <West>")
+        for key, name in [("source","source"), ("approved","approved"), ("target","import")]:
+            pg.set_input_files("#"+key, WEB / "examples" / (name+".csv"))
+            pg.wait_for_selector(f"#{key} + a")
+        pg.wait_for_function("document.querySelectorAll('.mapping').length===3")
+        pg.click("button[type=submit]")
+        pg.wait_for_selector("h1:has-text('ACME <West>')")
+        pg.set_viewport_size({"width":1440,"height":900})
+        pg.select_option("#filter", label="Open")
+        assert pg.locator("tbody tr").count() == 2
+        pg.fill("#search", "1042")
+        assert pg.locator("tbody tr").count() == 1
+        pg.click("[data-tab='1']")
+        assert "₹60,000" in pg.inner_text("tbody")
+        with pg.expect_download() as download:
+            pg.click("a[download]")
+        assert download.value.suggested_filename.endswith("run-1.zip")
+        pg.click("[data-action=next]")
+        pg.set_input_files("#target", WEB / "examples/corrected.csv")
+        pg.wait_for_selector(".mapping")
+        pg.click("button[type=submit]")
+        pg.click("[data-action=approve]")
+        pg.fill("#reviewer", "Reviewer")
+        pg.check("form input[type=checkbox]")
+        pg.click("button[type=submit]")
+        pg.wait_for_selector("text=Reviewed by Reviewer")
+        pg.reload()
+        pg.wait_for_selector("text=Reviewed by Reviewer")
+        pg.select_option("#run", "1")
+        pg.wait_for_selector("text=Historical")
+        pg.click("[data-action=next]")
+        pg.wait_for_selector("text=Reviewed by Reviewer")
+        pg.click("[data-tab='2']")
+        pg.click("[data-action=delete]")
+        pg.click("button[type=submit]")
+        pg.wait_for_selector("text=Example data")
+        assert not errors
+        browser.close()

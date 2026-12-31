@@ -1,0 +1,4 @@
+invoice_id,supplier_id,outstanding,currency,due_date
+INV-1042,Aster Tools,40000,INR,2027-01-12
+INV-1043,Aster Services,40000,INR,2027-01-19
+INV-1044,Aster Tools,20000,INR,2027-01-28

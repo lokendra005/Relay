@@ -30,3 +30,24 @@ def test_memory_errors_do_not_reveal_settings(client):
     assert client.get("/api/work/memory/token").status_code == 422
     r = client.get("/api/work/memory/general")
     assert r.status_code == 503 and "connections.json" not in r.text
+
+
+def test_validation_precedes_write(client):
+    assert client.post("/api/work/memory/general", json={"title": "   ", "summary": "Hello"}).status_code == 422
+    assert client.post("/api/work/jobs/a/decide", json={"reviewer": " ", "approve": True}).status_code == 422
+
+
+def test_supplier_revoked_at_approval(client, tmp_path):
+    from workroom.journal import Journal
+    db = Journal(tmp_path)
+    quote = dict(vendor="Q", name="Quarry", amount=4000, lead_days=5)
+    data = dict(channel="procurement", brief="Buy tools", required_days=10, budget=4300, quotes=[quote])
+    key = db.create("procurement", "Buy tools", data)
+    db.start(key)
+    db.finish(key, "review", {"winner": quote})
+    path = f"/api/work/jobs/{key}/decide"
+    body = {"reviewer": "Jo", "approve": True}
+    assert client.post(path, json=body).status_code == 409
+    (tmp_path / "suppliers.csv").write_text("vendor,name,purchasing\nQ,Quarry,yes\n")
+    assert client.post(path, json=body).json()["status"] == "approved"
+    assert client.post(path, json=body).status_code == 409

@@ -60,3 +60,16 @@ class Purchase(BaseModel):
         if len({q.vendor.casefold() for q in self.quotes}) != len(self.quotes):
             raise ValueError("Consolidate duplicate vendor quotes before comparing.")
         return self
+
+
+class Memory(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    title: str = Field(min_length=2, max_length=150)
+    summary: str = Field(min_length=5, max_length=500)
+
+
+class Decision(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    reviewer: str = Field(min_length=1, max_length=80)
+    approve: bool = Field(strict=True)
+    note: str = Field(default="", max_length=500)

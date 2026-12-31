@@ -12,3 +12,13 @@ def test_handle_conflict(monkeypatch):
     monkeypatch.setattr(github, "get", lambda path: {"login": "other"})
     with pytest.raises(ValueError, match="identity"):
         github.organization("valid-org")
+
+
+def test_discover_companies_once(monkeypatch):
+    def search(path, **params):
+        assert params["q"].startswith("topic:devops ")
+        return {"items": [{"owner": {"type": kind, "login": name}, "full_name": name+"/repo"}
+                          for kind, name in [("User", "A"), ("Organization", "B"),
+                                             ("Organization", "b"), ("Organization", "C")]]}
+    monkeypatch.setattr(github, "get", search)
+    assert github.discover("devops") == {"b": "B/repo", "c": "C/repo"}

@@ -155,3 +155,36 @@ def test_local_decision_must_match_displayed_snapshot():
     request = request.model_copy(update={"approved_decisions": [ApprovedDecision(**WARRANTY)]})
     with pytest.raises(ValueError, match="changed"):
         teams.handoff(request, [dict(WARRANTY, summary="Updated policy")])
+
+
+def test_final_draft_respects_sentence_count_and_rechecks_reference(monkeypatch):
+    request = brief("Support")
+    request.brief = "Prepare a two sentence warranty response."
+    drafts = iter(["K-218. We are sorry. A technician review is required.",
+                   "We are sorry. A technician review is required."])
+    monkeypatch.setattr(teams, "generate", lambda *a: next(drafts))
+    state, out = teams.run(None, request, [WARRANTY], lambda *a: None)
+    assert state == "blocked" and out["agents"][0]["missing_text"] == ["K-218"]
+
+
+def test_count_applies_only_to_the_last_agent_in_a_chain(monkeypatch):
+    request = brief("Research", "Support", mode="sequential")
+    request.brief = "Draft a two-sentence warranty reply."
+    monkeypatch.setattr(teams.knuten, "memories", lambda *_: [WARRANTY])
+    def generate(settings, instruction, packet, tokens):
+        if packet["assignment"]["role"] == "Research":
+            assert "sentence_count" not in packet
+            return "K-218 needs a technician review."
+        assert packet["sentence_count"] == 2
+        return "For K-218, Dr. Kim logged v2.1. A technician review is required."
+    monkeypatch.setattr(teams, "generate", generate)
+    state, out = teams.run(None, request, [WARRANTY], lambda *a: None)
+    assert state == "review" and len(out["agents"]) == 2
+
+
+def test_repeated_count_mismatch_is_blocked(monkeypatch):
+    request = brief("Support")
+    request.brief = "Reply in exactly 2 sentences."
+    monkeypatch.setattr(teams, "generate", lambda *a: "K-218 needs a technician review.")
+    state, out = teams.run(None, request, [WARRANTY], lambda *a: None)
+    assert state == "blocked" and "Found 1" in out["missing"][0]

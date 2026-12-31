@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from . import knuten, policy, providers
 from .model import generate
-from .requirements import guidance, missing_text, required_text
+from .requirements import guidance, length_issue, missing_text, required_text, sentence_target
 from .requests import Assignment, Brief
 
 
@@ -82,6 +82,9 @@ def specialize(settings, assignment, packet):
     if packet["decisions"]:
         instruction += (" Respect every restriction. Never reproduce forbidden text or disclose prohibited "
                         "references. Include mandatory next steps. Avoid quoting internal policy.")
+    if packet.get("sentence_count"):
+        instruction += (f" Write exactly {packet['sentence_count']} sentences without headings. "
+                        "Do not mention internal instructions or policies. Count the sentences before returning.")
     if packet.get("retry_missing"):
         instruction += " Your last draft omitted required text. Rewrite it, including all retry_missing values."
     evidence = {"assignment": assignment.model_dump(), **packet, "decisions": guidance(packet["decisions"])}
@@ -102,20 +105,25 @@ def delegate(settings, assignments, packet, record, start=1):
             answer = specialize(settings, assignment, packet)
             required = packet.get("required_text", [])
             missing = missing_text(answer, required)
+            target = packet.get("sentence_count")
+            length = length_issue(answer, target)
             corrected = False
-            if missing and assignment.provider == "local" and not answer.upper().startswith("NEEDS INPUT"):
+            if (missing or length) and assignment.provider == "local" and not answer.upper().startswith("NEEDS INPUT"):
                 record("Knuten check", "Requested one local correction.", {
-                    "specialist": index, "missing": missing, "original": answer})
+                    "specialist": index, "missing": missing, "length": length, "original": answer})
                 answer = specialize(settings, assignment, packet | {"retry_missing": missing, "draft": answer})
                 missing = missing_text(answer, required)
-                corrected = not missing and not answer.upper().startswith("NEEDS INPUT")
-            waiting = missing or answer.upper().startswith("NEEDS INPUT")
+                length = length_issue(answer, target)
+                corrected = not length and not missing and not answer.upper().startswith("NEEDS INPUT")
+            waiting = missing or length or answer.upper().startswith("NEEDS INPUT")
             checks = [] if waiting else policy.screen(settings, packet.get("decisions", []), answer, assignment.role)
             state = "waiting" if waiting or policy.issues(checks) else "done"
             item = {**identity, "role": assignment.role, "task": assignment.task,
                     "answer": answer, "state": state, "elapsed_ms": round((monotonic() - began) * 1000)}
             if missing and not answer.upper().startswith("NEEDS INPUT"):
                 item["missing_text"] = missing
+            if length and not answer.upper().startswith("NEEDS INPUT"):
+                item["length_issue"] = length
             if checks:
                 item["policy_checks"] = checks
             if corrected and state == "done":
@@ -143,7 +151,10 @@ def run(settings, request, context, record):
         packet["verified_calculation"] = calculation
         record("Calculator", f"Summed {calculation['rows']} rows using decimal arithmetic.", calculation)
     record("Atlas", f"Assigned {len(request.assignments)} specialists.", packet)
+    target = sentence_target(request.brief)
     if request.mode == "parallel":
+        if target and len(request.assignments) == 1:
+            packet = packet | {"sentence_count": target}
         results = delegate(settings, request.assignments, packet, record)
     else:
         results = []
@@ -152,6 +163,8 @@ def run(settings, request, context, record):
                 current = knuten.memories(settings, "general")
                 if not all(item in current for item in packet["decisions"]):
                     raise ValueError("Knuten decisions changed before the next agent. Review the handoff again.")
+            if target and index == len(request.assignments):
+                packet = packet | {"sentence_count": target}
             previous = [{"answer": results[-1]["answer"]}] if results else []
             item, = delegate(settings, [assignment], packet | {"previous": previous}, record, start=index)
             results.append(item)
@@ -165,6 +178,8 @@ def run(settings, request, context, record):
         result["policy_checks"] = checks
     missing = policy.issues(checks)
     for item in results:
+        if item.get("length_issue"):
+            missing.append(item["length_issue"])
         if item.get("missing_text"):
             missing.append(item["role"] + " missed required Knuten text: " + ", ".join(item["missing_text"]))
         elif item["answer"].upper().startswith("NEEDS INPUT"):

@@ -104,3 +104,30 @@ def check_outputs(channel, outcome, required):
         texts = [a["answer"] for a in outcome.get("agents", [])] + [outcome.get("summary", "")]
     missing = [v for v in required if not texts or any(not present(text, v) for text in texts)]
     return ["Missing required Knuten text: " + ", ".join(missing)] if missing else []
+
+
+_SENTENCES = "one two three four five six seven eight nine ten".split()
+_COUNT = re.compile(r"\b(?:a|in|exactly|write|draft|prepare|compose|use) ("
+                    + "|".join(_SENTENCES) + r"|10|[1-9])[- ]sentences?\b", re.I)
+
+
+def sentence_target(goal):
+    match = _COUNT.search(goal)
+    if match:
+        value = match[1].lower()
+        return int(value) if value.isdigit() else _SENTENCES.index(value) + 1
+
+
+def draft_target(job):
+    inputs = job["inputs"]
+    if job["channel"] == "general" and (inputs.get("mode") == "sequential" or len(inputs.get("assignments", [])) == 1):
+        return sentence_target(job["brief"])
+
+
+def length_issue(text, target):
+    if target:
+        # Plain prose only. Ignore common abbreviations and punctuation within a number or URL.
+        value = re.sub(r"\b(Mr|Mrs|Ms|Dr|Prof|e\.g|i\.e)\.", r"\1", text.strip(), flags=re.I)
+        actual = len(re.split(r'''[.!?]+["'”’)]*\s+''', value)) if value else 0
+        if actual != target:
+            return f"The brief requires {target} sentence{'s' if target != 1 else ''}. Found {actual}."

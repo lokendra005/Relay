@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from contracts import canonical, digest
 from . import connected_apps, connected_slack, connectors, oauth
 from .identity import COOKIE
-from .requirements import missing_text
+from .requirements import draft_target, length_issue, missing_text
 from . import policy
 from .settings import Settings
 from .journal import Journal, action_history, action_record, now
@@ -102,6 +102,9 @@ def routes(root, principal, preflight=None):
                 missing = missing_text(body, required)
                 if missing:
                     raise HTTPException(409, "Message body is missing required Knuten text: " + ", ".join(missing))
+                issue = length_issue(body, draft_target(job))
+                if issue:
+                    raise HTTPException(409, issue + " Revise the message.")
                 decisions = next((s["detail"] for s in job["steps"] if s["actor"] == "Knuten"), [])
                 if decisions:
                     message = title + "\n" + body if title else body

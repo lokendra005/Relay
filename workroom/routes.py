@@ -15,7 +15,7 @@ from .model import ENDPOINT
 from .requests import Decision, Memory, Purchase
 from .settings import Settings
 from .teams import Goal, plan
-from .requirements import check_outputs, forbidden_text, required_text, violations
+from .requirements import check_outputs, draft_target, forbidden_text, length_issue, required_text, violations
 
 
 def principal(request: HTTPRequest):
@@ -37,6 +37,9 @@ def preflight(job, *, fields=()):
             raise HTTPException(409, "Supplier check failed. Refresh the register and recheck quotes.")
     snapshot = next((s["detail"] for s in job["steps"] if s["actor"] == "Knuten"), [])
     if job["channel"] == "general":
+        issue = length_issue(job["outcome"].get("summary", ""), draft_target(job))
+        if issue:
+            raise HTTPException(409, issue + " Revise the run.")
         ids = set(job["inputs"].get("memory_ids", []))
         if (not isinstance(snapshot, list) or len(snapshot) != len(ids)
                 or any(not isinstance(item, dict) or not isinstance(item.get("id"), str) for item in snapshot)

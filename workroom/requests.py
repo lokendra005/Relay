@@ -36,6 +36,7 @@ class General(BaseModel):
     brief: Brief
     context: str = Field(default="", max_length=6000)
     assignments: list[Assignment] = Field(min_length=1, max_length=4)
+    mode: Literal["parallel", "sequential"] = "parallel"
     memory_ids: list[str] = Field(default_factory=list, max_length=5)
 
 

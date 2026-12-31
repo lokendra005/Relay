@@ -206,12 +206,17 @@ function general(form){
   const brief=form.elements.brief, context=form.elements.context
   $('#add').onclick=()=>person()
   $('#plan').onclick=e=>action(e.currentTarget,async()=>{
-    if(!brief.reportValidity())return
+    if(form.inert || !brief.reportValidity() || $('.knowledge [required]',form)?.reportValidity()===false)return
     const memory_ids=new FormData(form).getAll('memory')
     if(memory_ids.length>5)throw Error('Select up to five decisions.')
     if($('#team').childElementCount && !confirm('Replace the current roster and its role-specific handoffs?'))return
-    const result=await api('plan',{brief:brief.value,context:context.value,memory_ids})
+    const decisions=form.decisions
+    const input={brief:brief.value,context:context.value,memory_ids}
+    const result=await api('plan',input)
     if(!form.isConnected)return
+    if(form.inert || input.brief!==brief.value || input.context!==context.value ||
+      decisions!==form.decisions || memory_ids.join()!==new FormData(form).getAll('memory').join())
+      throw Error('The handoff changed. Suggest a team again.')
     $('#team').replaceChildren()
     result.assignments.forEach(person)
   })
@@ -225,8 +230,12 @@ function general(form){
 }
 function confirmHandoff(payload, decisions){
   const remote=payload.assignments.filter(a=>a.provider!=='local')
-  if(!remote.length)return true
   const selected=decisions.filter(m=>payload.memory_ids.includes(m.id))
+  if(selected.length!==payload.memory_ids.length)throw Error('Refresh the selected decisions before starting.')
+  if(!remote.length){
+    payload.approved_decisions=selected
+    return true
+  }
   const dialog=document.createElement('dialog')
   dialog.className='handoff'
   dialog.setAttribute('aria-labelledby','sharing')
@@ -236,7 +245,7 @@ function confirmHandoff(payload, decisions){
     ${payload.total_column?'This includes the calculated total.':''}</p>
     <h3>Shared with every specialist</h3><b>${esc(payload.brief)}</b>
     <pre>${esc(payload.context)}</pre>
-    ${selected.map(m=>'<p><b>'+esc(m.title)+'</b> · '+esc(m.summary)+'</p>').join('')}
+    ${selected.map(m=>'<p class="copy"><b>'+esc(m.title)+'</b> · '+esc(m.summary)+'</p>').join('')}
     ${remote.map(a=>'<h3>'+esc(models[a.provider])+' · '+esc(a.role)+'</h3><pre>'+esc(a.task+'\n'+a.guidance)+'</pre>').join('')}
     <form method="dialog" class="bar"><button value="cancel" autofocus>Go back</button>
     <button class="action" value="ok">Share and run</button></form>`
@@ -259,16 +268,16 @@ function compose(channel){
   form.className='panel'
   $('#compose').append(form)
   const collect=render(form)
-  const loaded=memory(form,channel)
   const edit=location.hash.match(/^#general\/edit\/([a-f0-9]{32})(?:\/([1-4]))?$/)
-  if(edit)restore(form,edit[1],loaded,Number(edit[2])).catch(error)
-  if(isOwner)memoryEditor(channel)
+  memory(form,channel,edit)
+  if(isOwner)memoryEditor(channel,form)
   form.onsubmit=e=>{
     e.preventDefault()
+    if(form.inert)return
     action($('[type=submit]',form),async()=>{
       const path=edit?'jobs/'+edit[1]+'/revise':'jobs'
       const payload={channel,...collect()}
-      if(channel==='general' && !await confirmHandoff(payload,form.decisions||[]))return
+      if(channel==='general' && !await confirmHandoff(payload,form.decisions))return
       const job=await api(path,payload)
       if(form.isConnected)location.hash='run/'+job.id
     })
@@ -380,15 +389,15 @@ function controls(job,active){
 function resultView(job){
   const out=job.outcome
   if(out.error)return '<p class="panel failed">'+esc(out.error)+'</p>'
-  if(job.channel==="procurement")return purchaseView(out)
-  if(job.channel==="sales")return campaign(out)
+  const issues=out.missing?.map(note=>'<p class="blocked">'+esc(note)+'</p>').join('')||''
+  if(job.channel==="procurement")return issues+purchaseView(out)
+  if(job.channel==="sales")return issues+campaign(out)
   if(job.channel==='general'){
     const c=out.calculation
     const total=c?.rows?'<h3>Calculated from CSV</h3><h2>'+esc(c.column)+' · '+esc(c.sum)+'</h2><p>'+c.rows+' rows · Range '+esc(c.minimum)+' to '+esc(c.maximum)+'</p>':''
-    const issues=out.missing?.map(note=>'<p class="blocked">'+esc(note)+'</p>').join('')||''
     const final=out.summary?'<h3>Team draft</h3><div class="copy">'+esc(out.summary)+'</div>':''
     return '<div class="panel">'+total+issues+final+'</div><h3>Individual contributions</h3>'+
-      out.agents.map(a=>'<details><summary>'+esc(a.role)+'</summary><p>'+esc(a.task)+'</p><div class="copy">'+esc(a.answer)+'</div></details>').join('')
+      (out.agents||[]).map(a=>'<details><summary>'+esc(a.role)+(a.corrected?' · Revised after a Knuten check':'')+'</summary><p>'+esc(a.task)+'</p><div class="copy">'+esc(a.answer)+'</div></details>').join('')
   }
   return '<pre>'+esc(JSON.stringify(out,null,2))+'</pre>'
 }
@@ -458,43 +467,67 @@ function review(job){
   }
 }
 
-async function memory(form,channel){
-  const box=document.createElement('details')
-  box.className='knowledge'
-  box.innerHTML='<summary>Knuten memory</summary><div class="records">Loading…</div>'
-  if(channel==='general')$('#kit h3',form).after(box)
-  else form.prepend(box)
-  const area=$('.records',box)
+async function memory(form,channel,edit){
+  form.inert=true
+  const notice=document.createElement('p')
+  notice.setAttribute('role','status')
+  notice.textContent='Checking Knuten decisions…'
+  form.before(notice)
   try{
-    const rows=await api('memory/'+channel)
-    form.decisions=rows
-    area.innerHTML=(channel==='general'?'<p>Share up to five decisions with this team.</p>':'<p>These channel decisions apply to this run.</p>')+
+    const [rows,job]=await Promise.all([api('memory/'+channel),edit && api('jobs/'+edit[1])])
+    if(!form.isConnected)return
+    const old=$('.knowledge',form)
+    const selected=new Set(job?.inputs.memory_ids||new FormData(form).getAll('memory'))
+    if(job)restore(form,job,Number(edit[2]))
+    const box=document.createElement('details')
+    box.className='knowledge'
+    box.open=!!old || selected.size>0
+    box.innerHTML='<summary>Knuten memory</summary><div class="records">'+
+      (channel==='general'?'<p>Share up to five decisions with this team.</p>':'<p>These channel decisions apply to this run.</p>')+
       (rows.map(m=>'<label>'+(channel==='general'?'<input type="checkbox" name="memory" value="'+esc(m.id)+'">':'')+
-        '<span>'+esc(m.title)+'<small>'+esc(m.summary)+'</small></span></label>').join('')||'<small>No decisions in this channel yet.</small>')
-  }catch(e){area.textContent=e.message}
+        '<span>'+esc(m.title)+'<small>'+esc(m.summary)+'</small></span></label>').join('')||'<small>No decisions in this channel yet.</small>')+'</div>'
+    for(const choice of box.querySelectorAll('[name=memory]'))choice.checked=selected.delete(choice.value)
+    if(selected.size || old?.querySelector('[required]:invalid')){
+      box.insertAdjacentHTML('beforeend','<label class="blocked"><input type="checkbox" required>Some decisions are unavailable. I reviewed my selection and agree to continue without them.</label>')
+      $('[required]',box).oninvalid=()=>{box.open=true}
+    }
+    old?.remove()
+    if(channel==='general')$('#kit h3',form).after(box)
+    else form.prepend(box)
+    form.decisions=rows
+    notice.remove()
+    form.inert=false
+    if(job)form.elements.context.focus()
+  }catch(e){
+    if(!form.isConnected)return
+    notice.textContent=e.message+' '
+    const retry=document.createElement('button')
+    retry.textContent='Retry loading the handoff'
+    retry.onclick=()=>{notice.remove();memory(form,channel,edit)}
+    notice.append(retry)
+  }
 }
 
-function memoryEditor(channel){
+function memoryEditor(channel,form){
   const editor=document.createElement('details')
   editor.innerHTML=`<summary>Save a channel decision</summary><form>
     <label>Title<input required name="title" minlength="2" maxlength="150"></label>
-    <label>Instructions<textarea name="summary" rows="3" required minlength="5" maxlength="500"></textarea></label>
+    <label>Instructions<textarea name="summary" rows="3" required minlength="5" maxlength="500" aria-describedby="wording"></textarea></label>
+    <p id="wording">For exact wording, put each requirement on its own line, such as <code>Required text: K-218</code> or <code>Required text: technician review</code>. A direct instruction like “Use case reference K-218 in the reply.” also works.</p>
     <button>Save to Knuten</button><p role="status"></p></form>`
   $('#compose').after(editor)
   $('form',editor).onsubmit=e=>{
     e.preventDefault()
     const fields=Object.fromEntries(new FormData(e.target))
     action(e.submitter,async()=>{
-      await api('memory/'+channel,fields)
+      if(form.inert)throw Error('Wait for the handoff to load before saving a decision.')
+      form.inert=true
+      try{await api('memory/'+channel,fields)}
+      finally{form.inert=false}
       if(!editor.isConnected)return
-      $('p',editor).textContent='Saved to the private '+channel+' channel.'
+      $('[role=status]',editor).textContent='Saved to the private '+channel+' channel.'+(channel==='general'?' Select the decision in Knuten memory to use it.':'')
       e.target.reset()
-      const form=$('#compose form')
-      const selected=new FormData(form).getAll('memory')
-      $('.knowledge',form).remove()
       await memory(form,channel)
-      for(const el of form.querySelectorAll('[name=memory]'))el.checked=selected.includes(el.value)
-      $('.knowledge',form).open=true
     })
   }
 }
@@ -506,9 +539,8 @@ function reuse(job){
   el.onclick=()=>{location.hash='general/edit/'+job.id}
   $('#controls').prepend(el)
 }
-async function restore(form,id,loaded,single){
-  const [job]=await Promise.all([api('jobs/'+id),loaded])
-  if(!form.isConnected || job.channel!=='general')return
+function restore(form,job,single){
+  if(job.channel!=='general')throw Error('Only agent handoffs can be revised here.')
   const data=job.inputs
   form.elements.brief.value=data.brief
   form.elements.context.value=data.context
@@ -523,12 +555,6 @@ async function restore(form,id,loaded,single){
     form.elements.brief.value=selected.task
     form.elements.order.value="parallel"
   }else data.assignments.forEach(person)
-  if(data.memory_ids?.length){
-    $('.knowledge',form).open=true
-    for(const box of form.querySelectorAll('[name=memory]'))box.checked=data.memory_ids.includes(box.value)
-    if(new FormData(form).getAll('memory').length!==data.memory_ids.length)error(Error('Some memory is unavailable. Review your selection.'))
-  }
-  form.elements.context.focus()
 }
 
 function activityState(job){
@@ -578,6 +604,13 @@ function monitor(jobs,version){
   setTimeout(refresh,4000)
 }
 
+// Wait for all selected evidence before planning or starting a handoff.
+async function loadContext(form,request){
+  form.inert=true
+  try{return await request}
+  finally{form.inert=false}
+}
+
 function attachContext(form){
   const source=document.createElement('input')
   source.type='file'
@@ -591,7 +624,7 @@ function attachContext(form){
     const file=source.files[0]
     if(!file)return
     if(file.size>24000 || !/\.(txt|md|csv|json|log)$/i.test(file.name))throw Error('Use a small plain-text file.')
-    const text=await file.text()
+    const text=await loadContext(form,file.text())
     if(/[\u0000\uFFFD]/.test(text))throw Error('Save your file as UTF-8 text.')
     const field=form.elements.context
     const value=[field.value,text.trim()].filter(Boolean).join('\n\n')
@@ -664,8 +697,17 @@ function roster(job){
 function sources(job){
   const memory=job.steps.find(s=>s.actor==='Knuten')?.detail || []
   const facts=memory.map(m=>'<h3>'+esc(m.title)+'</h3><div class="copy">'+esc(m.summary)+'</div>').join('')
+  const show=memory.length && ['review','blocked','approved'].includes(job.status)
+  if(show){
+    const required=job.outcome.required_text||[]
+    const wording=required.length?'<h3>Required wording</h3>'+required.map(value=>'<code>'+esc(value)+'</code>').join(' '):''
+    const check=document.createElement('section')
+    check.className='panel decisions'
+    check.innerHTML='<h2>Knuten decisions</h2><p>Review the draft against each instruction. Exact matches do not guarantee the policy was followed.</p>'+wording+facts
+    $('#result').append(check)
+  }
   const box=document.createElement('details')
-  box.innerHTML='<summary>Inputs and evidence</summary>'+facts+
+  box.innerHTML='<summary>Inputs and evidence</summary>'+(show?'':facts)+
     '<h3>Original request</h3><pre>'+esc(JSON.stringify(job.inputs,null,2))+'</pre>'
   if(job.channel==='general' && job.status==='review' && /[0-9]/.test(job.outcome.summary||'')){
     const check=document.createElement('div')
@@ -701,7 +743,7 @@ function importContext(form){
   $('button',box).onclick=e=>action(e.currentTarget,async()=>{
     if(!target.value.trim()||!id.value.trim())throw Error('Enter both source fields first.')
     const input={service:service.value,target:target.value.trim(),id:id.value.trim()}
-    const item=await api('sources',input)
+    const item=await loadContext(form,api('sources',input))
     if(!form.isConnected)return
     const field=form.elements.context
     const value=[field.value,'[External evidence · '+item.source+']',item.title,item.body].filter(Boolean).join('\n')
@@ -719,7 +761,7 @@ function repoSource(form){
   $('#kit h3').after(box)
   $('button',box).onclick=e=>action(e.currentTarget,async()=>{
     const field=form.elements.context
-    const repo=await api('research/repository?slug='+encodeURIComponent($('input',box).value))
+    const repo=await loadContext(form,api('research/repository?slug='+encodeURIComponent($('input',box).value)))
     const value=[field.value,JSON.stringify(repo,null,2)].filter(Boolean).join('\n\n')
     if(value.length>field.maxLength)throw Error('Shorten the handoff first. The snapshot would exceed 6,000 characters.')
     field.value=value
@@ -740,6 +782,12 @@ function delegateAgain(job){
   })
 }
 
+async function approvedWork(id){
+  const response=await scopedFetch('/api/work/jobs/'+id+'/deliverable')
+  if(!response.ok)throw Error((await response.json()).detail||'Could not load the approved work.')
+  return response.text()
+}
+
 async function previousWork(form){
   const jobs=await api('jobs')
   if(!form.isConnected)return
@@ -757,9 +805,10 @@ async function previousWork(form){
     const id=select.value
     select.disabled=true
     try{
-      const job=await api('jobs/'+id)
+      const summary=await loadContext(form,approvedWork(id))
+      if(!form.isConnected)return
       const field=form.elements.context
-      const value=[field.value,'Approved run '+id+'\n'+job.outcome.summary].filter(Boolean).join('\n\n')
+      const value=[field.value,'Approved run '+id+'\n'+summary].filter(Boolean).join('\n\n')
       if(value.length>field.maxLength)throw Error('The combined context exceeds the handoff limit.')
       field.value=value
     }catch(e){error(e)}

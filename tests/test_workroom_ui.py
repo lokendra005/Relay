@@ -58,6 +58,8 @@ def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     (tmp_path / "suppliers.csv").write_text(
         "vendor,name,purchasing\nV01,Aster Tools,yes\nV02,Aster Services,no\nV03,Harbor Supply,yes\n")
     monkeypatch.setattr("workroom.model.generate", lambda *a: "Confirm availability.")
+    policy = dict(id="internal", title="Buyer record", summary="Required text: PO-651")
+    monkeypatch.setattr("workroom.knuten.memories", lambda *a: [policy])
     page.click('[href="#procurement"]')
     page.click("#example")
     page.click("#compose [type=submit]")
@@ -76,6 +78,8 @@ def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     page.get_by_text("Approved by reviewer@example.org").wait_for()
     form = page.locator(".proposal")
     assert form.locator("[name=kind]").input_value() == "slack"
+    assert form.locator("code").inner_text() == "PO-651"
+    assert "Confirm availability." not in form.locator("[name=body]").input_value()
     assert form.locator("[name=target]").input_value() == ""
     assert form.locator("[name=title]").is_disabled()
     assert form.locator("[name=body]").input_value() == (
@@ -130,3 +134,90 @@ def test_numeric_draft_can_be_checked_against_the_original_handoff(page, monkeyp
     assert "Agent calculations can be wrong" in page.inner_text("#result")
     assert not page.locator("#result img").count()
     assert page.get_by_text("Reassign this task", exact=True).count() == 1
+
+
+def test_knuten_check_and_missing_selection_on_revision(page, monkeypatch):
+    page.set_viewport_size({"width": 320, "height": 700})
+    memory = [{"id": "policy", "title": "Returns", "summary": "Required text: R-457\nDo not promise a refund."},
+              {"id": "shipping", "title": "Shipping", "summary": "Check the delivery date."}]
+    monkeypatch.setattr("workroom.knuten.memories", lambda *a: memory)
+    answers = iter(["Order received.", "Order R-457 received."])
+    monkeypatch.setattr("workroom.teams.generate", lambda *a, **kw: next(answers))
+    page.reload()
+    page.click(".knowledge summary")
+    page.check("[value=policy]")
+    page.check("[value=shipping]")
+    page.fill("[name=brief]", "Reply to the customer")
+    page.click("#add")
+    page.fill(".role", "Support")
+    page.fill(".task", "Draft a reply")
+    page.click("#compose [type=submit]")
+    page.wait_for_selector("#decision form")
+    assert page.inner_text(".decisions code") == "R-457"
+    assert "Do not promise a refund." in page.inner_text(".decisions")
+    assert "Check the delivery date." in page.inner_text(".decisions")
+    assert "Revised" in page.inner_text("#result details summary")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    memory.pop(0)
+    page.get_by_text("Edit handoff", exact=True).click()
+    page.wait_for_selector(".knowledge [required]")
+    assert page.is_checked("[value=shipping]")
+    page.click("#plan")
+    assert page.locator(".knowledge [required]:invalid").count() == 1
+    page.click("#compose [type=submit]")
+    assert "#general/edit/" in page.url
+    page.check(".knowledge [required]")
+    monkeypatch.setattr("workroom.teams.generate", lambda *a, **kw: "Confirm the delivery date.")
+    page.click("#compose [type=submit]")
+    page.wait_for_selector("#decision form")
+    assert "Shipping" in page.inner_text(".decisions")
+    assert "Returns" not in page.inner_text(".decisions")
+    page.click('#decision [value="yes"]')
+    page.wait_for_selector(".proposal")
+    revised = page.url.split("/")[-1]
+    page.click(".back")
+    previous = page.get_by_label("Pass in a previously approved deliverable")
+    pending = []
+    page.route("**/deliverable", lambda route: pending.append(route))
+    with page.expect_request("**/deliverable"):
+        previous.select_option(index=1)
+    page.wait_for_selector("#compose form.builder[inert]")
+    pending[0].fulfill(status=409, json={"detail": "Knuten decisions changed."})
+    page.get_by_text("Knuten decisions changed.", exact=True).wait_for()
+    assert page.input_value("[name=context]") == ""
+    page.unroute("**/deliverable")
+    previous.select_option(index=1)
+    pw.expect(page.locator("[name=context]")).to_have_value(
+        "Approved run " + revised + "\nConfirm the delivery date.")
+
+
+def test_failed_reload_guards_prior_selections_and_blocked_result(page, monkeypatch):
+    memory = [{"id": "policy", "title": "Warranty", "summary": "Use case reference K-218 in the reply."}]
+    monkeypatch.setattr("workroom.knuten.memories", lambda *a: memory)
+    monkeypatch.setattr("workroom.knuten.remember", lambda *a: "new")
+    page.reload()
+    page.click(".knowledge summary")
+    page.check("[value=policy]")
+    page.fill("[name=brief]", "Handle a warranty case")
+    page.click("#add")
+    page.fill(".role", "Support")
+    page.fill(".task", "Draft a reply")
+    page.get_by_text("Save a channel decision").click()
+    page.fill("[name=title]", "Follow up")
+    page.fill("[name=summary]", "Ask whether the issue is resolved.")
+    page.route("**/api/work/memory/general", lambda route: route.fulfill(
+        status=503, json={"detail": "Knuten unavailable"}) if route.request.method == "GET" else route.continue_())
+    page.get_by_text("Save to Knuten").click()
+    retry = page.get_by_text("Retry loading the handoff")
+    retry.wait_for()
+    assert page.locator("#compose form[inert]").count() == 1
+    assert "Knuten unavailable" in page.inner_text("#compose")
+    page.unroute("**/api/work/memory/general")
+    retry.click()
+    page.wait_for_selector("#compose form:not([inert])")
+    assert page.is_checked("[value=policy]")
+    page.click("#compose [type=submit]")
+    page.wait_for_selector("#result .blocked")
+    assert "K-218" in page.inner_text("#result .blocked")
+    assert page.inner_text(".decisions code") == "K-218"
+    assert not page.locator("#decision form").count()

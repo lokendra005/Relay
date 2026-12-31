@@ -93,7 +93,14 @@ article.panel a{display:inline-block;margin-top:8px}
 .knowledge{border:0;border-bottom:1px solid var(--line);margin-bottom:18px;padding-top:0}
 .knowledge summary{color:var(--accent);font-size:15px}.knowledge label{display:flex;align-items:start;gap:10px;margin:12px 0}
 input[type=checkbox]{margin:3px 0;width:18px;height:18px;accent-color:var(--accent)}
-.knowledge small{display:block;font-weight:400}
+.knowledge small{display:block;font-weight:400;white-space:pre-wrap}
+.knowledge input{flex:none}
+#wording{font-size:14px;margin-bottom:12px}
+.decisions{margin-block:16px;border-left:4px solid var(--accent)}
+.decisions h2{font-size:20px}
+.decisions h3{margin:16px 0 6px;font:600 15px var(--font-text);text-transform:none;letter-spacing:normal}
+.decisions p{margin-top:6px;font-size:15px}
+.decisions code,.proposal code{display:inline-block;max-width:100%;overflow-wrap:anywhere;white-space:pre-wrap;background:var(--tint);padding:4px 8px;border-radius:6px;margin-bottom:4px}
 .person details{grid-column:1/-1;border-top:0;font-size:14px;padding:0 0 16px;color:var(--accent)}
 #monitor{margin-top:20px;font-weight:560}
 .launch{margin:22px 0 36px}.launch a{padding:10px 16px;border-radius:9px;text-decoration:none;font-weight:550}

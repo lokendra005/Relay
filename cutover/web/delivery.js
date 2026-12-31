@@ -150,6 +150,8 @@ export function delivery({api,action,esc,account,error}){
       <label>Action<select name="kind">${Object.entries(names).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')}</select></label>
       <label><span></span><input name="target" required maxlength="254" autocomplete="off"></label>
       <label>Title or subject<input name="title" required maxlength="200"></label>
+      ${out.required_text?.length?'<p class="wording">Keep this wording in the message body</p>'+
+        out.required_text.map(value=>'<code>'+esc(value)+'</code>').join(' '):''}
       <label>Message<textarea rows="6" name="body" required maxlength="16000"></textarea></label>
       <button type="submit">Preview action</button>`
     const f=form.elements

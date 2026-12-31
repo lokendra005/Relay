@@ -14,7 +14,7 @@ from . import connected_apps, connected_slack, connectors, oauth
 from .identity import COOKIE
 from .columns import release_issues
 from .requirements import draft_target, length_issue, missing_text
-from . import policy
+from . import policy, purchasing
 from .settings import Settings
 from .journal import Journal, action_history, action_record, now
 
@@ -100,6 +100,10 @@ def routes(root, principal, preflight=None):
         if preflight and not readback:
             required = preflight(job) or []
             if body is not None:
+                if job["channel"] == "procurement":
+                    expected = purchasing.proposal(job, required)
+                    if body != expected["body"] or (title and title != expected["title"]):
+                        raise HTTPException(409, "Use the approved purchase summary. Recheck quotes to change terms.")
                 issues = release_issues(job, body, title)
                 if issues:
                     raise HTTPException(409, issues[0])

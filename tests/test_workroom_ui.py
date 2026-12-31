@@ -89,6 +89,8 @@ def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     assert form.locator("[name=target]").input_value() == ""
     assert form.locator("[name=title]").is_disabled()
     body = form.locator("[name=body]").input_value()
+    assert not form.locator("[name=body]").is_editable()
+    assert "includes the budget" in form.inner_text()
     assert body == (
         "Draft purchase request awaiting operator review.\n"
         "PO-651\nRFQ-87\n"
@@ -106,6 +108,7 @@ def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     assert page.locator(".receipt .state").text_content() == "preview"
     form.locator("[name=kind]").select_option("gmail_draft")
     assert form.locator("[name=title]").input_value() == "Draft purchase request for review"
+    assert not form.locator("[name=title]").is_editable()
     assert form.locator("[name=target]").input_value() == ""
 
 

@@ -179,4 +179,16 @@ def routes(root):
         runner.pool.submit(runner.execute, new_id)
         return {"id": new_id}
 
+    @api.post("/jobs/{key}/discuss", status_code=201)
+    def discuss(key: str):
+        job = detail(key)
+        if job["status"] != "approved":
+            raise HTTPException(409, "Only approved reviews can be shared.")
+        try:
+            settings = Settings.load()
+            content = f"Relay review {key} · {job['brief']}\nApproved by {job['decision']['reviewer']}"
+            return {"id": knuten.post(settings, job["channel"], content)}
+        except (OSError, ValueError, KeyError, httpx.HTTPError):
+            raise HTTPException(503, "Delivery unconfirmed. Check the Knuten channel before retrying.")
+
     return api

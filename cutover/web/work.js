@@ -353,6 +353,7 @@ function review(job){
   if(job.decision){
     const d=job.decision
     root.innerHTML='<h3>Review record</h3><b>'+esc(states[d.state])+' by '+esc(d.reviewer)+'</b> · '+when(d.at)+'<p>'+esc(d.note)+'</p>'
+    if(job.status==="approved")discussion(job,root)
   }else if(job.status==='review'){
     root.innerHTML=`<h3>Human review</h3><form class="panel">
       <label>Reviewer name<input name="reviewer" required maxlength="80" autocomplete="name"></label>
@@ -626,4 +627,17 @@ async function previousWork(form){
     }catch(e){error(e)}
     finally{select.value='';select.disabled=false}
   }
+}
+
+function discussion(job,box){
+  const btn=document.createElement('button')
+  btn.textContent='Post approval to Knuten'
+  btn.onclick=async()=>{
+    if(!confirm('Share the request and reviewer name in the private '+job.channel+' channel?'))return
+    await action(btn,async()=>{
+      await api('jobs/'+job.id+'/discuss',{})
+      btn.replaceWith(document.createTextNode('Posted to Knuten.'))
+    })
+  }
+  box.append(btn)
 }

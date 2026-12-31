@@ -21,22 +21,81 @@ def test_private_settings(settings):
         settings.save()
 
 
-def test_memory_is_scoped_to_channel_and_workspace(settings, monkeypatch):
+def memory_api(monkeypatch, records, change=None):
     import httpx
-    from workroom.knuten import memories
 
     def get(self, url, params):
-        assert params["channel_id"] == str(settings.sales)
-        assert params["status"] == "active"
+        assert url == "knowledge" and params["status"] == "active" and params["knowledge_type"] == "decision"
         assert self.headers["Authorization"].startswith("Bearer knuten_")
-        return httpx.Response(200, request=httpx.Request("GET", "http://localhost"), json={"data": [
-            {"workspace_id": str(uuid4())},
-            {"workspace_id": str(settings.workspace), "source_channel_id": str(settings.sales), "generated_by": "kt"},
-            {"workspace_id": str(settings.workspace), "source_channel_id": str(settings.sales),
-             "generated_by": "human", "title": "Audience", "id": "a", "summary": "Dev tools"},
-        ]})
+        page, limit = params["page"], params["limit"]
+        assert 1 <= limit <= 200 and 1 <= page <= 5
+        result = {"success": True, "data": records[(page - 1) * limit:page * limit],
+                  "pagination": dict(page=page, limit=limit, total=len(records), pages=-(-len(records) // limit))}
+        if change:
+            change(result)
+        return httpx.Response(200, request=httpx.Request("GET", "http://localhost"), json=result)
     monkeypatch.setattr(httpx.Client, "get", get)
-    assert memories(settings, "sales") == [{"id": "a", "title": "Audience", "summary": "Dev tools"}]
+
+
+def test_memory_is_scoped_to_channel_and_workspace(settings, monkeypatch):
+    from workroom.knuten import memories
+    item = dict(workspace_id=str(settings.workspace), source_channel_id=str(settings.sales),
+                status="active", knowledge_type="decision", generated_by="human", title="Audience", summary="Dev tools")
+    records = [dict(item, id=str(i), generated_by="kt") for i in range(197)]
+    records.extend([dict(item, id="1a", workspace_id=str(uuid4())),
+                    dict(item, id="2a", source_channel_id=str(settings.procurement)),
+                    dict(item, id="3a", status="archived"), dict(item, id="4a", knowledge_type="risk")])
+    full = "x" * 501 + " Use case reference K-218."
+    records.extend([dict(item, id="first", summary=full), dict(item, id="second", summary=None)])
+    memory_api(monkeypatch, records)
+    assert memories(settings, "sales") == [{"id": "first", "title": "Audience", "summary": full},
+                                           {"id": "second", "title": "Audience", "summary": ""}]
+
+
+@pytest.mark.parametrize("change", [
+    lambda r: r.pop("pagination"),
+    lambda r: r["pagination"].update(total=2),
+    lambda r: r["pagination"].update(page=2),
+    lambda r: r["pagination"].update(pages=2),
+    lambda r: r["pagination"].update(total=1001, pages=6),
+    lambda r: r["data"][0].update(summary=42),
+    lambda r: r["data"][0].pop("status"),
+    lambda r: r["data"][0].update(title=" "),
+])
+def test_memory_rejects_partial_or_invalid_decisions(settings, monkeypatch, change):
+    from workroom.knuten import memories
+    record = dict(id="a", workspace_id=str(settings.workspace), source_channel_id=str(settings.sales),
+                  generated_by="human", status="active", knowledge_type="decision", title="Audience")
+    memory_api(monkeypatch, [record], change)
+    with pytest.raises(ValueError, match="Knuten"):
+        memories(settings, "sales")
+
+
+def test_automatic_decisions_are_complete_or_blocked(settings, monkeypatch):
+    from workroom.knuten import memories
+    records = []
+    memory_api(monkeypatch, records)
+    assert memories(settings, "procurement") == []
+    for i in range(11):
+        records.append(dict(id=str(i), workspace_id=str(settings.workspace), source_channel_id=str(settings.procurement),
+                            status="active", knowledge_type="decision", generated_by="human", title="Sourcing"))
+    assert len(memories(settings, "procurement")) == 11
+    records.append(records[0])
+    with pytest.raises(ValueError, match="Knuten"):
+        memories(settings, "procurement")
+    records.pop()
+    records[0]["summary"] = "x" * 6001
+    with pytest.raises(ValueError, match="Knuten"):
+        memories(settings, "procurement")
+    for row in records:
+        row["summary"] = "x" * 1000
+    with pytest.raises(ValueError, match="Knuten"):
+        memories(settings, "procurement")
+    # An oversized channel can still be browsed for manual selection in General.
+    general = settings.model_copy(update={"general": uuid4()})
+    for row in records:
+        row["source_channel_id"] = str(general.general)
+    assert len(memories(general, "general")) == 11
 
 
 def test_setup_never_replaces_live_connections(settings, tmp_path):

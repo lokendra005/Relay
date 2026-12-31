@@ -27,8 +27,29 @@ function row(job){
   return '<a class="run" href="#run/'+job.id+'"><span>'+esc(job.brief)+'<small>'+channels[job.channel]+' · '+when(job.created)+'</small></span>'+badge(job)+'</a>'
 }
 function thread(job) {
-  page.innerHTML='<h1>'+esc(job.brief)+'</h1>'+badge(job)+'<h3>Activity</h3>'+job.steps.map(step=>
-    '<p><b>'+esc(step.actor)+'</b> '+esc(step.message)+'</p>').join('')
+  const active=['queued','running'].includes(job.status)
+  page.innerHTML=`
+    <a class="back" href="#${job.channel}">← ${channels[job.channel]}</a>
+    <div class="bar"><h3>${when(job.created)}</h3>${badge(job)}</div>
+    <h1 class="brief">${esc(job.brief)}</h1>
+    <div class="bar" id="controls"></div>
+    <div class="layout"><div><div id="result"></div><div id="decision"></div></div>
+      <div><h3>Agent activity</h3><ol class="feed">${job.steps.map(step=>`
+      <li><i>${esc(step.actor[0])}</i><div><b>${esc(step.actor)}</b>
+        <small>${when(step.created)}</small><p>${esc(step.message)}</p></div></li>`).join('')}</ol></div></div>`
+  if(active){
+    $('#result').innerHTML='<div class="pending" role="status">Working on your request…</div>'
+    const v=view
+    setTimeout(async()=>{
+      if(v!==view)return
+      try {
+        const next=await api('jobs/'+job.id)
+        if(v===view)thread(next)
+      }catch(e){error(e)}
+    },1400)
+  }else if(job.outcome){
+    $('#result').innerHTML='<pre>'+esc(JSON.stringify(job.outcome,null,2))+'</pre>'
+  }
 }
 let view=0
 async function route(){

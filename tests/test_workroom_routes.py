@@ -82,3 +82,7 @@ def test_desktop_serves_agent_workspace(client):
     assert html.status_code == 200 and "work.js" in html.text
     assert client.get("/work.js").status_code == client.get("/work.css").status_code == 200
     assert "frame-ancestors 'none'" in html.headers["Content-Security-Policy"]
+
+
+def test_invalid_repo_rejected_without_general_url_fetch(client):
+    assert client.get("/api/work/research/repository", params={"slug": "https://localhost"}).status_code == 422

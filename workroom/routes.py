@@ -11,8 +11,10 @@ from . import purchasing, register
 import subprocess
 from . import erp
 from .model import ENDPOINT
+from .github import repository
 from .engine import inputs
 from .model import ENDPOINT
+from .github import repository
 from .engine import Engine, Request
 from .journal import Journal
 
@@ -126,5 +128,12 @@ def routes(root):
         except (httpx.HTTPError, KeyError, ValueError):
             pass
         return health
+
+    @api.get("/research/repository")
+    def research(slug: str):
+        try:
+            return repository(slug.strip())
+        except (ValueError, KeyError, httpx.HTTPError):
+            raise HTTPException(422, "Check the public repository name or GitHub rate limit.")
 
     return api

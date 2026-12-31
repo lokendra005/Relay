@@ -15,10 +15,23 @@ def test_signed_out_walkthrough(review_server):
         page.on("request", lambda request: calls.append(request.method))
         page.goto(review_server)
         page.set_default_timeout(5000)
-        for width in (1440, 1024, 768, 390, 320):
-            page.set_viewport_size({"width": width, "height": 900})
-            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.evaluate("document.fonts.ready")
         assert not page.is_visible("#motion")
+        for width, height in [(1440, 900), (1024, 768), (820, 1180), (768, 1024), (390, 844), (320, 844)]:
+            page.set_viewport_size({"width": width, "height": height})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert page.locator(".hero").bounding_box()["height"] == height
+            if width >= 1024:
+                demo = page.locator("#demo").bounding_box()
+                panel = page.locator("#workflow figure").first.bounding_box()
+                assert abs(demo["x"] - panel["x"]) < 1
+            if width == 390:
+                assert page.locator("#workflow").bounding_box()["height"] == 2 * height
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.emulate_media(reduced_motion="no-preference")
+        page.locator("h1 em").evaluate("el => el.textContent = 'you can verify before you share.'")
+        assert page.locator(".hero").bounding_box()["height"] == 844
+        assert page.is_visible("#motion")
         page.check("#drift")
         page.click("#try")
         assert "Stopped" in page.inner_text("#outcome")

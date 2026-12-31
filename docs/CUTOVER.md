@@ -8,7 +8,7 @@ On this Mac, double-click **Start Relay.command**. Use **Stop Relay.command** be
 
 ## Rehearse with the example
 
-1. Aster Industries is fictional. The combined ₹1,00,000 and both supplier balances match. Open either crossed invoice to see the source, approved supplier ID and actual destination with CSV line numbers.
+1. Choose **Try the demo** on the landing page. Aster Industries is fictional. The combined ₹1,00,000 and both supplier balances match. Open either crossed invoice to see the source, approved supplier ID and actual destination with CSV line numbers.
 2. **Check revised import**. Both supplier issues disappear. INV-1044 now has a February due date instead of January. Click its row to see the change.
 3. **Check final import**. All three invoices match. Use the run selector to look back, or **Export review** to download any snapshot.
 4. To try signing off, use **New review** with [source.csv](../cutover/web/examples/source.csv), [approved.csv](../cutover/web/examples/approved.csv) and [import.csv](../cutover/web/examples/import.csv). Recheck with [retry.csv](../cutover/web/examples/retry.csv) and [corrected.csv](../cutover/web/examples/corrected.csv).
@@ -16,6 +16,7 @@ On this Mac, double-click **Start Relay.command**. Use **Stop Relay.command** be
 ## Review a migration
 
 - Scope both exports to the same company, cutoff and open bills. Keep a stable, globally unique invoice ID through import. If the importer regenerates IDs, export the retained legacy reference. Stop if suppliers reuse invoice numbers and there is no reliable unique key.
+- If finance can provide an independent count of open invoices for this cutoff, enter it under **Expected invoice count**. Relay checks the number of distinct source IDs before saving a run and records the result in the evidence. A shared omission can otherwise be invisible. A missing bill replaced by a different bill can still produce the same count.
 - Use a single header line, UTF-8, comma delimiter, 1–10,000 data rows, up to 4 MiB per file and up to 150 columns. Pick the matching headings in the upload form. Keep IDs as text so leading zeros survive. Values are trimmed and compared case-sensitively. Export positive balances, up to 14 digits before the decimal, up to two decimals, no thousands separators. Use ISO dates such as 2027-01-31.
 - The ledgers need invoice ID, supplier ID in their respective system, outstanding amount, currency and due date. Supported currencies are INR, USD, GBP, EUR, AED, SGD, CAD and AUD. Each supplier and currency combination has its own balance. No conversion, partial allocations, zero balances or credit notes.
 - Each used legacy supplier must appear once in the map with its approved ERP ID. Several legacy suppliers can merge into one target. A missing or duplicate mapping prevents confirmation. Only the first two conflicting mapping rows are cited. Retain the original input files.
@@ -29,4 +30,4 @@ The ZIP contains a printable offline `review.html` (use Print → Save as PDF), 
 
 One trusted operator per machine. There is no login, encrypted vault, authenticated signature, remote service or ERP write access. The server listens on loopback. Anyone with local access may be able to read or modify records. Use a controlled, encrypted device. Selected records are stored outside the checkout in `~/.relay-cutover/reviews.db`. Set `RELAY_CUTOVER_DIR` before a foreground launch for a different private data directory. Deletion removes the review from the workspace. Copies, backups and exports must be managed separately.
 
-The checker cannot detect omissions shared by both files, prove that a map was independently approved, verify unselected fields or authorize a payment.
+Without independent controls, the checker cannot detect omissions shared by both files. It cannot prove that a map was independently approved, verify unselected fields or authorize a payment.

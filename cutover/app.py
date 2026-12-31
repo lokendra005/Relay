@@ -11,14 +11,14 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from contracts import Conflict, Invalid, NotFound, RelayError, canonical, digest
 from journal import new_id
-from .checks import LEDGER, MAP, compare, parse
+from .checks import LEDGER, LIMIT, MAP, compare, parse
 from .summary import printable
 
 WEB = Path(__file__).parent / "web"
@@ -38,6 +38,7 @@ class Export(BaseModel):
 
 class Review(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
+    expected_count: int | None = Field(default=None, ge=1, le=LIMIT, strict=True)
     company: str = Field(min_length=1, max_length=90)
     source: Export
     approved: Export
@@ -199,6 +200,12 @@ def create_app(directory=None):
     @app.post("/api/reviews")
     def start(body: Review):
         source, approved = body.source.read(LEDGER), body.approved.read(MAP)
+        if body.expected_count is not None:
+            count = len({r["invoice_id"] for r in source["rows"]})
+            if count != body.expected_count:
+                raise Invalid(f"Finance expects {body.expected_count:,} invoices, but the source has "
+                              f"{count:,} distinct IDs. Check the cutoff and export filters.")
+            source["expected_count"] = body.expected_count
         result = compare(source, approved, body.target.read(LEDGER))
         key = new_id("ap")
         with closing(connect()) as db, db:
@@ -244,6 +251,10 @@ def create_app(directory=None):
             db.execute("DELETE FROM runs WHERE id=?", (key,))
             db.execute("DELETE FROM reviews WHERE id=?", (key,))
             return {}
+
+    @app.get("/review")
+    def workspace():
+        return FileResponse(WEB / "review.html")
 
     app.mount("/", StaticFiles(directory=WEB, html=True))
     return app

@@ -15,7 +15,7 @@ const minor = amount => BigInt(amount.replace('.', ''));
 function money(amount, currency) {
   const cents = minor(amount);
   const fraction = String(cents % 100n).padStart(2, '0');
-  return (currency === 'INR' ? '₹' : esc(currency) + ' ') + fmt(cents / 100n) +
+  return (currency === 'INR' ? '₹' : esc(currency) + ' ') + (cents / 100n).toLocaleString(currency === 'INR' ? 'en-IN' : 'en-GB') +
     (fraction === '00' ? '' : '.' + fraction);
 }
 function sum(rows) {
@@ -48,7 +48,9 @@ function error(e) {
 
 async function load(id, revision) {
   $('#error').hidden = true;
-  reviews = await api('reviews');
+  const isolated = id === 'sample' && (location.hash === '#demo' || location.hash === '#new');
+  if (!isolated && location.hash) history.replaceState(null, '', location.pathname);
+  reviews = isolated ? [] : await api('reviews');
   const entry = reviews.find(r => r.id === id) || (id ? null : reviews[0]);
   const data = await api(`reviews/${entry?.id || 'sample'}/${revision || entry?.revision || 1}`);
   report = data;
@@ -61,11 +63,11 @@ async function load(id, revision) {
   const options = [...reviews, {company:'Aster Industries', id:'sample'}].map(r =>
     `<option value="${r.id}" ${report.id === r.id ? 'selected' : ''}>${esc(r.company)} · ${r.id === 'sample' ? 'Example' : r.id.slice(-6)}</option>`);
   $('#heading').innerHTML = `<div><div class="eyebrow">Open payables ${sample ? '<b>Example data</b>' : esc(report.id.slice(-6))}</div>
-    <h1>${esc(report.company)} <span>⌄</span><select id="review" aria-label="Switch review">${options.join('')}</select></h1></div>
+    <h1>${esc(report.company)}${isolated ? '' : ` <span>⌄</span><select id="review" aria-label="Switch review">${options.join('')}</select>`}</h1></div>
     <div class="actions"><select id="run" aria-label="Review run">${Array.from({length:report.latest}, (_, i) =>
       `<option value="${i+1}" ${report.revision === i+1 ? 'selected' : ''}>Run ${String(i+1).padStart(2,'0')}${sample ? [' · Original',' · Revised',' · Final'][i] : i+1===report.latest ? ' · Latest' : ''}</option>`).join('')}</select>
       <a class="button" href="/api/reviews/${report.id}/${report.revision}/packet" download>${download} Export review</a></div>`;
-  $('#review').onchange = e => load(e.target.value).catch(error);
+  if (!isolated) $('#review').onchange = e => load(e.target.value).catch(error);
   $('#run').onchange = e => load(report.id, Number(e.target.value)).catch(error);
   verdict();
   records();
@@ -128,7 +130,8 @@ function records() {
   $('#tools').hidden = tab !== 0;
   const box = $('#content');
   if (tab === 2) {
-    box.innerHTML = `<div class="evidence"><p>Run ${report.revision} · ${esc(report.created)}. Source and supplier approvals are fixed across runs.</p>${report.files.map((file,i) =>
+    box.innerHTML = `<div class="evidence"><p>Run ${report.revision} · ${esc(report.created)}. Source and supplier approvals are fixed across runs.</p>
+      <p>${report.files[0].expected_count ? `Finance control matched ${fmt(report.files[0].expected_count)} distinct source IDs.` : 'No independent invoice count provided.'}</p>${report.files.map((file,i) =>
       `<section><strong>${labels[i]} · ${esc(file.name)}</strong><p>${fmt(file.count)} rows · SHA-256 <code>${file.sha256}</code></p>
       <small>${Object.entries(file.columns).map(([k,v])=>`${esc(k)} ← ${esc(v)}`).join(' · ')}</small></section>`).join('')}
       ${!sample && !historic ? '<button data-action="delete" class="danger">Delete review and all runs</button>' : ''}</div>`;
@@ -192,6 +195,7 @@ function upload(recheck) {
   dialog(recheck ? 'Recheck ERP export' : 'New payables review',`<form>
     ${recheck ? `<p>Checking against the original source ledger and supplier map for ${esc(report.company)}. Start a new review if either has changed.</p>` :
     `<label>Company or rehearsal name<input id="company" required maxlength="90" placeholder="Company · January cutover"></label>
+    <label>Expected invoice count (optional)<input id="expected-count" type="number" min="1" max="10000" placeholder="From a separate finance report"></label>
     <p>Use one company and cutoff date. Both ledgers need a unique invoice ID preserved across systems. Use a supplier map approved separately by finance.</p>`}
     <p>UTF-8 CSV · 4 MB and 10,000 rows per file · Positive amounts like 1200.50 · Dates as YYYY-MM-DD</p>
     ${inputs.map(i=>`<fieldset><legend>${labels[i]}</legend>
@@ -238,7 +242,8 @@ function upload(recheck) {
     }
     const result = recheck ?
       await api(`reviews/${report.id}/recheck`, {...data,revision:report.revision}) :
-      await api('reviews', {...data,company:$('#company').value});
+      await api('reviews', {...data,company:$('#company').value,
+        expected_count:$('#expected-count').valueAsNumber || null});
     await load(result.id, result.revision);
     if (result.unchanged) notify('This export already matches the latest run.');
   });
@@ -301,4 +306,9 @@ document.addEventListener('click', async e => {
     }
   } catch (err) { error(err); }
 });
-load().catch(error);
+const entry = location.hash;
+if (entry === '#demo' || entry === '#new') {
+  load('sample', 1).then(() => {
+    if (entry === '#new') upload(false);
+  }).catch(error);
+} else load().catch(error);

@@ -1,4 +1,5 @@
 const $ = (s, root=document) => root.querySelector(s)
+const $$ = s=>document.querySelectorAll(s)
 const page = $('#page')
 const channels = {general:'General',sales:'Sales',procurement:'Procurement'}
 const states = {queued:'Queued',running:'Running',blocked:'Needs input',review:'For review',approved:'Approved',rejected:'Rejected',failed:'Failed',cancelled:'Stopped'}
@@ -54,6 +55,7 @@ function thread(job) {
     review(job)
     sources(job)
     reuse(job)
+    delegateAgain(job)
   }
 }
 let view=0
@@ -151,8 +153,8 @@ function compose(channel){
   $('#compose').append(form)
   const collect=render(form)
   const loaded=memory(form,channel)
-  const edit=location.hash.match(/^#general\/edit\/([a-f0-9]{32})$/)
-  if(edit)restore(form,edit[1],loaded).catch(error)
+  const edit=location.hash.match(/^#general\/edit\/([a-f0-9]{32})(?:\/([1-4]))?$/)
+  if(edit)restore(form,edit[1],loaded,Number(edit[2])).catch(error)
   memoryEditor(channel)
   form.onsubmit=e=>{
     e.preventDefault()
@@ -389,7 +391,7 @@ function reuse(job){
   el.onclick=()=>{location.hash='general/edit/'+job.id}
   $('#controls').prepend(el)
 }
-async function restore(form,id,loaded){
+async function restore(form,id,loaded,single){
   const [job]=await Promise.all([api('jobs/'+id),loaded])
   if(!form.isConnected || job.channel!=='general')return
   const data=job.inputs
@@ -400,7 +402,12 @@ async function restore(form,id,loaded){
     form.elements.total_column.closest('details').open=true
   }
   form.elements.order.value=data.mode||"parallel"
-  data.assignments.forEach(person)
+  if(single && data.assignments[single-1]){
+    const selected=data.assignments[single-1]
+    person(selected)
+    form.elements.brief.value=selected.task
+    form.elements.order.value="parallel"
+  }else data.assignments.forEach(person)
   if(data.memory_ids?.length){
     $('.knowledge',form).open=true
     for(const box of form.querySelectorAll('[name=memory]'))box.checked=data.memory_ids.includes(box.value)
@@ -550,5 +557,17 @@ function repoSource(form){
     field.value=value
     field.focus()
     box.open=false
+  })
+}
+
+function delegateAgain(job){
+  if(job.channel!=='general'||!job.outcome?.agents)return
+  const details=$$('#result details')
+  job.outcome.agents.forEach((agent,i)=>{
+    if(!details[i])return
+    const button=document.createElement('button')
+    button.textContent='Reassign this task'
+    button.onclick=()=>{location.hash='general/edit/'+job.id+'/'+agent.agent}
+    details[i].append(button)
   })
 }

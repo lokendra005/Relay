@@ -35,9 +35,9 @@ Use explicit, case-sensitive allowlists for company deployments. An empty list d
 
 ## Use signed-in apps on a trusted Mac
 
-Knotshift can use the local Codex [app server](https://developers.openai.com/codex/app-server/) for the host's connected Gmail and Slack accounts. This desktop option is separate from assigning a Codex specialist. It starts an ephemeral session, calls a fixed set of app operations directly and never starts a model turn. Only enable this for a trusted personal workspace. For a company server, use dedicated OAuth clients.
+KaryaTrail can use the local Codex [app server](https://developers.openai.com/codex/app-server/) for the host's connected Gmail and Slack accounts. This desktop option is separate from assigning a Codex specialist. It starts an ephemeral session, calls a fixed set of app operations directly and never starts a model turn. Only enable this for a trusted personal workspace. For a company server, use dedicated OAuth clients.
 
-Sign in to Codex and connect the apps first. From the checkout, run this local identity check as the account running Knotshift. It displays the mailbox and Slack IDs needed below. Keep the output private.
+Sign in to Codex and connect the apps first. From the checkout, run this local identity check as the account running KaryaTrail. It displays the mailbox and Slack IDs needed below. Keep the output private.
 
 ```sh
 .venv/bin/python - <<'PYTHON'

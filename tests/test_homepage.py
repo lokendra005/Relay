@@ -16,7 +16,10 @@ def test_signed_out_walkthrough(review_server):
         page.goto(review_server)
         page.set_default_timeout(5000)
         page.evaluate("document.fonts.ready")
+        assert page.title().startswith("KaryaTrail")
+        assert page.inner_text(".nav .logo") == "KaryaTrail"
         assert not page.is_visible("#motion")
+        assert page.locator(".spark").first.evaluate("s => getComputedStyle(s).animationName") == "none"
         for width, height in [(1440, 900), (1024, 768), (820, 1180), (768, 1024), (390, 844), (320, 844)]:
             page.set_viewport_size({"width": width, "height": height})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -28,16 +31,44 @@ def test_signed_out_walkthrough(review_server):
             if width == 390:
                 assert page.locator("#workflow").bounding_box()["height"] == 2 * height
         page.set_viewport_size({"width": 390, "height": 844})
+        page.click("#menu")
+        assert page.is_visible("#links")
+        page.keyboard.press("Tab")
+        assert page.locator('#links a[href="#workflow"]').evaluate("a => document.activeElement === a")
+        page.keyboard.press("Escape")
+        assert not page.is_visible("#links")
+        assert page.locator("#menu").evaluate("b => document.activeElement === b")
         page.emulate_media(reduced_motion="no-preference")
         page.locator("h1 em").evaluate("el => el.textContent = 'you can verify before you share.'")
         assert page.locator(".hero").bounding_box()["height"] == 844
         assert page.is_visible("#motion")
+        page.click("#motion")
+        assert page.locator(".spark").first.evaluate("s => getComputedStyle(s).animationPlayState") == "paused"
+        page.click("#motion")
+        assert page.locator("#motion").get_attribute("aria-pressed") == "false"
         page.check("#drift")
         page.click("#try")
         assert "Stopped" in page.inner_text("#outcome")
         page.click("#try")
         page.click("#try")
         assert "Verified" in page.inner_text("#outcome")
+        for scenario, action in [("sales", "Gmail draft"), ("procurement", "Slack message"),
+                                 ("engineering", "GitHub issue")]:
+            tab = page.locator(f'[data-case="{scenario}"]')
+            tab.focus()
+            page.keyboard.press("Enter")
+            assert page.locator('[data-case][aria-pressed="true"]').count() == 1
+            assert tab.get_attribute("aria-pressed") == "true"
+            assert page.inner_text(".destination b") == action
+            assert page.inner_text("#outcome") == "Ready for review"
+            assert not page.is_checked("#drift")
+            page.check("#drift")
+            page.click("#try")
+            assert "Stopped" in page.inner_text("#outcome")
+            assert page.is_disabled("#drift")
+            page.click("#try")
+            page.click("#try")
+            assert "Verified" in page.inner_text("#outcome")
         page.click('a[href="/review#demo"]')
         page.wait_for_selector(".diagram")
         page.click('[data-action="next"]')

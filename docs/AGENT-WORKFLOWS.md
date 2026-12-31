@@ -1,4 +1,4 @@
-# A first run with Knotshift
+# A first run with KaryaTrail
 
 Start at the [agent workspace](http://127.0.0.1:8765/work). Select the connection summary to check Knuten and local inference. The example workflows below produce local work for a human to review.
 

@@ -37,5 +37,5 @@ if ! curl -fsS --max-time 3 "${url}" | grep -q 'welcome.js' ||
   echo "An older Relay server is running. Use Stop Relay.command before starting the workspace."
   exit 1
 fi
-echo "Knotshift is running at ${url}"
+echo "KaryaTrail is running at ${url}"
 open "${url}"

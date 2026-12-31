@@ -22,7 +22,7 @@ function render() {
   password.minLength = join ? 15 : 1
   form.querySelector('small').hidden = !join
   document.querySelector('h1').textContent = title
-  document.title = title + ' · Knotshift'
+  document.title = title + ' · KaryaTrail'
   document.querySelector('#signin-hint').textContent = join
     ? 'Use your invitation code. For first-time setup, use the code from your server.'
     : 'Open your workspace to pick up where you left off.'

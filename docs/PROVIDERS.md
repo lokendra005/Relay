@@ -37,7 +37,7 @@ For a trusted Personal workspace, the operator can replace `codex_key` with `"co
 to run [Codex CLI](https://developers.openai.com/codex/noninteractive/) using
 the host account's ChatGPT subscription. Check `codex --version` and
 `codex login status` as that account. Use `codex login` if required. Never
-copy login tokens into Knotshift. Keep the other enabled providers in the file.
+copy login tokens into KaryaTrail. Keep the other enabled providers in the file.
 Setting both Codex options disables Codex. This option still sends the
 approved brief to OpenAI and uses the host account's quota.
 

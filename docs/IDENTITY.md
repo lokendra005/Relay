@@ -1,4 +1,4 @@
-# Knotshift workspace access
+# KaryaTrail workspace access
 
 Run the server with a private, persistent data directory. The default directory is
 `~/.relay-cutover`. To override it, set `RELAY_CUTOVER_DIR` before starting the server.

@@ -247,7 +247,7 @@ function compose(channel){
 function sales(form){
   $('h1',page).textContent='Research prospects'
   form.innerHTML=`
-    <label>Opening paragraph<textarea required minlength="5" maxlength="900" name="brief" rows="3" placeholder="Introduce your product in your own words. Knotshift will add a question for each team."></textarea></label>
+    <label>Opening paragraph<textarea required minlength="5" maxlength="900" name="brief" rows="3" placeholder="Introduce your product in your own words. KaryaTrail will add a question for each team."></textarea></label>
     <label>Public GitHub source<select name="mode"><option value="accounts">Known organizations</option><option value="topic">Discover by project topic</option></select></label>
     <label id="known">Organization handles<input name="accounts" placeholder="supabase, posthog" maxlength="220"></label>
     <div id="discovery" hidden><label>Project topic<input name="topic" placeholder="developer-tools" maxlength="50"></label>
@@ -300,7 +300,7 @@ function procurement(form){
     <div id="quotes"></div>
     <div class="bar"><button id="quote" type="button">+ Quote</button><button id="example" type="button">Load example</button>
     <button type="submit" class="action">Check offers →</button></div>
-    <p><small>Use all-in prices. Knotshift checks the local supplier register and never places orders.</small></p>`
+    <p><small>Use all-in prices. KaryaTrail checks the local supplier register and never places orders.</small></p>`
   const f=form.elements
   $('#quote').onclick=()=>addQuote()
   $('#example').onclick=()=>{

@@ -1,8 +1,10 @@
-# Knotshift
+# KaryaTrail
+
+[Kārya](https://sanskrit.uohyd.ac.in/SKT/MW/62.html) means work to be done. The trail connects the original request to the agents’ answers, your approval and the receipt from the destination.
 
 ## Agent workspace
 
-Knotshift brings Knuten memory into Relay’s supervised agent workflows. Bring in a message or issue, assign specialists across providers, approve an exact action and verify what the destination saved. A change to a selected Knuten decision blocks delivery until you review a new run.
+KaryaTrail brings Knuten memory into Relay’s supervised agent workflows. Bring in a message or issue, assign specialists across providers, approve an exact action and verify what the destination saved. A change to a selected Knuten decision blocks delivery until you review a new run.
 
 [Sign-in and workspaces](docs/IDENTITY.md) · [Local, Claude, Codex and OpenAI](docs/PROVIDERS.md) · [Import a source](docs/SOURCES.md) · [GitHub, Gmail and Slack](docs/ACTIONS.md)
 

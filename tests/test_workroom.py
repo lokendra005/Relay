@@ -31,7 +31,9 @@ def test_memory_is_scoped_to_channel_and_workspace(settings, monkeypatch):
         assert self.headers["Authorization"].startswith("Bearer knuten_")
         return httpx.Response(200, request=httpx.Request("GET", "http://localhost"), json={"data": [
             {"workspace_id": str(uuid4())},
-            {"workspace_id": str(settings.workspace), "title": "Audience", "id": "a", "summary": "Dev tools"},
+            {"workspace_id": str(settings.workspace), "source_channel_id": str(settings.sales), "generated_by": "kt"},
+            {"workspace_id": str(settings.workspace), "source_channel_id": str(settings.sales),
+             "generated_by": "human", "title": "Audience", "id": "a", "summary": "Dev tools"},
         ]})
     monkeypatch.setattr(httpx.Client, "get", get)
     assert memories(settings, "sales") == [{"id": "a", "title": "Audience", "summary": "Dev tools"}]

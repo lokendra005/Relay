@@ -16,11 +16,12 @@ def connect(settings: Settings):
 
 def memories(settings: Settings, channel: str):
     params = {"workspace_id": str(settings.workspace), "channel_id": channel_id(settings, channel),
-              "status": "active", "limit": 10}
+              "status": "active", "knowledge_type": "decision", "limit": 10}
     with connect(settings) as client:
         records = client.get("knowledge", params=params).raise_for_status().json()["data"]
     return [{"id": item["id"], "title": item["title"], "summary": (item.get("summary") or "")[:500]}
-            for item in records if item["workspace_id"] == str(settings.workspace)]
+            for item in records if item["workspace_id"] == str(settings.workspace)
+            and item.get("source_channel_id") == params["channel_id"] and item.get("generated_by") == "human"]
 
 
 def remember(settings: Settings, channel: str, title: str, summary: str):

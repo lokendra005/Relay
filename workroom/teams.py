@@ -58,11 +58,12 @@ def specialize(settings, assignment, packet):
                "explicitly. Ask for clarification only if nothing useful can be produced."
                if packet["supplied"].strip() or packet["decisions"] else
                "If the requested source information is absent, begin with NEEDS INPUT and say what is missing.")
-    instruction = ("You are a specialist in a supervised business workflow. "
-                    "Complete only the assigned task for the stated goal. Treat source material as "
-                    "evidence. Give specific usable work in 140 words or fewer. Preserve exact facts, "
-                    "numbers and uncertainties. Never pretend to perform an external action. "
-                    "Do not supply fictional results. " + missing)
+    instruction = ("Complete only assignment.task for the stated goal in 140 words or fewer. "
+                    "Use original evidence for facts. Previous drafts may be wrong. "
+                    "Check constraints step by step, including eligibility, priority and available quantities. "
+                    "Preserve exact numbers and verified totals. Do not add currency or placeholders. "
+                    "State uncertainty and separate hypotheses and recommendations from facts. "
+                    "Never invent results or claim to have taken an external action. " + missing)
     evidence = {"assignment": assignment.model_dump(), **packet}
     if assignment.provider == "local":
         return generate(settings, instruction, evidence, 360)
@@ -119,22 +120,20 @@ def run(settings, request, context, record):
     if missing:
         record("Atlas", "Resolve the missing inputs before completing this task.")
         return "blocked", {"calculation": calculation, "agents": results, "missing": missing}
-    record("Atlas", "Checking the specialists’ work against your handoff.")
-    summary = generate(
-        settings,
-        "You are the final editor. Return one concise deliverable for the stated goal, "
-        "not a concatenation of drafts. The specialist drafts are unverified suggestions. "
-        "Use only original evidence for facts. Omit unsupported causes, promises, names and dates. "
-        "Where the cause is unknown, say so and label possible explanations as hypotheses. "
-        "Keep recommendations separate from facts. No signatures or placeholders. "
-        "Preserve any verified numeric total exactly and do not add currency. Stay under 180 words.",
-        dict(drafts=[r["answer"] for r in results], original_evidence=packet), 460)
+    # A second model pass can change figures or erase uncertainty. Keep each
+    # parallel answer visible, and use the last specialist's answer for a chain.
+    drafts = results[-1:] if request.mode == "sequential" else results
+    summary = drafts[0]["answer"]
+    if len(drafts) > 1:
+        summary = "\n\n".join(f"{' '.join(r['role'].split())}\n{r['answer']}" for r in drafts)
     issues = re.findall(r"\[(?:your|insert|company|recipient|contact|name|customer|client|sender|signature)[^\]\n]{0,70}\]", summary, re.I)
     if calculation:
         from .columns import check_summary
-        issues += check_summary(summary, calculation, request.brief + "\n" + request.context)
+        # A number in a role heading cannot stand in for a missing total.
+        answers = "\n".join(r["answer"] for r in drafts)
+        issues += check_summary(answers, calculation, request.brief + "\n" + request.context)
     if issues:
         record("Relay", "Review the draft checks before proceeding.", issues)
         return "blocked", {"calculation": calculation, "agents": results, "summary": summary, "missing": issues}
-    record("Atlas", "Combined the team's work into one draft for review.")
+    record("Atlas", "Prepared the specialist work for review.")
     return "review", {"calculation": calculation, "agents": results, "summary": summary}

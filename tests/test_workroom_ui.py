@@ -94,3 +94,20 @@ def test_sales_reviewer_can_reject_and_no_exports_appear(page, monkeypatch):
     page.click('[value="no"]')
     page.wait_for_selector('.state.rejected')
     assert not page.locator('a[href$="/prospects"],a[href$="/emails"]').count()
+
+
+def test_numeric_draft_can_be_checked_against_the_original_handoff(page, monkeypatch):
+    monkeypatch.setattr("workroom.teams.generate", lambda *args, **kwargs: "Allocate 9 units.")
+    source = '6 units available. <img src=x onerror="alert(1)">'
+    page.fill("[name=brief]", "Check the supplier allocation")
+    page.fill("[name=context]", source)
+    page.click("#add")
+    page.fill(".role", "Planner")
+    page.fill(".task", "Check the units")
+    page.click("#compose [type=submit]")
+    page.wait_for_selector("#decision form")
+    page.get_by_text("Compare with the original handoff", exact=True).click()
+    assert source in page.inner_text("#result")
+    assert "Agent calculations can be wrong" in page.inner_text("#result")
+    assert not page.locator("#result img").count()
+    assert page.get_by_text("Reassign this task", exact=True).count() == 1

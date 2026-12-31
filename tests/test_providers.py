@@ -103,16 +103,14 @@ def test_sequential_disclosure_and_monitoring(tmp_path, monkeypatch):
         return "Reviewer draft"
 
     def generate(settings, prompt, packet, *args):
-        if "assignment" in packet:
-            return "Prior answer"
-        assert packet["drafts"] == ["Prior answer", "Reviewer draft"]
-        return "Checked summary"
+        assert packet["assignment"]["provider"] == "local"
+        return "Prior answer"
 
     monkeypatch.setattr(providers, "ask", ask)
     monkeypatch.setattr(teams, "generate", generate)
     state, result = teams.run(SimpleNamespace(provider_root=tmp_path), request,
                               [DECISION, dict(DECISION, id="secret")], lambda *a: log.append(a))
-    assert state == "review" and result["summary"] == "Checked summary"
+    assert state == "review" and result["summary"] == "Reviewer draft"
     assert [a["provider"] for a in result["agents"]] == ["local", "claude"]
     assert [row[2]["provider"] for row in log if len(row) > 2 and "agent" in row[2]] == [
         "local", "local", "claude", "claude"]

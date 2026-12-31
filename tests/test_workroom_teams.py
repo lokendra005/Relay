@@ -42,6 +42,7 @@ def test_parallel_delegation_and_monitoring(monkeypatch):
     answers = teams.delegate(None, team, {}, lambda *a: log.append(a))
     assert [a["state"] for a in answers] == ["done", "waiting"]
     assert len(log) == 4
+    assert all(a["elapsed_ms"] >= 0 for a in answers)
 
 
 def test_missing_information_blocks_synthesis(monkeypatch):

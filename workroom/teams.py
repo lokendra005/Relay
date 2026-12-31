@@ -1,5 +1,6 @@
 """Plan specialist roles locally. Only a user-submitted team can start work."""
 import re
+from time import monotonic
 
 from pydantic import BaseModel, Field
 
@@ -58,10 +59,11 @@ def delegate(settings, assignments, packet, record, start=1):
     with ThreadPoolExecutor(max_workers=2) as pool:
         def worker(index, assignment):
             record(assignment.role, assignment.task, {"agent": index, "state": "working"})
+            began = monotonic()
             answer = specialize(settings, assignment, packet)
             state = "waiting" if answer.upper().startswith("NEEDS INPUT") else "done"
             item = {"agent": index, "role": assignment.role, "task": assignment.task,
-                    "answer": answer, "state": state}
+                    "answer": answer, "state": state, "elapsed_ms": round((monotonic() - began) * 1000)}
             record(assignment.role, answer, item)
             return item
 

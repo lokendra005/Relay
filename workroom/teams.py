@@ -62,3 +62,21 @@ def delegate(settings, assignments, packet, record):
             item = future.result()
             results[item["agent"]] = item
     return [results[i] for i in sorted(results)]
+
+
+def run(settings, request, context, record):
+    packet = handoff(request, context)
+    record("Atlas", f"Assigned {len(request.assignments)} specialists.", packet)
+    results = delegate(settings, request.assignments, packet, record)
+    missing = [r["answer"] for r in results if r["state"] == "waiting"]
+    if missing:
+        record("Atlas", "Resolve the missing inputs before completing this task.")
+        return "blocked", {"agents": results, "missing": missing}
+    record("Atlas", "Checking the specialists’ work against your handoff.")
+    summary = generate(settings, "Produce the final deliverable for the user's goal. Use the original "
+                       "source as authoritative over the specialist drafts. Resolve disagreements "
+                       "and explicitly flag uncertainty. Give the actual requested output, not a "
+                       "description of the work. Stay under 220 words. Never claim external actions.",
+                       packet | {"contributions": results}, 540)
+    record("Atlas", "Combined the team's work into one draft for review.")
+    return "review", {"agents": results, "summary": summary}

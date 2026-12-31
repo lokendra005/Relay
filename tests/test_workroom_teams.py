@@ -42,3 +42,12 @@ def test_parallel_delegation_and_monitoring(monkeypatch):
     answers = teams.delegate(None, team, {}, lambda *a: log.append(a))
     assert [a["state"] for a in answers] == ["done", "waiting"]
     assert len(log) == 4
+
+
+def test_missing_information_blocks_synthesis(monkeypatch):
+    from workroom import teams
+    req = General(channel="general", brief="Find the order date",
+                  assignments=[dict(role="Support", task="Check the order")])
+    monkeypatch.setattr(teams, "specialize", lambda *args: "NEEDS INPUT: order number")
+    state, result = teams.run(None, req, [], lambda *args: None)
+    assert state == "blocked" and "summary" not in result

@@ -4,7 +4,7 @@
 
 Two invoices can land under the wrong suppliers while every balance still matches. Run **Relay Cutover** to catch those swaps, inspect the evidence and check a corrected export for new errors. Everything runs locally.
 
-On macOS use **Start Relay.command**, or run `python -m cutover` after installing requirements. Open [Relay Cutover](http://127.0.0.1:8765/) and try the three-run example. See the [operator guide and example files](docs/CUTOVER.md). Use **Stop Relay.command** to stop the Mac launcher.
+On macOS use **Start Relay.command**, or run `python -m cutover` after installing requirements. Open [Relay Cutover](http://127.0.0.1:8765/) for the walkthrough, [try the demo](http://127.0.0.1:8765/review#demo) or [open saved reviews](http://127.0.0.1:8765/review). See the [operator guide and example files](docs/CUTOVER.md). Use **Stop Relay.command** to stop the Mac launcher.
 
 ## ContextCon agent sandbox
 

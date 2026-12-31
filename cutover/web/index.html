@@ -1,42 +1,156 @@
 <!doctype html>
-<html lang="en">
+<html class="m-enter" lang="en" data-type="software" data-radius="sharp">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Relay · Payables review</title>
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <title>Relay Cutover — Invoice checks for ERP migrations</title>
+  <meta name="description" content="Match open invoices to approved suppliers, spot errors that survive a balance check and verify your next ERP import. Runs on your computer.">
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="review.css">
-  <script src="review.js" defer></script>
+  <link rel="preload" href="fonts/reddit-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="landing.css">
+  <script type="module" src="landing.js"></script>
+  <script type="module" src="assets/moments/moments.js"></script>
 </head>
 <body>
-  <header>
-    <div class="wrap bar">
-      <img src="mark.svg" width="31" height="31" alt="">
-      <strong>Relay</strong>
-      <span class="product">Cutover</span>
-      <span class="local">On this device</span>
-      <button data-action="new" class="mint">＋ New review</button>
-    </div>
+  <header class="nav">
+    <a class="skip" href="#main">Skip to content</a>
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="#main"><img src="mark.svg" alt="" width="36" height="36">Relay <span>Cutover</span></a>
+      <div class="links" id="links"><a href="#workflow">How it works</a><a href="#rehearsal">Field test</a><a href="#pilot">Pilot</a></div>
+      <a class="workspace" href="/review">Open workspace <span aria-hidden="true">↗</span></a>
+      <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="links"><span></span><span></span></button>
+    </nav>
   </header>
-  <main class="wrap">
-    <div id="error" role="alert" hidden></div>
-    <section id="heading" aria-label="Review controls"></section>
-    <section id="verdict" aria-label="Check results" aria-live="polite">Checking exports…</section>
-    <section id="records" aria-label="Review evidence">
-      <div class="toolbar">
-        <nav aria-label="Review sections"></nav>
-        <div id="tools">
-          <input type="search" id="search" aria-label="Search invoices or suppliers" placeholder="Invoice or supplier">
-          <select id="filter" aria-label="Invoice status">
-            <option>All invoices</option><option>Open</option><option>New issue</option><option>Resolved</option><option>Verified</option>
-          </select>
+  <main id="main">
+    <section class="hero hero--split" aria-label="Invoice checks for ERP migrations" data-enter>
+      <div class="wrap"><div class="hero-text split"><div class="intro">
+        <div class="kicker"><i></i> Accounts payable</div>
+        <h1>Catch invoice errors before ERP go-live.</h1>
+        <p class="lead">Two bills can switch suppliers without changing either balance. Relay checks every bill against the supplier list finance approved.</p>
+        <div class="actions">
+          <a class="btn" href="/review#demo">Try the demo <span aria-hidden="true">→</span></a>
+          <a class="btn quiet" href="/review#new">Check your files</a>
+        </div>
+        <p class="note"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>Runs locally. No ERP credentials needed.</p>
+      </div>
+      <div class="stage" aria-label="Interactive invoice example">
+        <svg class="mesh" viewBox="0 0 600 700" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="app-frame">
+          <div class="app-head"><span class="mini"><img src="mark.svg" alt="" width="23" height="23">Supplier check</span><span class="example">Example</span></div>
+          <div class="check-body">
+            <div class="readout"><span>Total outstanding</span><strong>₹1,00,000</strong><span class="good">✓ Both balances match</span></div>
+            <div class="switch" role="group" aria-label="Compare supplier assignments">
+              <button aria-pressed="true" data-view="actual">ERP import</button><button aria-pressed="false" data-view="expected">Approved map</button>
+            </div>
+            <div class="flow" id="flow">
+              <div class="lane"><b>INV-1042</b><small>₹40,000</small></div>
+              <div class="lane"><b>Aster Tools</b><small>V01</small></div>
+              <div class="lane"><b>INV-1043</b><small>₹40,000</small></div>
+              <div class="lane"><b>Aster Services</b><small>V02</small></div>
+              <svg viewBox="0 0 160 120" preserveAspectRatio="none" aria-hidden="true">
+                <g class="wrong"><path d="M0 26 C83 26 77 94 157 94"/><path class="space" d="M0 94 C83 94 77 26 157 26"/><path d="M0 94 C83 94 77 26 157 26"/></g>
+                <path class="right" d="M0 26H157M0 94H157"/>
+                <path d="M149 20L157 26 149 32M149 88L157 94 149 100"/>
+              </svg>
+            </div>
+            <div class="result" aria-live="polite"><span class="signal" aria-hidden="true">!</span><strong>2 invoices switched suppliers</strong></div>
+          </div>
         </div>
       </div>
-      <div id="content"></div>
+      </div></div>
     </section>
-    <footer>Relay Cutover <span>Read-only comparison · No changes to your ERP</span></footer>
-  </main>
-  <dialog aria-labelledby="dialog-title"><article></article></dialog>
-  <div id="notice" role="status" hidden></div>
+
+    <section id="workflow" class="band">
+      <div class="wrap">
+        <div class="kicker">How it works</div>
+        <h2>Invoice review in three steps.</h2>
+        <div class="steps">
+          <article>
+            <div class="files mock" aria-label="Download example inputs">
+              <a href="examples/source.csv" download>Source ledger <span>CSV ↓</span></a>
+              <a href="examples/approved.csv" download>Approved supplier map <span>CSV ↓</span></a>
+              <a href="examples/import.csv" download>ERP export <span>CSV ↓</span></a>
+            </div>
+            <h3>01 &nbsp; Compare your exports</h3>
+            <p>Choose the columns in each file. Enter the invoice count from a separate finance report to catch an incomplete source export.</p>
+          </article>
+          <article>
+            <div class="paper mock">
+              <div class="record"><b>INV-1042</b><span>Wrong supplier</span></div>
+              <dl><dt>Source · line 2</dt><dd>Aster Tools</dd><dt>Approved ID</dt><dd>V01</dd><dt>Imported ID</dt><dd>V02</dd></dl>
+            </div>
+            <h3>02 &nbsp; Trace each exception</h3>
+            <p>Follow a mismatch back to its original rows. Check for missing or duplicate IDs and differences in suppliers, amounts, currencies and due dates.</p>
+          </article>
+          <article>
+            <div class="paper mock">
+              <div class="record"><b>INV-1044</b><span>New issue</span></div>
+              <dl><dt>Field</dt><dd>Due date</dd><dt>First import</dt><dd>28 Jan 2027</dd><dt>Second import</dt><dd>28 Feb 2027</dd></dl>
+            </div>
+            <h3>03 &nbsp; Verify the corrections</h3>
+            <p>Recheck a fresh ERP export against the original files. See what changed, then record the reviewer’s name when every invoice passes.</p>
+          </article>
+        </div>
+        <a class="text-link" href="/api/reviews/sample/2/packet" download>Download the sample review <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+
+    <section id="rehearsal" class="proof">
+      <div class="wrap pair">
+        <div>
+          <div class="kicker">Tryton field test</div>
+          <h2>All 23 supplier balances matched. Two bills were wrong.</h2>
+          <p>We posted 64 bills in a test installation of Tryton. Swapping two £1,170 bills left every balance unchanged. Relay identified both invoice IDs.</p>
+          <p class="source">We used transaction references and net amounts from a <a href="https://www.southkesteven.gov.uk/sites/default/files/2024-04/%C2%A3250%20Report.pdf">public council ledger</a>. We simulated open balances, due dates, supplier mappings and errors.</p>
+        </div>
+        <div class="runs mock">
+          <div class="run-title">Test ledger · £210,078.30</div>
+          <div class="matrix" role="img" aria-label="62 matching invoices, 2 exceptions"></div>
+          <div class="legend">Each square is one bill. <strong>2 exceptions</strong></div>
+          <details open name="runs">
+            <summary>01 &nbsp; First import <span>2 issues</span></summary>
+            <p>Bills 499419 and 500171 went to each other’s suppliers. Finance could see which two rows needed correction.</p>
+          </details>
+          <details name="runs">
+            <summary>02 &nbsp; Revised import <span>1 issue</span></summary>
+            <p>Both supplier IDs were correct. Relay flagged a new error on bill 500617. Its due date moved from 22 March to 29 March.</p>
+          </details>
+          <details name="runs">
+            <summary>03 &nbsp; Final import <span>64 verified</span></summary>
+            <p>After the date correction, all 64 bills matched. The final decision stayed with the finance reviewer.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    </main>
+  <footer id="pilot" class="closing"><div class="wrap pair">
+      <div>
+        <div class="kicker">Partner pilot</div>
+        <h2 data-moment="liquid-type" data-moment-opts='{"strength":0.35}'>An ERP pilot for your team.</h2>
+        <p>Start with a redacted export. Compare the findings and time spent against your current review process.</p>
+        <p class="price">₹15,000 <span>Proposed pilot fee</span></p>
+        <p class="scope">One company, one rehearsal and one corrected export. Up to 10,000 open bills.</p>
+        <div class="actions">
+          <a class="btn" href="/review#demo">Try the demo <span aria-hidden="true">→</span></a>
+          <a class="btn quiet" href="/review#new">Check your files</a>
+        </div>
+      </div>
+      <div class="faq">
+        <details open><summary>Which files can we use?</summary>
+          <p>Use UTF-8 CSV files up to 4 MiB each. Both ledgers need a unique invoice ID that survives migration, supplier ID, positive outstanding amount, currency and due date. The approved map links old and new supplier IDs.</p></details>
+        <details><summary>Who can use Relay today?</summary>
+          <p>An implementation consultant or finance analyst can run a review on a trusted computer. The local version has one operator. It has no team accounts, permission levels or authenticated signatures.</p></details>
+        <details><summary>Where do the records go?</summary>
+          <p>Selected records stay in a local SQLite database. Use an encrypted computer. Delete reviews under Evidence and manage downloaded copies separately. Relay cannot edit your ERP or make payments.</p></details>
+        <details><summary>What does finance receive?</summary>
+          <p>A ZIP contains a printable report, an exception list in CSV and a JSON evidence file with input fingerprints. A new import needs a fresh review decision.</p></details>
+        <details><summary>What still needs a manual check?</summary>
+          <p>Confirm the company, cutoff and supplier approvals. Check completeness independently. Matching counts alone cannot catch every omission. Credit notes and split allocations need a separate review.</p></details>
+      </div>
+    </div>
+  </footer>
 </body>
 </html>

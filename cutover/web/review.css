@@ -148,3 +148,4 @@ summary {font-size:13px;color:var(--green);padding:5px 0}
  footer span {display:block}
  article {padding:18px}
 }
+.home {display:flex;gap:10px;align-items:center;color:inherit;text-decoration:none}

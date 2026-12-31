@@ -123,3 +123,19 @@ def test_packet(client, payload):
         assert json.loads(packet.read("evidence.json"))["issues"] == 3
         summary = packet.read("review.html")
         assert b"HOLD" in summary and b"&lt;b&gt;" in summary
+
+
+def test_finance_count_catches_shared_omission(client, payload):
+    payload["expected_count"] = 3
+    payload["target"] = export("corrected.csv")
+    for key in ("source", "target"):
+        payload[key]["text"] = "\n".join(payload[key]["text"].splitlines()[:-1])
+    response = client.post("/api/reviews", json=payload)
+    assert response.status_code == 422 and "2 distinct IDs" in response.json()["error"]
+    assert not client.get("/api/reviews").json()
+    payload["expected_count"] = 2
+    key = start(client, payload)
+    client.post(key + "/recheck", json=dict(revision=1, target=export("retry.csv"))).raise_for_status()
+    with ZipFile(io.BytesIO(client.get(key + "/2/packet").content)) as packet:
+        assert b"Finance control matched 2" in packet.read("review.html")
+        assert json.loads(packet.read("evidence.json"))["files"][0]["expected_count"] == 2

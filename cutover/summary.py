@@ -11,6 +11,8 @@ def printable(report):
         status = "Historical · " + status
     if report["id"] == "sample":
         status = "Example data · " + status
+    count = report["files"][0].get("expected_count")
+    control = f"Finance control matched {count:,} distinct source IDs." if count else "No independent count provided."
     files = "".join(
         f'<p><b>{label} · {escape(file["name"])}</b> · {file["count"]:,} rows'
         f'<br><code>{file["sha256"]}</code></p>'
@@ -53,7 +55,7 @@ code,footer{{font-size:12px;color:#475b53}}footer{{margin-top:26px}}
 @media print{{body{{margin:0;padding:0;font-size:10pt}}table{{font-size:8pt}}}}
 </style><header><b>Relay / Open payables</b> &nbsp; · &nbsp; Run {report["revision"]} &nbsp; · &nbsp; {report["created"]}</header>
 <h1>{escape(report["company"])}</h1><section><strong>{status}</strong> &nbsp; · &nbsp;
-{issues:,} open invoice IDs &nbsp; · &nbsp; {balances} supplier balances matched<br>{action}</section>
+{issues:,} open invoice IDs &nbsp; · &nbsp; {balances} supplier balances matched<br>{control}<br>{action}</section>
 <h2>Exceptions and changes</h2>
 <table><thead><tr><th>Invoice</th><th>Source</th><th>Expected ID</th><th>ERP</th><th>Finding</th></tr></thead>
 <tbody>{''.join(rows) or '<tr><td colspan="5">All supplied invoices match.</td></tr>'}</tbody></table>

@@ -40,6 +40,38 @@ def test_review_flow(review_server, tmp_path):
         errors = []
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.goto(review_server)
+        pg.wait_for_selector('#pilot h2[data-moment-mounted="1"]', state="attached")
+        pg.evaluate("document.fonts.ready")
+        for target in ("demo", "new"):
+            links = pg.locator(f'a[href="/review#{target}"]')
+            assert links.count() == 2
+            assert links.first.inner_text() == links.last.inner_text()
+            assert links.first.get_attribute("class") == links.last.get_attribute("class")
+        for width in (1440, 1024, 820, 768, 390, 320):
+            pg.set_viewport_size({"width":width, "height":844 if width == 390 else 900})
+            if width >= 768:
+                assert abs(pg.locator(".intro").bounding_box()["y"] -
+                           pg.locator(".stage").bounding_box()["y"]) < 2
+            if width == 390:
+                assert pg.locator(".hero").bounding_box()["height"] <= 844
+            assert pg.evaluate("document.body.scrollWidth") == width
+        pg.click("#menu")
+        pg.click("a[href='#rehearsal']")
+        assert not pg.locator("#links").is_visible()
+        pg.click(".runs details:nth-of-type(2) summary")
+        pg.wait_for_selector(".legend strong:has-text('1 exception')")
+        assert pg.locator(".matrix .issue").count() == 1
+        pg.click(".runs details:nth-of-type(3) summary")
+        pg.wait_for_selector(".legend strong:has-text('All 64 verified')")
+        pg.set_viewport_size({"width":1440, "height":900})
+        pg.click('[data-view="expected"]')
+        assert pg.locator(".aligned .right").is_visible()
+        pg.click('[data-view="actual"]')
+        assert "2 invoices" in pg.inner_text(".result")
+        with pg.expect_download() as sample:
+            pg.click(".text-link")
+        assert sample.value.suggested_filename == "Relay-sample-run-2.zip"
+        pg.click(".hero a[href='/review#demo']")
         pg.wait_for_selector(".diagram")
         for width in (1440, 1024, 768, 390):
             pg.set_viewport_size({"width":width, "height":900})
@@ -54,12 +86,17 @@ def test_review_flow(review_server, tmp_path):
         pg.keyboard.press("Escape")
         pg.click("[data-action=next]")
         pg.wait_for_selector("text=Checks passed")
-        pg.click("[data-action=new]")
+        pg.click(".home")
+        pg.click("#pilot a[href='/review#new']")
+        pg.fill("#expected-count", "4")
         pg.fill("#company", "ACME <West>")
         for key, name in [("source","source"), ("approved","approved"), ("target","import")]:
             pg.set_input_files("#"+key, WEB / "examples" / (name+".csv"))
             pg.wait_for_selector(f"#{key} + a")
         pg.wait_for_function("document.querySelectorAll('.mapping').length===3")
+        pg.click("button[type=submit]")
+        pg.wait_for_selector("#problem:has-text('3 distinct IDs')")
+        pg.fill("#expected-count", "3")
         pg.click("button[type=submit]")
         pg.wait_for_selector("h1:has-text('ACME <West>')")
         pg.set_viewport_size({"width":1440,"height":900})
@@ -80,6 +117,15 @@ def test_review_flow(review_server, tmp_path):
         pg.fill("#reviewer", "Reviewer")
         pg.check("form input[type=checkbox]")
         pg.click("button[type=submit]")
+        pg.wait_for_selector("text=Reviewed by Reviewer")
+        pg.goto(review_server)
+        pg.click(".hero a[href='/review#demo']")
+        pg.wait_for_selector("text=Example data")
+        assert "ACME" not in pg.content()
+        pg.reload()
+        pg.wait_for_selector("text=Example data")
+        pg.click(".home")
+        pg.click(".workspace")
         pg.wait_for_selector("text=Reviewed by Reviewer")
         pg.reload()
         pg.wait_for_selector("text=Reviewed by Reviewer")

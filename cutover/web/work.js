@@ -395,9 +395,9 @@ function resultView(job){
   if(job.channel==='general'){
     const c=out.calculation
     const total=c?.rows?'<h3>Calculated from CSV</h3><h2>'+esc(c.column)+' · '+esc(c.sum)+'</h2><p>'+c.rows+' rows · Range '+esc(c.minimum)+' to '+esc(c.maximum)+'</p>':''
-    const final=out.summary?'<h3>Team draft</h3><div class="copy">'+esc(out.summary)+'</div>':''
+    const final=out.summary?'<h3>Team draft</h3><div class="copy" data-source="Team draft">'+esc(out.summary)+'</div>':''
     return '<div class="panel">'+total+issues+final+'</div><h3>Individual contributions</h3>'+
-      (out.agents||[]).map(a=>'<details><summary>'+esc(a.role)+(a.corrected?' · Revised after a Knuten check':'')+'</summary><p>'+esc(a.task)+'</p><div class="copy">'+esc(a.answer)+'</div></details>').join('')
+      (out.agents||[]).map(a=>'<details class="contribution"><summary>'+esc(a.role)+(a.corrected?' · Revised after a Knuten check':'')+'</summary><p>'+esc(a.task)+'</p><div class="copy" data-source="'+esc(a.role)+'">'+esc(a.answer)+'</div></details>').join('')
   }
   return '<pre>'+esc(JSON.stringify(out,null,2))+'</pre>'
 }
@@ -410,7 +410,7 @@ function campaign(out){
       <a href="https://github.com/${encodeURIComponent(p.handle)}" target="_blank" rel="noreferrer">GitHub profile ↗</a>
       <p>${esc(p.description)}</p>
       <details><summary>Research note</summary><p>${esc(d.research)}</p></details>
-      <h3>Unsent draft</h3><div class="copy">${esc(d.draft)}</div></article>`
+      <h3>Unsent draft</h3><div class="copy" data-source="Draft for ${esc(p.name)}">${esc(d.draft)}</div></article>`
   }).join('')
 }
 
@@ -424,7 +424,7 @@ function purchaseView(out){
     <p>${rupees(q.amount)} · ${q.lead_days} days</p>
     <small class="${q.issues.length?'blocked':'state'}">${esc(q.issues.join(' · ')||'Eligible')}</small>
     </div>`).join('')}
-    ${out.notes?'<h3>Buyer checklist</h3><div class="copy">'+esc(out.notes)+'</div>':''}</div>`
+    ${out.notes?'<h3>Buyer checklist</h3><div class="copy" data-source="Buyer checklist">'+esc(out.notes)+'</div>':''}</div>`
 }
 
 function rehearsal(job){
@@ -513,7 +513,7 @@ function memoryEditor(channel,form){
   editor.innerHTML=`<summary>Save a channel decision</summary><form>
     <label>Title<input required name="title" minlength="2" maxlength="150"></label>
     <label>Instructions<textarea name="summary" rows="3" required minlength="5" maxlength="500" aria-describedby="wording"></textarea></label>
-    <p id="wording">For exact wording, put each requirement on its own line, such as <code>Required text: K-218</code> or <code>Required text: technician review</code>. A direct instruction like “Use case reference K-218 in the reply.” also works.</p>
+    <p id="wording">Put one exact phrase per line. Use <code>Required text: K-218</code> to include it or <code>Forbidden text: internal only</code> to keep it out. A direct instruction like “Use case reference K-218 in the reply.” also works.</p>
     <button>Save to Knuten</button><p role="status"></p></form>`
   $('#compose').after(editor)
   $('form',editor).onsubmit=e=>{
@@ -694,16 +694,68 @@ function roster(job){
   return '<div class="roster">'+agents.join('')+'</div>'
 }
 
+function policyChecks(panel,checks){
+  if(!checks.length)return
+  const rules=[...panel.querySelectorAll('.copy')]
+  const drafts=[...$$('#result [data-source]')]
+  const flagged=checks.filter(c=>c.status!=='pass')
+  const details=document.createElement('details')
+  details.className='policy'
+  details.open=flagged.length>0
+  const count=flagged.length?flagged.length+' of '+checks.length+' flagged':checks.length
+  details.innerHTML='<summary>Local policy checks · '+count+'</summary>'
+  function cite(row,label,text,targets){
+    const line=document.createElement('p')
+    line.textContent=label+' · '
+    const matches=targets.filter(t=>text && t.textContent.includes(text))
+    if(!matches.length && label==='Excerpt')line.textContent='No excerpt available.'
+    else if(matches.length===1){
+      const target=matches[0]
+      const link=document.createElement('button')
+      link.type='button'
+      link.textContent=text
+      link.title='Show '+label.toLowerCase()+' in context'
+      link.onclick=()=>{
+        const parent=target.closest('details')
+        if(parent)parent.open=true
+        const value=target.textContent, index=value.indexOf(text)
+        const mark=document.createElement('mark')
+        mark.tabIndex=-1
+        mark.textContent=text
+        target.replaceChildren(value.slice(0,index),mark,value.slice(index+text.length))
+        mark.focus({preventScroll:true})
+        mark.scrollIntoView({block:'center'})
+      }
+      line.append(link)
+    }else line.append(text)
+    row.append(line)
+  }
+  for(const check of [...flagged,...checks.filter(c=>c.status==='pass')]){
+    const row=document.createElement('div')
+    const label=check.status==='pass'?'Looks consistent':check.status==='fail'?'Possible conflict':'Uncertain'
+    row.innerHTML='<b class="'+(check.status==='pass'?'state':'blocked')+'">'+label+' · '+esc(check.source)+'</b>'
+    cite(row,'Rule',check.rule,rules)
+    cite(row,'Excerpt',check.evidence,drafts.filter(d=>d.dataset.source===check.source))
+    details.append(row)
+  }
+  panel.append(details)
+}
+
 function sources(job){
   const memory=job.steps.find(s=>s.actor==='Knuten')?.detail || []
   const facts=memory.map(m=>'<h3>'+esc(m.title)+'</h3><div class="copy">'+esc(m.summary)+'</div>').join('')
-  const show=memory.length && ['review','blocked','approved'].includes(job.status)
+  const required=job.outcome.required_text||[]
+  const forbidden=job.outcome.forbidden_text||[]
+  const checks=job.outcome.policy_checks||[]
+  const show=(memory.length || required.length || forbidden.length || checks.length) &&
+    ['review','blocked','approved'].includes(job.status)
   if(show){
-    const required=job.outcome.required_text||[]
-    const wording=required.length?'<h3>Required wording</h3>'+required.map(value=>'<code>'+esc(value)+'</code>').join(' '):''
+    const wording=(title,values)=>values.length?'<h3>'+title+'</h3>'+values.map(value=>'<code>'+esc(value)+'</code>').join(' '):''
     const check=document.createElement('section')
     check.className='panel decisions'
-    check.innerHTML='<h2>Knuten decisions</h2><p>Review the draft against each instruction. Exact matches do not guarantee the policy was followed.</p>'+wording+facts
+    check.innerHTML='<h2>Knuten decisions</h2><p>Review the draft against each instruction. Automated checks can miss context.</p>'+
+      wording('Required wording',required)+wording('Forbidden wording',forbidden)+facts
+    policyChecks(check,checks)
     $('#result').append(check)
   }
   const box=document.createElement('details')
@@ -772,7 +824,7 @@ function repoSource(form){
 
 function delegateAgain(job){
   if(job.channel!=='general'||!job.outcome?.agents)return
-  const details=$$('#result details')
+  const details=$$('#result .contribution')
   job.outcome.agents.forEach((agent,i)=>{
     if(!details[i])return
     const button=document.createElement('button')

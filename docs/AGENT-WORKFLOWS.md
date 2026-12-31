@@ -10,23 +10,26 @@ Start at the [agent workspace](http://127.0.0.1:8765/work). Select the connectio
 4. Choose parallel execution for independent work or sequential execution for a chain. Parallel drafts keep each specialist’s answer under their role. In a chain, each specialist receives the preceding answer and the original handoff. The final specialist writes the draft, so give them the complete deliverable as their task. Check figures against the source before approving. Only explicit CSV calculations use deterministic arithmetic in General.
 5. Choose an enabled provider for each specialist. The default runs locally. Only owners can approve sending a handoff to a remote provider. Select **Start run**. Open **All activity** to switch between running teams, blocked jobs, reviews and closed work. Review the evidence against the source before relying on a model answer. The model can omit facts or invent details.
 
-### Keep a required reference in every draft
+### Check decisions before an agent hands work over
 
 Write each exact value on its own line in a Knuten decision. For example, a warranty policy could read
 
 ```text
 Required text: K-218
-Required text: technician review
+Forbidden text: INTERNAL ONLY
+Warranty issues require a technician review.
 Do not promise compensation.
 ```
 
-Check **Required wording** before approval. Values are case-sensitive and limited to 160 characters per line. Direct instructions such as “Use case reference K-218 in the reply.” also work for simple identifiers. Use the explicit lines for other formats, dates, amounts or phrases. An ID in a background example is not automatically required. Use only wording suitable for the intended audience.
+Check the wording on the review screen. Required text is case-sensitive. Forbidden text also matches changes to capitalization, whitespace and common Unicode variants. Each value can have up to 160 printable characters. Direct instructions such as “Use case reference K-218 in the reply.” also work for simple identifiers. Use the explicit lines for other formats, dates, amounts or phrases. An ID in a background example is not automatically required. Use only wording suitable for the intended audience.
 
-Each General specialist must include the values. A local specialist gets one correction attempt. A missing value or a request for input stops a chain. KaryaTrail never retries a remote draft automatically. Use **Edit handoff** to revise it. Sales checks every draft. Procurement places the wording in the buyer record, separate from checks on the supplier.
+Each General specialist must include the required values. A local specialist gets one correction attempt for missing literal wording. A failed or uncertain check or a request for input stops a chain. KaryaTrail never retries a remote draft automatically. Use **Edit handoff** to revise it. Sales checks every draft. Procurement places the wording in the buyer record, separate from checks on the supplier.
 
-The approval, export and delivery checks use the saved decisions and compare them with Knuten. Edited message bodies must retain required wording even if the subject includes it. If a decision changes or disappears, review the current guidance and start a fresh run. The historical record remains available. Oversized handoffs and incomplete decision lists stop processing.
+Open **Local policy checks** to compare each instruction with the draft. KaryaTrail checks common patterns such as required reviews, payment promises, prospect questions and buyer checklists. Other prose is checked by the local model, which selects evidence from the draft. A missing or invalid verdict blocks release. No decision goes to an extra external reviewer. Keep the combined guidance to 32 distinct prose instructions per run and put each instruction on its own line.
 
-Exact wording cannot establish whether an answer follows a policy. Read the full decisions alongside the draft, especially for prohibitions, exceptions and promises to customers.
+The approval, export and delivery checks use the saved decisions and compare them with Knuten. The checks are tied to the reviewed content. Older drafts without check records are assessed before release. Edited subjects and message bodies are checked at preview and again before execution. Edited message bodies must retain required wording even if the subject includes it. If a decision changes or disappears, review the current guidance and start a fresh run. The historical record remains available. Oversized handoffs and incomplete decision lists stop processing.
+
+A passing result is evidence for the reviewer. Automated checks can misunderstand qualification, negation, context and scope. Inspect the original decisions and the entire draft, especially before making promises to customers. If a rule is unclear, make it more specific and run the handoff again. Use an exact requirement or prohibition for wording that must always be checked.
 
 ### Three requests to try
 

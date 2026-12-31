@@ -74,9 +74,20 @@ def test_buyer_example_exclusions_and_approval(page, tmp_path, monkeypatch):
     assert data["status"] == "draft" and data["supplier"] == "V01"
     page.reload()
     page.get_by_text("Approved by reviewer@example.org").wait_for()
+    form = page.locator(".proposal")
+    assert form.locator("[name=kind]").input_value() == "slack"
+    assert form.locator("[name=target]").input_value() == ""
+    assert form.locator("[name=title]").is_disabled()
+    assert form.locator("[name=body]").input_value() == (
+        "Source 15 calibrated tool kits for assembly.\n"
+        "Recommend Aster Tools (V01) at ₹45,000.00 with delivery in 6 days.\n"
+        "Budget ₹50,000.00 · ₹5,000.00 remaining\n"
+        "No order placed or funds reserved."
+    )
 
 
-def test_sales_reviewer_can_reject_and_no_exports_appear(page, monkeypatch):
+@pytest.mark.parametrize("approve", [False, True])
+def test_sales_draft_requires_approval_before_export_or_delivery(page, monkeypatch, approve):
     unsafe = '<img src=x onerror="alert(1)">'
     monkeypatch.setattr("workroom.github.organization", lambda name: {
         "name": unsafe, "handle": name, "description": "Test", "source": "https://github.com/" + name})
@@ -91,9 +102,17 @@ def test_sales_reviewer_can_reject_and_no_exports_appear(page, monkeypatch):
     assert unsafe in page.inner_text('#result')
     assert not page.locator('#result img').count()
     assert page.input_value("[name=reviewer]") == "reviewer@example.org"
-    page.click('[value="no"]')
-    page.wait_for_selector('.state.rejected')
-    assert not page.locator('a[href$="/prospects"],a[href$="/emails"]').count()
+    assert not page.locator('.proposal,a[href$="/prospects"],a[href$="/emails"]').count()
+    if not approve:
+        page.click('[value="no"]')
+        page.wait_for_selector('.state.rejected')
+        assert not page.locator('.proposal,a[href$="/prospects"],a[href$="/emails"]').count()
+        return
+    page.click('[value="yes"]')
+    form = page.locator(".proposal")
+    assert form.locator("[name=kind]").input_value() == "gmail_draft"
+    assert form.locator("[name=target]").input_value() == ""
+    assert form.locator("[name=body]").input_value() == page.inner_text("#result .copy")
 
 
 def test_numeric_draft_can_be_checked_against_the_original_handoff(page, monkeypatch):

@@ -1,6 +1,7 @@
 const names={github:'GitHub issue',slack:'Slack message',gmail_draft:'Gmail draft',gmail_send:'Send email via Gmail'}
 const targets={github:'Repository · owner/project',slack:'Slack channel ID',gmail:'Email address'}
 const buttons={github:'Create issue',slack:'Post message',gmail_draft:'Create draft',gmail_send:'Send email'}
+export const rupees = n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n/100)
 
 export function deliverySummary(counts={}){
   const labels={uncertain:'uncertain',failed:'failed',preview:'awaiting approval',executing:'executing',verified:'verified'}
@@ -152,8 +153,15 @@ export function delivery({api,action,esc,account,error}){
       <label>Message<textarea rows="6" name="body" required maxlength="16000"></textarea></label>
       <button type="submit">Preview action</button>`
     const f=form.elements
+    f.kind.value={sales:'gmail_draft',procurement:'slack'}[job.channel]||'github'
     f.title.value=job.brief.slice(0,200).replace(/[\r\n]/g,' ')
-    f.body.value=out.summary||out.drafts?.[0]?.draft||out.notes||''
+    const offer=out.winner
+    f.body.value=offer?[
+      job.brief,
+      `Recommend ${offer.name} (${offer.vendor}) at ${rupees(offer.amount)} with delivery in ${offer.lead_days} ${offer.lead_days===1?'day':'days'}.`,
+      `Budget ${rupees(job.inputs.budget)} · ${rupees(out.remaining_paise)} remaining`,
+      'No order placed or funds reserved.'
+    ].join('\n'):out.summary||out.drafts?.[0]?.draft||''
     if(out.drafts?.length>1){
       const label=document.createElement('label')
       label.textContent='Load draft'

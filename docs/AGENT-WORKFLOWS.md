@@ -66,7 +66,7 @@ For a private register, keep the exact header `vendor,name,purchasing`. Use uniq
 - **Edit handoff** lets you add missing facts or change the team. **Reassign this task** opens just one contribution. A submitted revision links back to the previous run.
 - **Run again** starts a fresh evaluation. Model outputs, GitHub sources and channel decisions may change.
 - **Download record** includes private inputs. For approved general work, **Download deliverable** contains just the final text.
-- The server records the signed-in owner as reviewer. Approval never sends a message automatically. **Post approval to Knuten** separately asks for confirmation before sharing the original request, reviewer's name and run ID. Check channel membership first.
+- The server records the signed-in owner as reviewer. Approval never sends a message automatically. **Post approval to Knuten** shows the private channel and exact receipt for confirmation. It shares the approval status, run ID and required wording. The original request, reviewer email, notes and specialist drafts stay out of the receipt. Check the channel membership and required wording before posting.
 
 ## A support escalation across tools
 

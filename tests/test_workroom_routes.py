@@ -161,18 +161,33 @@ def test_overloaded_queue_refuses_work_until_slot_released(client, tmp_path):
 def test_discussion_requires_explicit_approved_run(client, tmp_path, monkeypatch):
     from workroom.journal import Journal
     db = Journal(tmp_path)
-    key = db.create("general", "New guidance", {"context": "private data"})
+    key = db.create("general", "Promise a refund", {"context": "private data", "memory_ids": ["a"]})
+    memory = [dict(id="a", title="Support", summary="Required text: CASE-041\nForbidden text: kim@example.org\nDo not promise refunds.")]
     db.start(key)
-    db.finish(key, "review", {"summary": "internal summary"})
+    db.record(key, "Knuten", "Loaded", memory)
+    db.finish(key, "review", {"summary": "Internal summary CASE-041"})
     path = f"/api/work/jobs/{key}/discuss"
     assert client.post(path, json={}).status_code == 409
-    db.decide(key, True, "Kim", "notes")
+    assert client.get(path).status_code == 409
+    db.decide(key, True, "kim@example.org", "notes")
     sent = []
+    target = dict(id="one", name="Support", workspace_id="main")
     monkeypatch.setattr("workroom.routes.Settings.load", lambda: None)
+    monkeypatch.setattr("workroom.knuten.memories", lambda *_: memory)
+    monkeypatch.setattr("workroom.knuten.private_channel", lambda *_: target)
     monkeypatch.setattr("workroom.routes.knuten.post", lambda s, ch, body: sent.append((ch, body)) or "id")
-    assert client.post(path, json={}).status_code == 201
-    assert sent == [("general", f"Relay review {key} · New guidance\nApproved by Kim")]
+    preview = client.get(path).raise_for_status().json()
+    assert preview["content"] == f"KaryaTrail · Approved review {key}\nCASE-041"
+    assert preview["channel"] == "Support"
+    body = dict(confirmation=preview["digest"])
     assert client.post(path, json={}).status_code == 409
+    target["id"] = "two"
+    assert client.post(path, json=body).status_code == 409
+    assert not sent and "discussion" not in db.read(key)
+    target["id"] = "one"
+    assert client.post(path, json=body).status_code == 201
+    assert sent == [("general", preview["content"])]
+    assert client.post(path, json=body).status_code == 409
     assert len(sent) == 1 and db.read(key)["discussion"] == "id"
 
 

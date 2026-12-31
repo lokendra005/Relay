@@ -37,6 +37,19 @@ def memory_api(monkeypatch, records, change=None):
     monkeypatch.setattr(httpx.Client, "get", get)
 
 
+@pytest.mark.parametrize("change", [{"visibility": "public"}, {"workspace_id": "other"}, {"id": "unknown"},
+                                     {"name": "spoof\nchannel"}, {"name": 42}])
+def test_receipt_requires_a_verified_private_destination(settings, monkeypatch, change):
+    import httpx
+    from workroom.knuten import private_channel
+
+    target = dict(id=str(settings.sales), workspace_id=str(settings.workspace), visibility="private", name="Sales")
+    monkeypatch.setattr(httpx.Client, "get", lambda *_: httpx.Response(
+        200, request=httpx.Request("GET", "http://localhost"), json={"data": target | change}))
+    with pytest.raises(ValueError):
+        private_channel(settings, "sales")
+
+
 def test_memory_is_scoped_to_channel_and_workspace(settings, monkeypatch):
     from workroom.knuten import memories
     item = dict(workspace_id=str(settings.workspace), source_channel_id=str(settings.sales),

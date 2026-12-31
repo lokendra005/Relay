@@ -4,8 +4,9 @@ from contextvars import copy_context
 from typing import Literal
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request as HTTPRequest
+from fastapi import APIRouter, Body, Depends, HTTPException, Request as HTTPRequest
 
+from contracts import digest
 from . import providers, erp, exports, knuten, policy, purchasing, register
 from .columns import release_issues
 from .requests import General
@@ -264,18 +265,38 @@ def routes(root):
         runner.pool.submit(copy_context().run, runner.execute, new_id)
         return {"id": new_id}
 
-    @api.post("/jobs/{key}/discuss", status_code=201)
-    def discuss(key: str, actor=Depends(owner)):
+    def approval_receipt(key, actor):
         job = detail(key)
         if job["status"] != "approved":
             raise HTTPException(409, "Only approved reviews can be shared.")
-        preflight(job, fields=(job["brief"],))
+        if job.get("discussion"):
+            raise HTTPException(409, "Already submitted. Check the Knuten channel.")
+        required = preflight(job)
+        content = "\n".join([f"KaryaTrail · Approved review {key}", *required])
+        snapshot = next((s["detail"] for s in job["steps"] if s["actor"] == "Knuten"), [])
+        if violations(content, forbidden_text(snapshot)) or "@" in content:
+            raise HTTPException(409, "The approval receipt contains prohibited text or a mention.")
         try:
             settings = Settings.load()
-            content = f"Relay review {key} · {job['brief']}\nApproved by {job['decision']['reviewer']}"
+            target = knuten.private_channel(settings, job["channel"])
+        except (OSError, ValueError, KeyError, TypeError, httpx.HTTPError):
+            raise HTTPException(503, "Could not confirm the private Knuten channel.")
+        signature = digest([actor.user_id, actor.workspace, target["workspace_id"], target["id"], target["name"], content])
+        return settings, job["channel"], dict(content=content, channel=target["name"], digest=signature)
+
+    @api.get("/jobs/{key}/discuss")
+    def discussion_preview(key: str, actor=Depends(owner)):
+        return approval_receipt(key, actor)[2]
+
+    @api.post("/jobs/{key}/discuss", status_code=201)
+    def discuss(key: str, confirmation: str = Body("", embed=True), actor=Depends(owner)):
+        settings, channel, preview = approval_receipt(key, actor)
+        if confirmation != preview["digest"]:
+            raise HTTPException(409, "Confirm the exact receipt and channel before posting.")
+        try:
             if not db.claim_discussion(key):
                 raise HTTPException(409, "Already submitted. Check the Knuten channel.")
-            message_id = knuten.post(settings, job["channel"], content)
+            message_id = knuten.post(settings, channel, preview["content"])
             db.confirm_discussion(key, message_id)
             return {"id": message_id}
         except (OSError, ValueError, KeyError, httpx.HTTPError):

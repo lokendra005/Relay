@@ -21,3 +21,18 @@ class Sales(BaseModel):
         if bool(self.accounts) == bool(self.topic):
             raise ValueError("Specify either a topic or GitHub organizations.")
         return self
+
+
+class Assignment(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    role: str = Field(min_length=2, max_length=60)
+    task: str = Field(min_length=5, max_length=450)
+
+
+class General(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    channel: Literal["general"]
+    brief: Brief
+    context: str = Field(default="", max_length=6000)
+    assignments: list[Assignment] = Field(min_length=1, max_length=4)
+    memory_ids: list[str] = Field(default_factory=list, max_length=5)

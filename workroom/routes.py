@@ -143,4 +143,11 @@ def routes(root):
             raise HTTPException(409, "Approve the campaign first.")
         return exports.campaign(job)
 
+    @api.get("/jobs/{key}/emails")
+    def emails(key: str):
+        job = detail(key)
+        if job["channel"] != "sales" or job["status"] != "approved":
+            raise HTTPException(409, "Approve the campaign first.")
+        return exports.email_drafts(job)
+
     return api

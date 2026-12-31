@@ -29,3 +29,21 @@ def campaign(job):
         rows.writerow(map(safe, [p["name"], p["handle"], p["source"], item["research"],
                                  item["draft"], job["decision"]["reviewer"], "Unsent"]))
     return download("relay-prospects.csv", buffer.getvalue().encode("utf-8-sig"), "text/csv")
+
+
+def email_drafts(job):
+    import io
+    from email.message import EmailMessage
+    from email.policy import SMTP
+    from zipfile import ZipFile
+
+    buf = io.BytesIO()
+    with ZipFile(buf, "w") as archive:
+        for item in job["outcome"]["drafts"]:
+            handle = item["profile"]["handle"]
+            message = EmailMessage(policy=SMTP)
+            message["X-Unsent"] = "1"
+            message["Subject"] = f"A question for the {handle} team"
+            message.set_content(item["draft"])
+            archive.writestr(handle + ".eml", message.as_bytes())
+    return download("relay-drafts.zip", buf.getvalue(), "application/zip")

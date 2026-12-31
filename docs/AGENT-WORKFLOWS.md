@@ -41,7 +41,7 @@ A passing result is evidence for the reviewer. Automated checks can misunderstan
 | Draft a support reply and an escalation note | Mia's order R-493 is two days late after a warehouse outage. Offer a tracking update by Friday. No refund is authorized. | Check the deadline and avoid unsupported promises. |
 | Prepare a warehouse handover | B4 needs 80 units by noon. 56 available. Another 24 arrive at 15:00. | Flag the noon shortfall of 24 units. |
 
-For exact arithmetic, paste the following into the handoff. Set **Calculate a CSV total** to `amount` and request a report in INR. The computed total should be 12.50.
+For exact arithmetic, paste the following into the handoff. Set **Calculate a CSV total** to `amount` and request a report in INR. The computed total should be 12.50. Each specialist and any edited message must state the signed result clearly, for example `Total 12.50 INR`. Review the rest of the explanation separately. The check covers labelled totals, standalone amounts and simple two-term equations.
 
 ```csv
 item,amount
@@ -54,6 +54,8 @@ credit,-2.50
 Choose Sales. Enter a short introduction written for the prospect. Use handles such as `supabase, posthog` or discover companies using a GitHub topic. Only the search terms and handles go to GitHub. The local model receives your brief and public evidence. Check the public source and draft for each account. GitHub organization records do not prove buying intent or verify individual contacts.
 
 After approval, export CRM CSV or open the downloaded unsent EML files in a mail client. Files have no recipients. To create a Gmail draft or send a message, an owner must preview and separately approve that exact action.
+
+If the selected policy requires verified public information, keep the neutral subject, greeting and original introduction. Each question is checked against the named organization's saved profile. Switching between prospects clears the recipient and resets the subject. Always verify the recipient separately.
 
 ## Compare offers
 

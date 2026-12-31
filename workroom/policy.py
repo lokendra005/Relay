@@ -155,7 +155,7 @@ def review(settings, rules, text, source, channel="general", *, profile=None, br
     checks = []
     for rule in rules:
         try:
-            verified = _prospect_check(rule, text, brief, profile) if profile else None
+            verified = _prospect_check(rule, text, brief, profile) if profile is not None else None
             status, evidence = verified or _assess(settings, rule, text, channel)
         except (ValueError, KeyError, TypeError, IndexError, OSError, httpx.HTTPError):
             status, evidence = "uncertain", ""
@@ -169,9 +169,13 @@ def _prospect_check(rule, text, brief, profile):
     """Separate the verified greeting and sender's exact introduction from generated copy."""
     if not re.fullmatch(r"(?:use|include) only verified public (?:information|facts)\.?", rule, re.I):
         return None
+    if not profile.get("source"):
+        return "uncertain", ""
     name = profile["name"]
+    # Only the neutral composer subject adds no new claims about the prospect.
+    text = text.removeprefix("A question about your team’s workflow\n")
     prefix = f"Hi {name} team,\n\n{brief}\n\n"
-    if not text.startswith(prefix) or not profile.get("source"):
+    if not text.startswith(prefix):
         return "uncertain", ""
     question = text[len(prefix):]
     if not re.fullmatch(r"(?:How|What) [^.!?\n]+\?", question):
@@ -181,7 +185,8 @@ def _prospect_check(rule, text, brief, profile):
     numbers = r"\b\d+(?:[.,]\d+)?\b"
     if set(re.findall(numbers, question)) - set(re.findall(numbers, evidence)):
         return "fail", question[:200]
-    if any(re.search(r"\b" + re.escape(w) + r"\b", question, re.I) for w in unverified_names(brief, profile)):
+    if unverified_names(question, profile) or any(
+            re.search(r"\b" + re.escape(w) + r"\b", question, re.I) for w in unverified_names(brief, profile)):
         return "uncertain", question[:200]
     if re.search(r"\b(?:given that|since you|after your|already|recently|now that|last year)\b", question, re.I):
         return "uncertain", question[:200]
@@ -196,7 +201,7 @@ def screen(settings, decisions, text, source, channel="general", *, profile=None
     rules = prose_rules(decisions)
     if not rules:
         return []
-    context = dict(profile=profile, brief=brief) if profile else {}
+    context = dict(profile=profile, brief=brief) if profile is not None else {}
     checks = review(settings, rules, text, source, channel, **context)
     if not issues(checks) and [c["rule"] for c in checks] != rules:
         raise ValueError("Incomplete Knuten review. Start a new run.")

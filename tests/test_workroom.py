@@ -35,3 +35,13 @@ def test_memory_is_scoped_to_channel_and_workspace(settings, monkeypatch):
         ]})
     monkeypatch.setattr(httpx.Client, "get", get)
     assert memories(settings, "sales") == [{"id": "a", "title": "Audience", "summary": "Dev tools"}]
+
+
+def test_setup_never_replaces_live_connections(settings, tmp_path):
+    from workroom.setup import provision
+    settings.save()
+    key = tmp_path / "key"
+    key.write_text("local")
+    with pytest.raises(FileExistsError):
+        provision(key)
+    assert Settings.load() == settings

@@ -108,7 +108,7 @@ def test_worker_sees_verified_sum(monkeypatch):
     data = []
 
     def answer(settings, prompt, packet, *args):
-        data.append(packet["verified_calculation"]["sum"])
+        data.append(packet.get("original_evidence", packet)["verified_calculation"]["sum"])
         return "Total 0.30"
     monkeypatch.setattr(teams, "generate", answer)
     req = General(channel="general", brief="Add the payments", total_column="paid", context="paid\n0.1\n0.20",
@@ -136,3 +136,17 @@ def test_only_selected_decisions_reach_planning(monkeypatch):
         return '{"assignments":[{"role":"Analyst", "task":"Review the agreement"}]}'
     monkeypatch.setattr(teams, "generate", generate)
     teams.plan(None, teams.Goal(brief="Review terms", memory_ids=["second"]))
+
+
+def test_final_editor_separates_suggestions_from_sources(monkeypatch):
+    from workroom import teams
+    req = General(channel="general", brief="Incident report", context="Cause unconfirmed.",
+                  assignments=[dict(role="Triage", task="Check errors")])
+    monkeypatch.setattr(teams, "specialize", lambda *args: "Release caused it.")
+
+    def edit(settings, instruction, packet, *args):
+        assert packet["drafts"] == ["Release caused it."]
+        assert packet["original_evidence"]["supplied"] == "Cause unconfirmed."
+        return "Cause unconfirmed."
+    monkeypatch.setattr(teams, "generate", edit)
+    assert teams.run(None, req, [], lambda *args: None)[1]["summary"] == "Cause unconfirmed."

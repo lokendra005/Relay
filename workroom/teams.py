@@ -104,11 +104,15 @@ def run(settings, request, context, record):
         record("Atlas", "Resolve the missing inputs before completing this task.")
         return "blocked", {"calculation": calculation, "agents": results, "missing": missing}
     record("Atlas", "Checking the specialists’ work against your handoff.")
-    summary = generate(settings, "Produce the final deliverable for the user's goal. Use the original "
-                       "source as authoritative over the specialist drafts. Resolve disagreements "
-                       "and explicitly flag uncertainty. Give the actual requested output, not a "
-                       "description of the work. Never add a currency unless supplied. Include any verified sum exactly. Use a neutral greeting if no name is supplied. Omit signatures and placeholders. Stay under 220 words. Never claim external actions.",
-                       packet | {"contributions": results}, 540)
+    summary = generate(
+        settings,
+        "You are the final editor. Return one concise deliverable for the stated goal, "
+        "not a concatenation of drafts. The specialist drafts are unverified suggestions. "
+        "Use only original evidence for facts. Omit unsupported causes, promises, names and dates. "
+        "Where the cause is unknown, say so and label possible explanations as hypotheses. "
+        "Keep recommendations separate from facts. No signatures or placeholders. "
+        "Preserve any verified numeric total exactly and do not add currency. Stay under 180 words.",
+        dict(drafts=[r["answer"] for r in results], original_evidence=packet), 460)
     issues = re.findall(r"\[(?:your|insert|company|recipient|contact|name|customer|client|sender|signature)[^\]\n]{0,70}\]", summary, re.I)
     if calculation:
         from .columns import check_summary

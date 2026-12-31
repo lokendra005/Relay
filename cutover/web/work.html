@@ -20,7 +20,12 @@
   </nav>
   <main>
     <header><button id="menu" aria-label="Channels" aria-controls="rail" aria-expanded="false">☰</button>
-      <b id="title">Agent workspace</b><span id="status">Connecting…</span></header>
+      <b id="title">Agent workspace</b><button id="status" aria-controls="connections" aria-expanded="false">Connections</button></header>
+    <section id="connections" class="panel" hidden>
+      <h2>Connections</h2><p id="health" aria-live="polite"></p>
+      <button id="refresh">Check again</button>
+      <a href="http://127.0.0.1:3000/knowledge" rel="noreferrer" target="_blank">Open Knuten ↗</a>
+    </section>
     <p id="error" role="alert" hidden></p>
     <div id="page"></div>
   </main>

@@ -99,3 +99,5 @@ input[type=checkbox]{margin:3px 0;width:18px;height:18px;accent-color:var(--acce
  .builder #kit{grid-column:2;grid-row:1/12;margin:0}
  .builder .person{grid-template-columns:32% 1fr auto}
 }
+#status{border-color:transparent;padding-inline:6px;line-height:1.3}
+#connections{margin:20px 4%}#health{margin:12px 0}#refresh{margin-right:12px}

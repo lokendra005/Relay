@@ -86,7 +86,24 @@ async function route(){
     compose(channel)
   }
 }
-api('services').then(s=>$('#status').textContent=(s.model||'Model offline')+' · Knuten '+(s.knuten?'connected':'offline')).catch(error)
+async function services(){
+  const s=await api('services')
+  $('#status').textContent=(s.model||'Model offline')+' · Knuten '+(s.knuten?'connected':'offline')
+  $('#health').textContent=[
+    s.model?'Local model '+s.model:'Start the local model server on port 18081.',
+    s.knuten?'Three private channels connected.':'Check the Knuten service and token.',
+    s.tryton?'Tryton environment detected.':'Optional Tryton rehearsal environment missing.',
+    s.suppliers?s.suppliers+' registered suppliers.':'No valid supplier register installed.'
+  ].join(' ')
+}
+$('#status').onclick=()=>{
+  const panel=$('#connections')
+  panel.hidden=!panel.hidden
+  $('#status').setAttribute('aria-expanded',String(!panel.hidden))
+  if(!panel.hidden)services().catch(error)
+}
+$('#refresh').onclick=e=>action(e.currentTarget,services)
+services().catch(error)
 addEventListener('hashchange',()=>route().catch(error))
 route().catch(error)
 

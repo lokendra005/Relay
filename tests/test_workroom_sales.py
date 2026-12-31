@@ -64,3 +64,11 @@ def test_placeholder_is_not_a_finished_draft(monkeypatch):
     monkeypatch.setattr("workroom.model.generate", lambda *args: "Hello [Your name]?")
     with pytest.raises(ValueError, match="format"):
         draft(None, "Our product", {}, [])
+
+
+def test_empty_campaign_is_blocked(monkeypatch):
+    from workroom import sales
+    monkeypatch.setattr(sales, "research", lambda *args: ([], ["missing"]))
+    state, result = sales.run(None, None, [], lambda *args: None)
+    assert state == "blocked"
+    assert result == {"drafts": [], "skipped": ["missing"]}

@@ -47,3 +47,22 @@ def draft(settings, brief, profile, context):
     name = profile["name"]
     return {"profile": profile, "research": angle,
             "draft": f"Hi {name} team,\n\n{brief}\n\n{question}"}
+
+
+def run(settings, request, context, record):
+    profiles, skipped = research(request, record)
+    drafts = []
+    for profile in profiles:
+        record("Analyst", f"Reviewing public information for {profile['name']}.")
+        try:
+            item = draft(settings, request.brief, profile, context)
+        except ValueError:
+            skipped.append(profile["handle"])
+            record("Writer", f"Draft for {profile['name']} failed validation.")
+            continue
+        drafts.append(item)
+        record("Writer", f"Prepared an unsent draft for {profile['name']}.", item)
+    if len({r["profile"]["handle"] for r in drafts}) != len(drafts):
+        raise ValueError("Duplicate prospect in final draft list.")
+    record("Relay", f"{len(drafts)} drafts for review. {len(skipped)} accounts need follow-up. Nothing sent.")
+    return ("review" if drafts else "blocked"), {"drafts": drafts, "skipped": skipped}

@@ -81,7 +81,12 @@ def run(settings, request, context, record):
     summary = generate(settings, "Produce the final deliverable for the user's goal. Use the original "
                        "source as authoritative over the specialist drafts. Resolve disagreements "
                        "and explicitly flag uncertainty. Give the actual requested output, not a "
-                       "description of the work. Stay under 220 words. Never claim external actions.",
+                       "description of the work. Omit signatures and placeholders. Stay under 220 words. Never claim external actions.",
                        packet | {"contributions": results}, 540)
+    import re
+    placeholders = re.findall(r"\[(?:your|insert|company|recipient|contact|name)[^\]\n]{0,70}\]", summary, re.I)
+    if placeholders:
+        record("Relay", "Unfinished placeholders need attention.", placeholders)
+        return "blocked", {"agents": results, "summary": summary, "missing": placeholders}
     record("Atlas", "Combined the team's work into one draft for review.")
     return "review", {"agents": results, "summary": summary}

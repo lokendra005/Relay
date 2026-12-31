@@ -11,7 +11,7 @@ Offer one independent accounts payable rehearsal to an ERP delivery lead. Start 
 | Migration engineer | Fix the import upstream and supply another ERP export. | A comparison showing resolved, new and remaining exceptions. |
 | Finance reviewer | Verify scope, confirm the latest clean result and enter a name on the operator's machine. | A printable report, exception CSV and evidence JSON. |
 
-The roles describe a handoff. Relay currently runs on one trusted computer with a single operator. It does not enforce different permissions for these people. Agree how to handle copies of the evidence ZIP. Use redacted data on an encrypted machine for a pilot.
+The roles describe a handoff. Knotshift runs on one trusted host. Members can check exports. The workspace owner records sign-off and controls deletion. Agree how to handle copies of the evidence ZIP. Use redacted data on an encrypted machine for a pilot.
 
 ## What the tests demonstrated
 

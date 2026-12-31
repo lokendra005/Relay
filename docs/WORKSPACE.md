@@ -1,6 +1,6 @@
-# Run Relay on one trusted computer
+# Run Knotshift on a trusted host
 
-Relay coordinates local model workers, reads human decisions from Knuten and stores reviews in SQLite. It binds to loopback and has no multi-user sign-in or role enforcement. Run one desktop process on an encrypted, single-user machine. Do not forward the port, host the app publicly or put passwords and customer secrets in a handoff.
+Knotshift combines Relay’s workflow journal with a private Knuten workspace. Run a single web process on an encrypted host. The launcher listens on loopback. Create the initial owner before exposing a team endpoint. Only the host operator can enable providers and service accounts. See [account setup](IDENTITY.md), [provider consent](PROVIDERS.md), [source permissions](SOURCES.md) and [action verification](ACTIONS.md).
 
 ## Requirements
 
@@ -33,11 +33,11 @@ cp -n examples/suppliers.csv "$HOME/.relay/suppliers.csv"
 .venv/bin/python -m cutover
 ```
 
-Open [Relay](http://127.0.0.1:8765/work). On macOS you can also double-click **Start Relay.command**. An optional executable `~/.relay/start-knuten` can start already installed local dependencies. Only install a script you trust. **Stop Relay.command** stops the Relay process started by that launcher. Manage Knuten separately. Stop both before unplugging external storage.
+Open [Knotshift](http://127.0.0.1:8765/). On macOS you can also double-click **Start Relay.command**. An optional executable `~/.relay/start-knuten` can start already installed local dependencies. Only install a script you trust. **Stop Relay.command** stops the Relay process started by that launcher. Manage Knuten separately. Stop both before unplugging external storage.
 
 ## Storage and recovery
 
-- `RELAY_HOME` overrides the settings and supplier folder. `RELAY_CUTOVER_DIR` overrides the journal folder, which defaults to `~/.relay-cutover`. Keep separate folders per operator and dataset.
+- `RELAY_HOME` overrides the settings and supplier folder. `RELAY_CUTOVER_DIR` overrides the journal folder, which defaults to `~/.relay-cutover`. Use a private data directory (0700) outside the checkout. Personal retains the original journal and supplier register. Other workspaces keep their own databases, optional suppliers.csv, Knuten IDs and credentials under `spaces/<workspace-id>` in the journal directory.
 - The journal contains briefs, handoffs, agent outputs and review decisions. A downloaded record contains this data too. Keep exports private. Team templates in the browser contain roles and tasks. They omit the contextual handoff and specialist instructions.
 - Shut down before backing up the complete journal directory and local settings. Knuten has its own PostgreSQL data and backup needs. The app does not synchronize backups.
 - Restart marks interrupted jobs failed. Retry creates a linked run. Stop prevents future results from being saved but cannot recall a network request already in progress.
@@ -46,3 +46,19 @@ Open [Relay](http://127.0.0.1:8765/work). On macOS you can also double-click **S
 ## Live smoke test
 
 Use a test profile with the sample supplier register. Run `.venv/bin/python -m workroom.smoke`. The command uses a temporary journal, reads channel decisions and public GitHub organization information, and invokes the local model. It checks calculated totals, sales research and procurement outcomes without posting a message, approving a draft or issuing an order. Model responses can vary. The regular pytest suite uses isolated fixtures.
+
+## Private team deployment
+
+1. Run the web process under a dedicated account. Keep the model, PostgreSQL, Redis and Knuten API on the private host. Run only one application worker to avoid conflicting job recovery. Use the foreground command below under a supervisor, replacing the host with a DNS name you control.
+2. Terminate TLS at a trusted reverse proxy on the same host. Preserve the Host header, replace forwarded scheme and IP headers with trusted values, and reject unexpected hosts. Proxy only the app on port 8765. Limit request bodies to 16 MB. Omit cookies, query strings, form bodies and OAuth callback data from logs.
+3. Verify that the public hostname rejects plain HTTP, cookies have Secure and HttpOnly, and an anonymous request to `/api/work/jobs` returns 401. Use an isolated workspace for a read-only check before enabling writes. Use destination allowlists and dedicated service identities. Never grant a shared deployment access to a personal CLI profile.
+4. Stop the service and snapshot the entire private journal, credentials and Knuten database together before updates. Restrict backup access. Test a restore on an isolated host with integrations disabled. If delivery was interrupted, check the provider before creating another action. An unconfirmed delivery may already have succeeded.
+
+```sh
+umask 077
+RELAY_PUBLIC_HOST=agents.example.org .venv/bin/python -m uvicorn cutover.app:create_app \
+  --factory --host 127.0.0.1 --port 8765 --workers 1 --no-access-log \
+  --proxy-headers --forwarded-allow-ips=127.0.0.1
+```
+
+All members can read the workspace’s inputs, previews and receipts. Invite only colleagues who should see the entire workspace. There is no per-channel authorization. Knuten uses a shared service account with distinct channel IDs per workspace. Protect that account as an administrator. Use separate hosts for mutually untrusted customers.

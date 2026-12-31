@@ -1,12 +1,14 @@
-# Relay
+# Knotshift
 
 ## Agent workspace
 
-Give a team a goal, choose the knowledge it needs and watch agents work. Use local Qwen to propose specialists, edit their assignments and run them concurrently or in sequence. Each run keeps its inputs, handoffs, outputs and a human review record.
+Knotshift brings Knuten memory into Relay’s supervised agent workflows. Bring in a message or issue, assign specialists across providers, approve an exact action and verify what the destination saved. A change to a selected Knuten decision blocks delivery until you review a new run.
+
+[Sign-in and workspaces](docs/IDENTITY.md) · [Local, Claude, Codex and OpenAI](docs/PROVIDERS.md) · [Import a source](docs/SOURCES.md) · [GitHub, Gmail and Slack](docs/ACTIONS.md)
 
 [Set up Relay and Knuten](docs/WORKSPACE.md) · [Run your first team](docs/AGENT-WORKFLOWS.md) · [Tryton rehearsal](docs/TRYTON-REHEARSAL.md)
 
-After setup, double-click **Start Relay.command** on macOS or run `python -m cutover` in the configured environment. Open the [workspace](http://127.0.0.1:8765/work) or [monitor all runs](http://127.0.0.1:8765/work#monitor).
+After setup, double-click **Start Relay.command** on macOS or run `python -m cutover` in the configured environment. Use the [one-time owner setup](http://127.0.0.1:8765/signin#join) with the private code in `~/.relay-cutover/owner-setup.txt`. Open the [workspace](http://127.0.0.1:8765/work) or [monitor all runs](http://127.0.0.1:8765/work#monitor).
 
 | Channel | Work | Deliverable |
 | --- | --- | --- |
@@ -14,7 +16,7 @@ After setup, double-click **Start Relay.command** on macOS or run `python -m cut
 | Sales | Public organization research, topic discovery, account notes and outreach drafts | CRM spreadsheet and unaddressed EML drafts |
 | Procurement | Supplier authority, competing quotes, deadlines, budget and optional temporary ERP readback | Draft purchase request with a review record |
 
-This is a local, single-operator application. Each agent is a bounded invocation of the same local model with its own assignment and context. Tools are implemented by Relay. An arbitrary task description does not grant access to a shell, an inbox, a CRM or a production ERP. Review names are self-reported. Verify model recommendations before acting.
+This is a self-hosted, single-process application. Members can run local teams. Only owners can approve work, opt into remote processing and authorize external actions. A run decision alone does not send anything. No arbitrary shell or live ERP writes are exposed to a model. Every workspace member can see that workspace’s evidence and delivery records. Review model output for factual accuracy.
 
 For the automated test suite run `python -m pytest -q`. To exercise configured integrations with a temporary journal and the fictional register, run `python -m workroom.smoke`.
 
@@ -22,7 +24,7 @@ For the automated test suite run `python -m pytest -q`. To exercise configured i
 
 Two invoices can land under the wrong suppliers while every balance still matches. Run **Relay Cutover** to catch those swaps, inspect the evidence and check a corrected export for new errors. Everything runs locally.
 
-On macOS use **Start Relay.command**, or run `python -m cutover` after installing requirements. Open the [Cutover guide](http://127.0.0.1:8765/) for the walkthrough, [try the demo](http://127.0.0.1:8765/review#demo) or [open saved reviews](http://127.0.0.1:8765/review). See the [operator guide and example files](docs/CUTOVER.md). Use **Stop Relay.command** to stop the Mac launcher.
+On macOS use **Start Relay.command**, or run `python -m cutover` after installing requirements. Open the [Cutover guide](http://127.0.0.1:8765/cutover) for the walkthrough, [try the demo](http://127.0.0.1:8765/review#demo) or [open saved reviews](http://127.0.0.1:8765/review). See the [operator guide and example files](docs/CUTOVER.md). Use **Stop Relay.command** to stop the Mac launcher.
 
 ## ContextCon agent sandbox
 

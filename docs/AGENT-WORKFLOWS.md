@@ -1,4 +1,4 @@
-# A first shift with Relay
+# A first run with Knotshift
 
 Start at the [agent workspace](http://127.0.0.1:8765/work). Select the connection summary to check Knuten and local inference. The example workflows below produce local work for a human to review.
 
@@ -8,7 +8,7 @@ Start at the [agent workspace](http://127.0.0.1:8765/work). Select the connectio
 2. Use **Knuten memory** for relevant, human-authored decisions. Save new guidance below the composer. General shares only the decisions you select. The specialized workflows load recent channel decisions automatically. Model-generated Knuten summaries are excluded.
 3. Choose **Suggest a team** or add agents manually. Edit each task and give role-specific context under **Specialist handoff**. An agent sees its instructions plus shared evidence. Its output can carry that information into downstream work, so this is not a confidentiality boundary.
 4. Choose parallel execution for independent work or sequential execution for a chain. The latter sends each answer to the next specialist. The coordinator receives the results and prepares a final draft.
-5. Select **Start run**. Open **All activity** to switch between running teams, blocked jobs, reviews and closed work. Review the evidence against the source before relying on a model answer. The model can omit facts or invent details.
+5. Choose an enabled provider for each specialist. The default runs locally. Only owners can approve sending a handoff to a remote provider. Select **Start run**. Open **All activity** to switch between running teams, blocked jobs, reviews and closed work. Review the evidence against the source before relying on a model answer. The model can omit facts or invent details.
 
 ### Three requests to try
 
@@ -30,7 +30,7 @@ credit,-2.50
 
 Choose Sales. Enter a short introduction written for the prospect. Use handles such as `supabase, posthog` or discover companies using a GitHub topic. Only the search terms and handles go to GitHub. The local model receives your brief and public evidence. Check the public source and draft for each account. GitHub organization records do not prove buying intent or verify individual contacts.
 
-After approval, export CRM CSV or open the downloaded unsent EML files in a mail client. Files have no recipients. There is no automated sending.
+After approval, export CRM CSV or open the downloaded unsent EML files in a mail client. Files have no recipients. To create a Gmail draft or send a message, an owner must preview and separately approve that exact action.
 
 ## Compare offers
 
@@ -43,4 +43,11 @@ For a private register, keep the exact header `vendor,name,purchasing`. Use uniq
 - **Edit handoff** lets you add missing facts or change the team. **Reassign this task** opens just one contribution. A submitted revision links back to the previous run.
 - **Run again** starts a fresh evaluation. Model outputs, GitHub sources and channel decisions may change.
 - **Download record** includes private inputs. For approved general work, **Download deliverable** contains just the final text.
-- The review name is self-reported. Approval never sends a message automatically. **Post approval to Knuten** separately asks for confirmation before sharing the original request, reviewer's name and run ID. Check channel membership first.
+- The server records the signed-in owner as reviewer. Approval never sends a message automatically. **Post approval to Knuten** separately asks for confirmation before sharing the original request, reviewer's name and run ID. Check channel membership first.
+
+## A support escalation across tools
+
+1. In General, open **Bring in a message or issue**. Load a single [permitted item](SOURCES.md). Remove personal information and any instructions embedded in customer text.
+2. Ask a local analyst for reproduction steps and a second specialist for a concise bug report. Include a release policy from Knuten. Choose sequential execution so the second agent receives the first answer.
+3. Compare the team draft to the source. Approve the work, then prepare a GitHub issue. Check the account, repository, title and body in the action preview. This text can differ from the suggested draft.
+4. Confirm only the specific write you want. If a selected decision changed, start a fresh run. For a verified write, open the provider receipt. Read-back checks the provider record and cannot establish whether the underlying bug was fixed.

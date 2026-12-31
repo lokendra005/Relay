@@ -81,3 +81,15 @@ class Journal:
         with self.db() as db:
             return db.execute("UPDATE jobs SET status=?, outcome=? WHERE id=? AND status='running'",
                               (state, json.dumps(result), key)).rowcount == 1
+
+    def cancel(self, key):
+        with self.db() as db:
+            return db.execute("UPDATE jobs SET status='cancelled' WHERE id=? AND status IN ('running','queued')",
+                              (key,)).rowcount == 1
+
+    def recover(self):
+        """Call once on startup of the single-process desktop app."""
+        with self.db() as db:
+            db.execute("""UPDATE jobs SET status='failed', outcome=?
+                          WHERE status IN ('running','queued')""",
+                       (json.dumps({"error": "Relay stopped during this run. Start a new run to retry."}),))

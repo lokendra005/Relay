@@ -35,3 +35,15 @@ def test_cheapest_offer_cannot_bypass_controls():
     assert rows[0]["vendor"] == "A" and not rows[0]["issues"]
     assert {r["issues"][0] for r in rows[1:]} == {"Purchasing not authorized", "Over budget",
                                                 "Late delivery", "Supplier name differs from register"}
+
+
+def test_independent_readback_rejects_stale_approvals():
+    from workroom.purchasing import verify
+    req = order(quote)
+    suppliers = {"a": dict(name="Aster Tools", purchasing=True)}
+    verify(req, suppliers, quote)
+    with pytest.raises(ValueError):
+        verify(req, suppliers, quote | {"amount": 1})
+    suppliers["a"]["purchasing"] = False
+    with pytest.raises(ValueError):
+        verify(req, suppliers, quote)

@@ -124,6 +124,7 @@ function general(form){
     <label>Execution<select name="order"><option value="parallel">Parallel · Independent assignments</option><option value="sequential">In order · Pass each answer to the next agent</option></select></label>
     <div class="bar"><small>Up to four specialists · Runs locally</small><button class="action" type="submit">Start run →</button></div>`
   attachContext(form)
+  repoSource(form)
   templates(form)
   const brief=form.elements.brief, context=form.elements.context
   $('#add').onclick=()=>person()
@@ -526,4 +527,19 @@ function sources(job){
   box.innerHTML='<summary>Inputs and evidence</summary>'+facts+
     '<h3>Original request</h3><pre>'+esc(JSON.stringify(job.inputs,null,2))+'</pre>'
   $('#result').after(box)
+}
+
+function repoSource(form){
+  const box=document.createElement('details')
+  box.innerHTML='<summary>Research a public repository</summary><label>GitHub repository<input placeholder="owner/project" maxlength="140"></label><button type="button">Add issue snapshot</button>'
+  form.elements.context.closest('label').after(box)
+  $('button',box).onclick=e=>action(e.currentTarget,async()=>{
+    const field=form.elements.context
+    const repo=await api('research/repository?slug='+encodeURIComponent($('input',box).value))
+    const value=[field.value,JSON.stringify(repo,null,2)].filter(Boolean).join('\n\n')
+    if(value.length>field.maxLength)throw Error('Shorten the handoff first. The snapshot would exceed 6,000 characters.')
+    field.value=value
+    field.focus()
+    box.open=false
+  })
 }

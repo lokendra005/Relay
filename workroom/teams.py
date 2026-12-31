@@ -88,7 +88,10 @@ def specialize(settings, assignment, packet):
                         "references. Include mandatory next steps. Avoid quoting internal policy.")
     if packet.get("sentence_count"):
         instruction += (f" Write exactly {packet['sentence_count']} sentences without headings. "
+                        "Return a single answer without alternatives. Do not copy the source verbatim. "
                         "Do not mention internal instructions or policies. Count the sentences before returning.")
+    if packet.get("retry_length"):
+        instruction += " Rewrite the previous answer to correct its sentence count. Keep all required references."
     if packet.get("retry_missing"):
         instruction += " Your last draft omitted required text. Rewrite it, including all retry_missing values."
     evidence = {"assignment": assignment.model_dump(), **packet, "decisions": guidance(packet["decisions"])}
@@ -126,7 +129,8 @@ def delegate(settings, assignments, packet, record, start=1):
             if (missing or length) and assignment.provider == "local" and not answer.upper().startswith("NEEDS INPUT"):
                 record("Knuten check", "Requested one local correction.", {
                     "specialist": index, "missing": missing, "length": length, "original": answer})
-                answer = specialize(settings, assignment, packet | {"retry_missing": missing, "draft": answer})
+                answer = specialize(settings, assignment, packet | {"retry_missing": missing, "retry_length": length,
+                                                                   "draft": answer})
                 missing = missing_text(answer, required)
                 length = length_issue(answer, target)
                 corrected = not length and not missing and not answer.upper().startswith("NEEDS INPUT")
@@ -172,7 +176,7 @@ def run(settings, request, context, record):
     record("Atlas", f"Assigned {len(request.assignments)} specialists.", packet)
     target = sentence_target(request.brief)
     if request.mode == "parallel":
-        if target and len(request.assignments) == 1:
+        if target:
             packet = packet | {"sentence_count": target}
         results = delegate(settings, request.assignments, packet, record)
     else:

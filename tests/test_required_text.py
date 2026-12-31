@@ -167,6 +167,26 @@ def test_final_draft_respects_sentence_count_and_rechecks_reference(monkeypatch)
     assert state == "blocked" and out["agents"][0]["missing_text"] == ["K-218"]
 
 
+def test_parallel_count_is_per_answer_including_local_correction(monkeypatch):
+    request = brief("Writer", "Editor")
+    request.brief = "Give exactly one sentence on the next step."
+    seen = []
+
+    def generate(settings, instruction, packet, tokens):
+        assert packet["sentence_count"] == 1
+        if packet["assignment"]["role"] == "Editor":
+            if "draft" not in packet:
+                return "K-218 needs a technician review. No compensation authorized."
+            seen.append(packet["retry_length"])
+            assert "correct its sentence count" in instruction
+        return "K-218 requires a technician review."
+
+    monkeypatch.setattr(teams, "generate", generate)
+    state, out = teams.run(None, request, [WARRANTY], lambda *a: None)
+    assert state == "review" and len(out["agents"]) == 2
+    assert len(seen) == 1 and "Found 2" in seen[0] and out["agents"][1]["corrected"]
+
+
 def test_count_applies_only_to_the_last_agent_in_a_chain(monkeypatch):
     request = brief("Research", "Support", mode="sequential")
     request.brief = "Draft a two-sentence warranty reply."

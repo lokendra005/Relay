@@ -31,7 +31,7 @@ _PAYMENT = re.compile(r"\b(?:compensat\w*|refund\w*|reimburs\w*|repay\w*|money|"
                       r"(?:return\w*|revers\w*).{0,60}?\b(?:amount|price|funds?|cash)|"
                       r"(?:receive|get|send|transfer) (?:you )?(?:[₹$€£]|inr|usd|eur|gbp)? *\d+)\b")
 _REFUSAL = re.compile(
-    r"\b(?:no (?:full )?payment(?: is (?:authorized|guaranteed|promised|approved|available|offered))?|"
+    r"\b(?:no (?:full )?payment(?: (?:is |was |has been )?(?:authorized|guaranteed|promised|approved|available|offered))?|"
     r"(?:cannot|can't|won't|not|never|without|unable to) "
     r"(?:(?:promise|promising|guarantee|issue|offer|authorize|confirm|provide) )?"
     r"(?:a |any )?(?:full )?payment|payment (?:is |has been |was |will be )?not "

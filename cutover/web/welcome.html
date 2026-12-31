@@ -14,7 +14,9 @@
   <link rel="preload" as="font" type="font/woff2" href="/fonts/reddit-sans.woff2" crossorigin>
   <link rel="stylesheet" href="/assets/motion/motion.css">
   <link rel="stylesheet" href="/assets/moments/pinned-chapters/moment.css">
+  <link rel="stylesheet" href="/site.css">
   <link rel="stylesheet" href="/welcome.css">
+  <script src="/site.js" defer></script>
   <script src="/welcome.js" defer></script>
   <script type="module" src="/assets/motion/motion.js"></script>
   <script type="module" src="/assets/moments/moments.js"></script>
@@ -88,7 +90,7 @@
       </div>
       </div>
     </section>
-    <section id="workflow" class="section" data-moment="pinned-chapters">
+    <section id="workflow" class="section light" data-moment="pinned-chapters">
       <div class="wrap mo-pc__grid">
         <div class="mo-pc__text">
           <h2>Inside an agent handoff</h2>
@@ -125,22 +127,20 @@
         <div class="mo-pc__visuals frame"></div>
       </div>
     </section>
-  </main>
-  <footer id="examples" class="footer closing">
-    <div class="wrap">
-      <div class="closing__cta close--type">
-        <h2>Choose a workflow</h2>
-        <div class="examples">
-          <a href="/work#general"><b>Engineering</b><span>Turn a bug report into a reviewed GitHub issue.</span><i>↗</i></a>
-          <a href="/work#sales"><b>Sales</b><span>Research a prospect on GitHub and review a Gmail draft.</span><i>↗</i></a>
-          <a href="/work#procurement"><b>Procurement</b><span>Check supplier eligibility, price and delivery before sharing a recommendation in Slack.</span><i>↗</i></a>
+    <section id="examples" class="closing">
+      <div class="wrap">
+        <div class="closing__cta close--type">
+          <h2>Choose a workflow</h2>
+          <div class="examples">
+            <a href="/work#general"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6l-6 6 6 6m10-12 6 6-6 6M14 3l-4 18"/></svg>Engineering</b><span>Turn a bug report into a reviewed GitHub issue.</span><i>↗</i></a>
+            <a href="/work#sales"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2z M2 6l10 8 10-8"/></svg>Sales</b><span>Research a prospect on GitHub and review a Gmail draft.</span><i>↗</i></a>
+            <a href="/work#procurement"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg>Procurement</b><span>Check supplier eligibility, price and delivery before sharing a recommendation in Slack.</span><i>↗</i></a>
+          </div>
+          <a class="btn primary" href="/work">Open workspace <span aria-hidden="true">↗</span></a>
         </div>
-        <a class="btn primary" href="/work">Open workspace <span aria-hidden="true">↗</span></a>
       </div>
-      <div class="closing__links"><a class="logo" href="/"><img src="/mark.svg" loading="lazy" alt="" width="36" height="36">KaryaTrail</a>
-    <a href="/review#demo">Invoice demo</a><a href="https://github.com/lokendra005/Relay">GitHub</a><a href="/signin#join">Join a workspace</a>
-      </div>
-    </div>
-  </footer>
+    </section>
+  </main>
+  <!-- site-footer -->
 </body>
 </html>

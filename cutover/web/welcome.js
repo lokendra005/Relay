@@ -1,6 +1,4 @@
 const $=selector=>document.querySelector(selector)
-document.documentElement.classList.add('m-enter')
-setTimeout(()=>document.documentElement.classList.add('m-enter-done'),1800)
 for(let i=-24;i<=24;i++){
   const t=i/24
   for(const side of [1,-1]){
@@ -18,25 +16,6 @@ $('#motion').onclick=()=>{
   $('#motion').setAttribute('aria-label',paused?'Resume animation':'Pause animation')
   $('#motion path').setAttribute('d', paused ? 'M3 1L15 8 3 15Z' : 'M4 2h3v12H4zM10 2h3v12h-3z')
 }
-
-const menu = $('#menu')
-function setMenu(expanded) {
-  menu.setAttribute('aria-expanded', String(expanded))
-}
-menu.onclick = () => setMenu(menu.getAttribute('aria-expanded') !== 'true')
-document.addEventListener('click', event => {
-  if (!menu.contains(event.target)) setMenu(false)
-})
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
-    setMenu(false)
-    menu.focus()
-  }
-})
-document.addEventListener('focusin', event => {
-  if (!event.target.closest('#links, #menu')) setMenu(false)
-})
-matchMedia('(max-width: 760px)').addEventListener('change', () => setMenu(false))
 
 // This preview runs entirely in the browser. It never creates an action.
 const examples = {

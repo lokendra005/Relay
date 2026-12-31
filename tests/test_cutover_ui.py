@@ -53,10 +53,11 @@ def test_review_flow(review_server, tmp_path):
                 link.click()
             assert example.value.path().read_bytes() == (WEB / link.get_attribute("href")).read_bytes()
         for target in ("demo", "new"):
-            links = pg.locator(f'a[href="/review#{target}"]')
+            links = pg.locator(f'main a[href="/review#{target}"]')
             assert links.count() == 2
             assert links.first.inner_text() == links.last.inner_text()
             assert links.first.get_attribute("class") == links.last.get_attribute("class")
+        pg.wait_for_selector("html.m-enter-done", state="attached")
         for width in (1440, 1024, 820, 768, 390, 320):
             pg.set_viewport_size({"width":width, "height":844 if width == 390 else 900})
             if width >= 768:
@@ -78,8 +79,10 @@ def test_review_flow(review_server, tmp_path):
         pg.set_viewport_size({"width":1440, "height":900})
         pg.click('[data-view="expected"]')
         assert pg.locator(".aligned .right").is_visible()
+        assert "INV-1042 to Aster Tools" in pg.locator("#flow").get_attribute("aria-label")
         pg.click('[data-view="actual"]')
         assert "2 invoices" in pg.inner_text(".result")
+        assert "INV-1042 to Aster Services" in pg.locator("#flow").get_attribute("aria-label")
         with pg.expect_download() as sample:
             pg.click(".text-link")
         assert sample.value.suggested_filename == "Relay-sample-run-2.zip"

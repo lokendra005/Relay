@@ -11,7 +11,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -168,17 +168,24 @@ def create_app(directory=None):
     def sample_packet(revision: int):
         return packet(rehearsal(revision))
 
+    def site_page(name):
+        page = (WEB / name).read_text(encoding="utf-8")
+        footer = (WEB / "site-footer.html").read_text(encoding="utf-8")
+        return HTMLResponse(page.replace("<!-- site-footer -->", footer))
+
     @app.get("/")
+    @app.get("/welcome.html")
     def homepage():
-        return FileResponse(WEB / "welcome.html")
+        return site_page("welcome.html")
 
     @app.get("/signin")
     def signin():
         return FileResponse(WEB / "signin.html")
 
     @app.get("/cutover")
+    @app.get("/index.html")
     def guide():
-        return FileResponse(WEB / "index.html")
+        return site_page("index.html")
 
     @app.get("/review")
     def review():

@@ -74,7 +74,38 @@ def test_signed_out_walkthrough(review_server):
         page.click('[data-action="next"]')
         page.wait_for_selector("text=Due date", state="attached")
         assert set(calls) == {"GET"}
+        page.goto(review_server + "/cutover#workflow")
+        page.locator("#compare").focus()
+        for key, panel in [("ArrowDown", "supplier"), ("End", "correction"), ("Home", "files")]:
+            page.keyboard.press(key)
+            active = page.locator('[role="tab"][aria-selected="true"]:focus')
+            assert active.get_attribute("aria-controls") == panel
+            assert page.get_by_role("tabpanel").count() == 1
+            assert page.is_visible(f"#{panel}")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.keyboard.press("Tab")
+        assert page.locator("#files:focus").count() == 1
         page.goto(review_server + "/work#sales")
         page.wait_for_url("**/signin?next=work#sales")
         assert not errors
+        browser.close()
+
+
+def test_shared_footer_without_javascript(review_server):
+    with pw.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except pw.Error as exc:
+            pytest.skip(str(exc))
+        page = browser.new_page(java_script_enabled=False)
+        page.goto(review_server)
+        footer = page.get_by_role("contentinfo")
+        contents = footer.inner_html()
+        assert footer.locator('a[href="/cutover"]').is_visible()
+        assert footer.locator('a[href="/signin"]').is_visible()
+        page.goto(review_server + "/cutover")
+        assert footer.inner_html() == contents
+        footer.locator('a[href="/#workflow"]').click()
+        assert page.url == review_server + "/#workflow"
+        assert page.is_visible("#workflow")
         browser.close()

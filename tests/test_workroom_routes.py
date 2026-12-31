@@ -19,3 +19,8 @@ def test_work_api_is_local_only(client):
     r = client.post(path, json={"channel": "sales", "brief": "Find customers", "topic": "ai"})
     assert r.status_code == 202
     assert client.get(path + "/" + r.json()["id"]).json()["channel"] == "sales"
+
+
+def test_offline_planning_does_not_queue(client):
+    assert client.post("/api/work/plan", json={"brief": "Summarize open tickets"}).status_code == 503
+    assert not client.get("/api/work/jobs").json()

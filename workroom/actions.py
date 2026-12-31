@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from contracts import canonical, digest
-from . import connectors, oauth
+from . import connected_apps, connected_slack, connectors, oauth
 from .identity import COOKIE
 from .journal import Journal, action_history, action_record, now
 
@@ -105,8 +105,12 @@ def routes(root, principal, preflight=None):
         result = {}
         for service in connectors.LIMITS:
             try:
-                with _connection(root, service) as (_, account):
+                with _connection(root, service) as (client, account):
                     result[service] = {"connected": True, "account": account}
+                    if isinstance(client, connected_apps.Apps):
+                        result[service].update(via="codex_apps", destinations=client.destinations,
+                                               can_connect=False, can_disconnect=False)
+                        continue
             except HTTPException:
                 result[service] = {"connected": False, "account": ""}
             result[service].update(can_connect=False, can_disconnect=False)
@@ -158,8 +162,15 @@ def routes(root, principal, preflight=None):
     @api.post("/jobs/{key}")
     def preview(key: str, request: Proposal, actor=Depends(owner)):
         job = approved(key)
-        with _connection(root, request.kind, request.target) as (_, account):
+        with _connection(root, request.kind, request.target) as (client, account):
+            if request.kind == "slack" and isinstance(client, connected_apps.Apps):
+                try:
+                    connected_slack.validate_body(request.body)
+                except ValueError:
+                    raise HTTPException(422, "Use plain text without mentions, tags or links for Slack.") from None
             payload = request.model_dump() | {"account": account}
+            if isinstance(client, connected_apps.Apps):
+                payload["via"] = "codex_apps"
         signature = fingerprint(job, actor, payload)
         with journal.db() as db:
             db.execute("""INSERT INTO actions(id,job,workspace,creator,payload,digest,status,created)
@@ -179,7 +190,9 @@ def routes(root, principal, preflight=None):
             raise HTTPException(409, "Approve the exact pending preview once.")
         with _connection(root, payload["kind"], payload["target"]) as (client, account):
             job = approved(row["job"])
-            if account != payload["account"] or fingerprint(job, actor, payload) != request.digest:
+            via = "codex_apps" if isinstance(client, connected_apps.Apps) else None
+            if (via != payload.get("via") or account != payload["account"]
+                    or fingerprint(job, actor, payload) != request.digest):
                 raise HTTPException(409, "The account or reviewed work changed. Preview again.")
             # Commit the claim before any write to a provider. Even after a crash,
             # this exact action must never be automatically dispatched a second time.

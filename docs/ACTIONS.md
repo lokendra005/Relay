@@ -33,6 +33,43 @@ Use explicit, case-sensitive allowlists for company deployments. An empty list d
 * Slack uses [auth.test](https://docs.slack.dev/reference/methods/auth.test/), [chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage/) and [conversations.history](https://docs.slack.dev/reference/methods/conversations.history/). Invite the bot to a dedicated pilot channel. Grant `chat:write` and the history permission for the conversation type, such as `channels:history` for public channels or `groups:history` for private channels. Use the channel ID. Text is escaped, with formatting and link previews disabled. A rate limit on history can leave a posted message unconfirmed.
 * Gmail uses [profile](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile), [drafts](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.drafts/create) and [messages](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send). Enable the Gmail API. Use `gmail.compose` and `gmail.readonly` for draft, send and read-back verification with an [offline refresh token](https://developers.google.com/identity/protocols/oauth2/web-server). A temporary `access_token` alone works until expiration. Start with a draft in a test mailbox. A send creates a new plain-text message to one address. It does not send an existing draft.
 
+## Use signed-in apps on a trusted Mac
+
+Knotshift can use the local Codex [app server](https://developers.openai.com/codex/app-server/) for the host's connected Gmail and Slack accounts. This desktop option is separate from assigning a Codex specialist. It starts an ephemeral session, calls a fixed set of app operations directly and never starts a model turn. Only enable this for a trusted personal workspace. For a company server, use dedicated OAuth clients.
+
+Sign in to Codex and connect the apps first. From the checkout, run this local identity check as the account running Knotshift. It displays the mailbox and Slack IDs needed below. Keep the output private.
+
+```sh
+.venv/bin/python - <<'PYTHON'
+from workroom.connected_apps import session
+for service in ("gmail", "slack"):
+    with session(service) as client:
+        print(service, client.identity())
+PYTHON
+```
+
+Replace only the relevant entries in the protected `integrations.json` file. Do not include OAuth credentials or tokens in these entries. Copy the exact account identifiers. Use an explicit Slack conversation ID and individual email addresses.
+
+```json
+{
+  "slack": {
+    "codex_apps": true,
+    "account": "T0123456789 · U0123456789",
+    "channels": ["D0123456789"]
+  },
+  "gmail": {
+    "codex_apps": true,
+    "account": "pilot@example.org",
+    "recipients": ["pilot@example.org"],
+    "senders": ["pilot@example.org"]
+  }
+}
+```
+
+The owner can inspect accounts and allowed destinations under Connections. The desktop adapter requires a single Slack workspace and an explicit destination list per service. An empty list disables delivery. Gmail imports require an explicit sender list. Slack supports exact parent messages with text. Avoid links, mentions and formatting in posts. Slack can transform formatted text, which can leave a post unverified. A Gmail send and a Gmail draft are separate actions.
+
+Every preview and execution checks the signed-in identity. Changing the account or delivery method requires a fresh preview. If a provider requests an interactive grant, reconnect in Codex and inspect the destination before attempting another action. To disable host access, remove the service entry. Revoking the underlying connection is managed in Codex. This adapter uses an experimental interface tested with Codex CLI 0.153.4. Verify it again after updates.
+
 ## Connect Slack or Gmail in the browser
 
 Register a [Google web application](https://developers.google.com/identity/protocols/oauth2/web-server) with Gmail API access or a [Slack OAuth app](https://docs.slack.dev/authentication/installing-with-oauth/). Use the exact address of the work page as the registered redirect URI. Slack requires HTTPS. Google also accepts a loopback origin for development, such as `http://127.0.0.1:8000/work`. Keep callback query strings out of access logs, including reverse proxy logs.

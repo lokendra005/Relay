@@ -61,3 +61,12 @@ def test_planner_receives_handoff_before_assigning(monkeypatch):
         return '{"assignments":[{"role":"Dispatch", "task":"Assess stock"}]}'
     monkeypatch.setattr(teams, "generate", generate)
     teams.plan(None, teams.Goal(brief="Review orders", context="Stock 56"))
+
+
+def test_unfinished_customer_reply_requires_revision(monkeypatch):
+    from workroom import teams
+    req = General(channel="general", brief="Reply to Mia",
+                  assignments=[dict(role="Support", task="Check the order")])
+    monkeypatch.setattr(teams, "generate", lambda *args: "Hi Mia. Best, [Your Name]")
+    state, result = teams.run(None, req, [], lambda *args: None)
+    assert state == "blocked" and result["missing"] == ["[Your Name]"]

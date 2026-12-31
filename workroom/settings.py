@@ -15,6 +15,7 @@ class Settings(BaseModel):
     workspace: UUID
     sales: UUID
     procurement: UUID
+    general: UUID | None = None
     token: SecretStr
     model_key: SecretStr
     model: str = "qwen2.5-3b"

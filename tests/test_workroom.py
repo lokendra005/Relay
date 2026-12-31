@@ -59,3 +59,10 @@ def test_model_rejects_truncated_drafts(monkeypatch, settings):
     monkeypatch.setattr(httpx, "post", post)
     with pytest.raises(ValueError, match="incomplete"):
         generate(settings, "Find risks", {"amount": 42})
+
+
+def test_memory_never_falls_back_to_another_channel(settings):
+    from workroom.knuten import channel_id
+    for field in ("general", "token", "workspace"):
+        with pytest.raises(ValueError):
+            channel_id(settings, field)

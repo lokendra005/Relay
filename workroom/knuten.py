@@ -15,7 +15,7 @@ def connect(settings: Settings):
 
 
 def memories(settings: Settings, channel: str):
-    params = {"workspace_id": str(settings.workspace), "channel_id": str(getattr(settings, channel)),
+    params = {"workspace_id": str(settings.workspace), "channel_id": channel_id(settings, channel),
               "status": "active", "limit": 10}
     with connect(settings) as client:
         records = client.get("knowledge", params=params).raise_for_status().json()["data"]
@@ -24,7 +24,7 @@ def memories(settings: Settings, channel: str):
 
 
 def remember(settings: Settings, channel: str, title: str, summary: str):
-    data = dict(workspace_id=str(settings.workspace), source_channel_id=str(getattr(settings, channel)),
+    data = dict(workspace_id=str(settings.workspace), source_channel_id=channel_id(settings, channel),
                 knowledge_type="decision", title=title, summary=summary)
     with connect(settings) as client:
         return client.post("knowledge", json=data).raise_for_status().json()["data"]["id"]
@@ -32,10 +32,16 @@ def remember(settings: Settings, channel: str, title: str, summary: str):
 
 def post(settings: Settings, channel: str, content: str, parent: str = ""):
     """Keep a private Knuten discussion for the operator's run."""
-    data = dict(workspace_id=str(settings.workspace), channel_id=str(getattr(settings, channel)),
+    data = dict(workspace_id=str(settings.workspace), channel_id=channel_id(settings, channel),
                 content=content, thread_id=parent)
     with connect(settings) as client:
         result = client.post("messages", json=data).raise_for_status().json()["data"]
     if result["channel_id"] != data["channel_id"] or result["content"] != content:
         raise ValueError("Knuten returned a different message.")
     return result["id"]
+
+
+def channel_id(settings: Settings, channel: str):
+    if channel not in ("general", "sales", "procurement") or not getattr(settings, channel):
+        raise ValueError("This Knuten channel is not configured.")
+    return str(getattr(settings, channel))

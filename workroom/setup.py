@@ -34,7 +34,7 @@ def provision(key_file):
         client.headers["Authorization"] = "Bearer " + login["access_token"]
         workspace = create("workspaces", name="Relay Operations")["id"]
         channels = {name: create("channels", name=name, workspace_id=workspace, visibility="private")["id"]
-                    for name in ("sales", "procurement")}
+                    for name in ("sales", "procurement", "general")}
         token = create("auth/tokens", name="Relay local workspace", expires_in_days=90)["token"]
         settings = Settings(workspace=workspace, token=token, model_key=key, **channels)
         settings.save()

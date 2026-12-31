@@ -65,6 +65,7 @@ def test_signed_out_and_public_host(app):
     secure = client.get("https://team.example.org/signin")
     assert secure.status_code == 200
     assert "no-store" in secure.headers["Cache-Control"]
+    assert secure.headers["Referrer-Policy"] == "same-origin"
     assert "frame-ancestors 'none'" in secure.headers["Content-Security-Policy"]
 
 

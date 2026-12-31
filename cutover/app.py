@@ -151,7 +151,7 @@ def create_app(directory=None):
             request.state.principal = actor
         response = await call_next(request)
         response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-                                 "Referrer-Policy": "no-referrer",
+                                 "Referrer-Policy": "same-origin",
                                  "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"})
         return response
 

@@ -138,7 +138,10 @@ function general(form){
   $('#add').onclick=()=>person()
   $('#plan').onclick=e=>action(e.currentTarget,async()=>{
     if(!brief.reportValidity())return
-    const result=await api('plan',{brief:brief.value,context:context.value})
+    const memory_ids=new FormData(form).getAll('memory')
+    if(memory_ids.length>5)throw Error('Select up to five decisions.')
+    if($('#team').childElementCount && !confirm('Replace the current roster and its role-specific handoffs?'))return
+    const result=await api('plan',{brief:brief.value,context:context.value,memory_ids})
     if(!form.isConnected)return
     $('#team').replaceChildren()
     result.assignments.forEach(person)

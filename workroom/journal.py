@@ -93,3 +93,13 @@ class Journal:
             db.execute("""UPDATE jobs SET status='failed', outcome=?
                           WHERE status IN ('running','queued')""",
                        (json.dumps({"error": "Relay stopped during this run. Start a new run to retry."}),))
+
+    def decide(self, key, approve, reviewer, note):
+        reviewer = reviewer.strip()
+        if not reviewer or not isinstance(approve, bool):
+            raise ValueError("Name the reviewer and choose a decision.")
+        state = "approved" if approve else "rejected"
+        receipt = json.dumps(dict(reviewer=reviewer, note=note.strip(), at=now(), state=state))
+        with self.db() as db:
+            return db.execute("UPDATE jobs SET status=?,decision=? WHERE id=? AND status='review'",
+                              (state, receipt, key)).rowcount == 1

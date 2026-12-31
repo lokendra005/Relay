@@ -68,3 +68,17 @@ def test_memory_never_falls_back_to_another_channel(settings):
     for field in ("general", "token", "workspace"):
         with pytest.raises(ValueError):
             channel_id(settings, field)
+
+
+def test_renew_requires_current_workspace_membership(settings, monkeypatch):
+    from workroom.renew import renew
+    import httpx
+    settings.save()
+    (home() / "knuten-login.txt").write_text("operator\ntest")
+    monkeypatch.setattr(httpx.Client, "post", lambda *a, **kw: httpx.Response(
+        200, request=httpx.Request("POST", "http://localhost"), json={"data": {"access_token": "mock"}}))
+    monkeypatch.setattr(httpx.Client, "get", lambda *a, **kw: httpx.Response(
+        200, request=httpx.Request("GET", "http://localhost"), json={"data": []}))
+    with pytest.raises(ValueError, match="channels"):
+        renew()
+    assert Settings.load() == settings

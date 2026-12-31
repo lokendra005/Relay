@@ -265,3 +265,29 @@ def test_policy_evidence_links_and_older_runs(page):
     page.reload()
     page.wait_for_selector(".decisions")
     assert not page.locator(".policy").count()
+
+
+def test_monitor_focus_survives_refresh_and_falls_back_to_search(page):
+    runs = [dict(id=uuid4().hex, brief="Review shipment", channel="general", status="running",
+                 created="2026-12-31T00:00:00Z")]
+    page.route("**/api/work/jobs", lambda route: route.fulfill(json=runs))
+    page.clock.install()
+    page.click("#monitor")
+    page.focus("#overview .run")
+    runs[0]["status"] = "review"
+    page.clock.fast_forward(4100)
+    page.wait_for_selector("#overview .review")
+    assert page.locator("#overview .run:focus").count() == 1
+    runs.clear()
+    page.clock.fast_forward(4100)
+    page.wait_for_selector("#overview .run", state="detached")
+    assert page.locator("#search:focus").count() == 1
+
+
+def test_connections_escape_when_click_does_not_focus_button(page):
+    page.route("**/api/work/actions/services", lambda route: route.fulfill(json={}))
+    page.evaluate("document.querySelector('#status').click()")
+    page.wait_for_selector("#connections")
+    page.keyboard.press("Escape")
+    assert page.locator("#connections").is_hidden()
+    assert page.locator("#status:focus").count() == 1

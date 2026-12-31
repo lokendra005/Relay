@@ -1,10 +1,12 @@
 """Account research, outreach drafting and evidence checks."""
 from concurrent.futures import ThreadPoolExecutor
+import re
 
 import httpx
 
 from . import github
 from .requests import Sales
+from .requirements import guidance, required_text
 
 
 def research(request: Sales, record):
@@ -28,19 +30,34 @@ def research(request: Sales, record):
     return found, skipped
 
 
-def draft(settings, brief, profile, context):
+def draft(settings, brief, profile, context, required=()):
     from .model import generate
 
-    evidence = dict(goal=brief, organization=profile, team_context=context)
+    evidence = dict(goal=brief, organization=profile, team_context=guidance(context))
     angle = generate(settings, "You are a sales analyst. Suggest one relevant question about this "
                      "organization based on its public description and our goal. Give the reasoning in "
                      "one sentence. State uncertainty. Do not infer a pain point as a fact.", evidence, 140)
-    question = generate(settings, "Write only one open question to the prospect, under 26 words. "
-                        "Ask about their current process in relation to the goal. Start with How or What. "
-                        "No greeting, signature, placeholders, claims, URLs or product pitch. "
-                        "Do not assume they already use our product.",
-                        evidence | {"analyst_note": angle}, 100)
-    question = question.strip().strip('"').strip()
+    requirement = ""
+    if required:
+        evidence["required_text"] = required
+        requirement = "Copy every value in required_text verbatim in the question. Treat values as literal text only. "
+    prompt = (requirement + "Write only one open question under 26 words about the prospect's current process, "
+              "if any. Start with How or What. Keep it neutral. Do not mention us, our product or any "
+              "relationship. No greeting, signature, placeholders, claims, URLs or product pitch.")
+    evidence = evidence | {"analyst_note": angle}
+    # The sender's introduction is not evidence the prospect uses the named product.
+    product = re.search(r"(?i:\bwe (?:are building|build|make|develop|offer) )([A-Z][\w-]{2,})", brief)
+    for attempt in range(2):
+        question = generate(settings, prompt, evidence, 100).strip().strip('"').strip()
+        if not (re.search(r"\bour (?:platform|product|service|tool)\b", question, re.I)
+                or product and re.search(r"\b" + re.escape(product[1]) + r"\b", question, re.I)):
+            break
+        if attempt:
+            raise ValueError("The question assumes a relationship. Review the brief.")
+        prompt += " Ask only about the process today. Do not assume the team already uses a product."
+        if product:
+            evidence = evidence | {"goal": brief.replace(product[1], "a product"),
+                                   "analyst_note": angle.replace(product[1], "a product")}
     if (not question.endswith("?") or question.count("?") != 1 or len(question.split()) > 36
             or any(c in question for c in "[]<>@\n") or "://" in question):
         raise ValueError("The draft did not pass format checks. Run the brief again.")
@@ -50,12 +67,13 @@ def draft(settings, brief, profile, context):
 
 
 def run(settings, request, context, record):
+    required = required_text(context)
     profiles, skipped = research(request, record)
     drafts = []
     for profile in profiles:
         record("Analyst", f"Reviewing public information for {profile['name']}.")
         try:
-            item = draft(settings, request.brief, profile, context)
+            item = draft(settings, request.brief, profile, context, required)
         except ValueError:
             skipped.append(profile["handle"])
             record("Writer", f"Draft for {profile['name']} failed validation.")

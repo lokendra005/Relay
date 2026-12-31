@@ -96,6 +96,7 @@ def test_sequential_disclosure_and_monitoring(tmp_path, monkeypatch):
                       approved_decisions=[DECISION],
                       assignments=[dict(SPECIALIST, guidance="Private instructions"), remote])
     log, sent = [], []
+    monkeypatch.setattr(teams.knuten, "memories", lambda *_: [DECISION])
 
     def ask(root, provider, instruction, evidence):
         assert root == tmp_path and provider == "claude"
@@ -115,7 +116,8 @@ def test_sequential_disclosure_and_monitoring(tmp_path, monkeypatch):
     assert [row[2]["provider"] for row in log if len(row) > 2 and "agent" in row[2]] == [
         "local", "local", "claude", "claude"]
     assert sent == [dict(assignment=remote, previous=[{"answer": "Prior answer"}],
-                         goal=BASE["brief"], supplied=BASE["context"], decisions=[DECISION])]
+                         goal=BASE["brief"], supplied=BASE["context"],
+                         decisions=[dict(title=DECISION["title"], summary=DECISION["summary"])])]
 
 
 @pytest.mark.parametrize("provider", ["codex", "claude", "openai"])

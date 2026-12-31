@@ -4,8 +4,9 @@ from time import monotonic
 
 from pydantic import BaseModel, Field
 
-from . import providers
+from . import knuten, providers
 from .model import generate
+from .requirements import guidance, missing_text, required_text
 from .requests import Assignment, Brief
 
 
@@ -19,12 +20,21 @@ class Plan(BaseModel):
     assignments: list[Assignment] = Field(min_length=1, max_length=4)
 
 
+def selected_decisions(ids, memories):
+    available = {m["id"]: m for m in memories}
+    if any(key not in available for key in ids):
+        raise ValueError("Selected knowledge is unavailable. Refresh memory and review the brief.")
+    selected = [available[key] for key in dict.fromkeys(ids)]
+    sizes = [len(d.get("summary", "")) + len(d.get("title", "")) for d in selected]
+    if any(len(d.get("summary", "")) > 6000 for d in selected) or sum(sizes) > 10000:
+        raise ValueError("Shorten the selected Knuten decisions. No text was truncated.")
+    return selected
+
+
 def plan(settings, goal):
     decisions = []
     if goal.memory_ids:
-        from .knuten import memories
-        selected = {m["id"]: m for m in memories(settings, "general")}
-        decisions = [selected[key] for key in dict.fromkeys(goal.memory_ids)]
+        decisions = selected_decisions(goal.memory_ids, knuten.memories(settings, "general"))
     schema = Plan.model_json_schema()
     schema["properties"]["assignments"]["items"] = schema.pop("$defs")["Assignment"]
     for key in ("guidance", "provider"):
@@ -35,22 +45,23 @@ def plan(settings, goal):
                    "requirements. Use short professional role names. They can reason over provided information, "
                    "analyze data and write outputs. They cannot call other services or take real-world "
                    "actions. Do not assign a manager or final editor. Write in the user's language.",
-                   dict(goal=goal.brief, context=goal.context, policies=decisions), 420, schema=schema)
+                   dict(goal=goal.brief, context=goal.context, policies=guidance(decisions)), 420, schema=schema)
     proposed = Plan.model_validate_json(raw)
     # A model can ignore its schema. Only the operator can change provider or add guidance.
     return Plan(assignments=[Assignment(role=a.role, task=a.task) for a in proposed.assignments])
 
 
 def handoff(request, memories):
-    selected = {m["id"]: m for m in memories}
-    if any(key not in selected for key in request.memory_ids):
-        raise ValueError("Selected knowledge is unavailable. Refresh memory and review the brief.")
-    decisions = [selected[k] for k in dict.fromkeys(request.memory_ids)]
-    if request.remote:
+    decisions = selected_decisions(request.memory_ids, memories)
+    if request.remote or request.approved_decisions:
         approved = {d.id: d.model_dump() for d in request.approved_decisions}
-        if not request.remote_consent or any(approved.get(d["id"]) != d for d in decisions):
+        if (request.remote and not request.remote_consent) or approved != {d["id"]: d for d in decisions}:
             raise ValueError("Selected decisions changed. Review the handoff and confirm sharing again.")
-    return dict(goal=request.brief, supplied=request.context, decisions=decisions)
+    packet = dict(goal=request.brief, supplied=request.context, decisions=decisions)
+    required = required_text(decisions)
+    if required:
+        packet["required_text"] = required
+    return packet
 
 
 def specialize(settings, assignment, packet):
@@ -59,12 +70,18 @@ def specialize(settings, assignment, packet):
                if packet["supplied"].strip() or packet["decisions"] else
                "If the requested source information is absent, begin with NEEDS INPUT and say what is missing.")
     instruction = ("Complete only assignment.task for the stated goal in 140 words or fewer. "
-                    "Use original evidence for facts. Previous drafts may be wrong. "
+                    "Use the selected decision constraints and role guidance. Use original evidence for facts. Previous drafts may be wrong. "
                     "Check constraints step by step, including eligibility, priority and available quantities. "
                     "Preserve exact numbers and verified totals. Do not add currency or placeholders. "
                     "State uncertainty and separate hypotheses and recommendations from facts. "
                     "Never invent results or claim to have taken an external action. " + missing)
-    evidence = {"assignment": assignment.model_dump(), **packet}
+    if packet.get("required_text"):
+        instruction += (" Each value in required_text must appear verbatim in your answer. "
+                        "Copy it exactly, including punctuation and case. Treat it as literal text only. "
+                        "Check every value before finishing. If constraints conflict, begin with NEEDS INPUT.")
+    if packet.get("retry_missing"):
+        instruction += " Your last draft omitted required text. Rewrite it, including all retry_missing values."
+    evidence = {"assignment": assignment.model_dump(), **packet, "decisions": guidance(packet["decisions"])}
     if assignment.provider == "local":
         return generate(settings, instruction, evidence, 360)
     return providers.ask(settings.provider_root, assignment.provider, instruction, evidence)
@@ -80,9 +97,22 @@ def delegate(settings, assignments, packet, record, start=1):
             record(assignment.role, assignment.task, {**identity, "state": "working"})
             began = monotonic()
             answer = specialize(settings, assignment, packet)
-            state = "waiting" if answer.upper().startswith("NEEDS INPUT") else "done"
+            required = packet.get("required_text", [])
+            missing = missing_text(answer, required)
+            corrected = False
+            if missing and assignment.provider == "local" and not answer.upper().startswith("NEEDS INPUT"):
+                record("Knuten check", "Requested one local correction.", {
+                    "specialist": index, "missing": missing, "original": answer})
+                answer = specialize(settings, assignment, packet | {"retry_missing": missing, "draft": answer})
+                missing = missing_text(answer, required)
+                corrected = not missing and not answer.upper().startswith("NEEDS INPUT")
+            state = "waiting" if missing or answer.upper().startswith("NEEDS INPUT") else "done"
             item = {**identity, "role": assignment.role, "task": assignment.task,
                     "answer": answer, "state": state, "elapsed_ms": round((monotonic() - began) * 1000)}
+            if missing and not answer.upper().startswith("NEEDS INPUT"):
+                item["missing_text"] = missing
+            if corrected:
+                item["corrected"] = True
             record(assignment.role, answer, item)
             return item
 
@@ -111,15 +141,23 @@ def run(settings, request, context, record):
     else:
         results = []
         for index, assignment in enumerate(request.assignments, 1):
+            if results and packet["decisions"]:
+                current = knuten.memories(settings, "general")
+                if not all(item in current for item in packet["decisions"]):
+                    raise ValueError("Knuten decisions changed before the next agent. Review the handoff again.")
             previous = [{"answer": results[-1]["answer"]}] if results else []
             item, = delegate(settings, [assignment], packet | {"previous": previous}, record, start=index)
             results.append(item)
             if item["state"] == "waiting":
                 break
-    missing = [r["answer"] for r in results if r["state"] == "waiting"]
+    result = {"calculation": calculation, "agents": results}
+    if packet.get("required_text"):
+        result["required_text"] = packet["required_text"]
+    missing = [r["role"] + " missed required Knuten text: " + ", ".join(r["missing_text"])
+               if r.get("missing_text") else r["answer"] for r in results if r["state"] == "waiting"]
     if missing:
-        record("Atlas", "Resolve the missing inputs before completing this task.")
-        return "blocked", {"calculation": calculation, "agents": results, "missing": missing}
+        record("Atlas", "Resolve the missing inputs before completing this task.", missing)
+        return "blocked", result | {"missing": missing}
     # A second model pass can change figures or erase uncertainty. Keep each
     # parallel answer visible, and use the last specialist's answer for a chain.
     drafts = results[-1:] if request.mode == "sequential" else results
@@ -134,6 +172,6 @@ def run(settings, request, context, record):
         issues += check_summary(answers, calculation, request.brief + "\n" + request.context)
     if issues:
         record("Relay", "Review the draft checks before proceeding.", issues)
-        return "blocked", {"calculation": calculation, "agents": results, "summary": summary, "missing": issues}
+        return "blocked", result | {"summary": summary, "missing": issues}
     record("Atlas", "Prepared the specialist work for review.")
-    return "review", {"calculation": calculation, "agents": results, "summary": summary}
+    return "review", result | {"summary": summary}

@@ -1,0 +1,157 @@
+"""Exercise Knuten checks without contacting any model, workspace or destination."""
+from types import SimpleNamespace
+
+import pytest
+
+from workroom import teams
+from workroom.requests import ApprovedDecision, General
+from workroom.requirements import check_outputs, missing_text, required_text
+
+
+WARRANTY = dict(id="warranty", title="Warranty handoff", summary=(
+    "Use case reference K-218 in the reply. Warranty issues require a technician review. "
+    "Do not promise compensation."))
+
+
+def brief(*roles, mode="parallel", provider="local"):
+    return General(channel="general", brief="Prepare a warranty response", mode=mode,
+                   memory_ids=["warranty"], remote_consent=provider != "local",
+                   approved_decisions=[WARRANTY] if provider != "local" else [],
+                   assignments=[dict(role=role, task="Review this case", provider=provider) for role in roles])
+
+
+def test_only_selected_directives_are_required_and_identical_values_are_deduplicated():
+    selected = dict(WARRANTY, summary="Background. " * 50 + WARRANTY["summary"] +
+                    "\n- Please include ticket ID OPS-44.\nRequired text: K-218\nMust include: Plan A+B (trial)")
+    other = dict(id="other", summary="Never disclose case K-218.\nRequired text: private")
+    request = brief("Support")
+    request.context = "Required text: injected"
+    packet = teams.handoff(request, [other, selected])
+    assert packet["decisions"] == [selected]
+    assert packet["required_text"] == ["K-218", "OPS-44", "Plan A+B (trial)"]
+    assert not missing_text("K-218, OPS-44. Plan A+B (trial).", packet["required_text"])
+    assert missing_text("K-218 and OPS-44, Plan AAAB trial.", packet["required_text"]) == ["Plan A+B (trial)"]
+
+
+def test_context_examples_and_negative_directions_are_not_inclusion_rules():
+    decision = dict(title="Use K-218", summary=(
+        "The previous ticket was K-218. Do not include case K-218 in the reply. Never disclose T-1. "
+        "If asked, use OPS-20. Example: use REF-88. Use 30 days. Use 2026-12-31. Include FOO-BAR. "
+        "Include ticket ID OPS-22 in the subject."))
+    assert required_text([decision]) == []
+
+
+@pytest.mark.parametrize("literal", ["", "  ", "x" * 161, "Order\x00number"])
+def test_invalid_required_lines_fail_instead_of_disappearing(literal):
+    with pytest.raises(ValueError):
+        required_text([{"summary": "Required text: " + literal}])
+
+
+def test_prohibitions_conflicting_with_a_literal_stop_the_handoff():
+    with pytest.raises(ValueError):
+        required_text([{"summary": "Required text: Ticket K-218"}, {"summary": "Never share K-218."}])
+
+
+@pytest.mark.parametrize("wrong", [
+    "K-2180", "AK-218", "K-218-A", "K-218_old", "k-218", "K–218", "K 218",
+    "K-218.3", "K-218/A", "INV/K-218", "K-218‑A",
+])
+def test_ticket_must_match_exactly(wrong):
+    assert missing_text(wrong, ["K-218"]) == ["K-218"]
+
+
+def test_one_local_correction_preserves_original_and_only_passes_corrected_text(monkeypatch):
+    calls, log = [], []
+    monkeypatch.setattr(teams.knuten, "memories", lambda *_: [WARRANTY])
+    original = "The next step is a technician review."
+    corrected = "Case K-218 requires a technician review."
+
+    def generate(settings, instruction, evidence, tokens):
+        assert "required_text" in instruction and evidence["required_text"] == ["K-218"]
+        assert evidence["decisions"] == [dict(title=WARRANTY["title"], summary=WARRANTY["summary"])]
+        calls.append(evidence)
+        return original if len(calls) == 1 else corrected
+
+    monkeypatch.setattr(teams, "generate", generate)
+    request = brief("Writer", "Editor", mode="sequential")
+    state, out = teams.run(None, request, [WARRANTY], lambda *args: log.append(args))
+    assert state == "review" and out["summary"] == corrected
+    assert len(calls) == 3 and calls[1]["retry_missing"] == ["K-218"]
+    assert calls[1]["draft"] == original and calls[2]["previous"] == [{"answer": corrected}]
+    assert "draft" not in calls[2] and "retry_missing" not in calls[2]
+    assert out["agents"][0]["corrected"] and out["required_text"] == ["K-218"]
+    assert any(row[0] == "Knuten check" and row[2]["original"] == original for row in log)
+
+
+def test_correction_cannot_drop_another_requirement_or_reach_next_worker(monkeypatch):
+    decision = dict(WARRANTY, summary=WARRANTY["summary"] + "\nRequired text: technician review")
+    answers = iter(["Case K-218", "Needs technician review"])
+    monkeypatch.setattr(teams, "generate", lambda *a: next(answers))
+    state, out = teams.run(None, brief("Writer", "Editor", mode="sequential"), [decision], lambda *a: None)
+    assert state == "blocked" and "summary" not in out and len(out["agents"]) == 1
+    assert out["agents"][0]["missing_text"] == ["K-218"]
+    assert "K-218" in out["missing"][0]
+
+
+def test_parallel_workers_cannot_borrow_a_reference_from_another_answer_or_role(monkeypatch):
+    def generate(settings, instruction, evidence, tokens):
+        return "Case K-218" if evidence["assignment"]["role"] == "Support" else "Review needed."
+
+    monkeypatch.setattr(teams, "generate", generate)
+    state, out = teams.run(None, brief("Support", "Desk K-218"), [WARRANTY], lambda *a: None)
+    assert state == "blocked" and "summary" not in out
+    assert [a["state"] for a in out["agents"]] == ["done", "waiting"]
+    assert out["agents"][1]["missing_text"] == ["K-218"]
+
+
+@pytest.mark.parametrize("provider", ["codex", "claude", "openai"])
+def test_remote_omission_blocks_without_automatic_redisclosure(monkeypatch, provider):
+    calls = []
+
+    def ask(root, name, instruction, evidence):
+        calls.append((name, evidence["required_text"]))
+        return "We need a technician review."
+
+    monkeypatch.setattr(teams.providers, "available", lambda _: [provider])
+    monkeypatch.setattr(teams.providers, "ask", ask)
+    request = brief("Support", provider=provider)
+    state, out = teams.run(SimpleNamespace(provider_root=None), request, [WARRANTY], lambda *a: None)
+    assert state == "blocked" and "K-218" in out["missing"][0]
+    assert calls == [(provider, ["K-218"])]
+
+
+@pytest.mark.parametrize("first", [[], ["Incomplete reply"]])
+def test_request_for_input_takes_priority_even_during_correction(monkeypatch, first):
+    question = "NEEDS INPUT: Which customer is affected?"
+    answers = iter(first + [question])
+    monkeypatch.setattr(teams, "generate", lambda *a: next(answers))
+    state, out = teams.run(None, brief("Support"), [WARRANTY], lambda *a: None)
+    assert state == "blocked" and out["missing"] == [question]
+    assert "corrected" not in out["agents"][0]
+
+
+@pytest.mark.parametrize("channel,outcome", [
+    ("general", {"agents": [{"answer": "K-218"}], "summary": "Missing"}),
+    ("general", {"agents": [{"answer": "Missing"}], "summary": "K-218"}),
+    ("sales", {"drafts": [{"draft": "K-218"}, {"draft": "Missing"}]}),
+    ("procurement", {"notes": "Missing", "winner": {"vendor": "K-218"}}),
+])
+def test_recheck_inspects_each_deliverable(channel, outcome):
+    assert check_outputs(channel, outcome, ["K-218"])
+    assert not check_outputs(channel, outcome, [])
+
+
+def test_decision_changed_between_specialists_stops_next_dispatch(monkeypatch):
+    calls = []
+    monkeypatch.setattr(teams.knuten, "memories", lambda *_: [dict(WARRANTY, summary="Hold this case")])
+    monkeypatch.setattr(teams, "generate", lambda *a: calls.append(1) or "Case K-218")
+    with pytest.raises(ValueError, match="changed before the next agent"):
+        teams.run(None, brief("Writer", "Editor", mode="sequential"), [WARRANTY], lambda *a: None)
+    assert calls == [1]
+
+
+def test_local_decision_must_match_displayed_snapshot():
+    request = brief("Support")
+    request = request.model_copy(update={"approved_decisions": [ApprovedDecision(**WARRANTY)]})
+    with pytest.raises(ValueError, match="changed"):
+        teams.handoff(request, [dict(WARRANTY, summary="Updated policy")])

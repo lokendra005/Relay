@@ -10,6 +10,7 @@ from pydantic import Field, TypeAdapter
 from . import knuten, purchasing, sales, teams
 from .requests import General, Purchase, Sales
 from .settings import Settings
+from .requirements import check_outputs, required_text
 
 Request = Annotated[General | Purchase | Sales, Field(discriminator="channel")]
 inputs = TypeAdapter(Request)
@@ -34,11 +35,20 @@ class Engine:
         try:
             settings = Settings.load()
             request = inputs.validate_python(db.read(key)["inputs"])
-            context = knuten.memories(settings, request.channel)
+            context = [] if isinstance(request, General) and not request.memory_ids else knuten.memories(settings, request.channel)
             if isinstance(request, General):
-                context = teams.handoff(request, context)["decisions"]
+                context = teams.selected_decisions(request.memory_ids, context)
             record("Knuten", f"Loaded {len(context)} memory entries.", context)
+            required = required_text(context)
             status, outcome = workers[request.channel].run(settings, request, context, record)
+            if required:
+                outcome["required_text"] = required
+                if status == "review":
+                    issues = check_outputs(request.channel, outcome, required)
+                    if issues:
+                        record("Knuten check", "Revise the draft before approval.", issues)
+                        outcome["missing"] = issues
+                        status = "blocked"
             db.finish(key, status, outcome)
         except InterruptedError:
             return

@@ -69,3 +69,9 @@ def test_retry_links_to_immutable_history(client, tmp_path):
     db.cancel(key)
     new = client.post(path, json={}).json()["id"]
     assert db.read(new)["parent"] == key and db.read(key)["status"] == "cancelled"
+
+
+def test_connection_status_without_credentials(client):
+    data = client.get("/api/work/services").json()
+    assert not data["model"] and not data["knuten"]
+    assert set(data) == {"knuten", "model", "tryton", "suppliers"}

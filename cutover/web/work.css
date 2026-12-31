@@ -76,3 +76,4 @@ article.panel+article.panel{margin-top:18px}
 article.panel p{margin:12px 0}
 article.panel a{display:inline-block;margin-top:8px}
 .offer{border-top:1px solid var(--line);padding:14px 0}
+.rehearsal{margin:16px 0;display:flex;align-items:center;gap:14px;flex-wrap:wrap}

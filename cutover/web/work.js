@@ -261,6 +261,7 @@ function controls(job,active){
   evidence.textContent="Download record"
   evidence.title="Includes original inputs and agent outputs"
   controls.append(evidence)
+  if(job.status==="approved" && job.channel==="sales")controls.insertAdjacentHTML("beforeend",'<a href="/api/work/jobs/'+job.id+'/prospects">Export CRM CSV</a>')
 }
 
 function resultView(job){

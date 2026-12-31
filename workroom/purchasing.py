@@ -1,6 +1,34 @@
 """Use Relay's existing deterministic order and budget rules for every quote."""
+import re
+
 from rules import draft_po_v1, reserve_v1
 from .requirements import forbidden_text, guidance, prose_rules, required_text
+
+
+def _rupees(paise):
+    whole, fraction = divmod(paise, 100)
+    grouped = re.sub(r"(?<=\d)(?=(?:\d\d)*\d{3}$)", ",", str(whole))
+    return f"₹{grouped}.{fraction:02d}"
+
+
+def proposal(job, required):
+    """Generate the same buyer notice for the composer, preview and final dispatch."""
+    offer = job["outcome"]["winner"]
+    budget = job["inputs"]["budget"]
+    days = offer["lead_days"]
+    body = "\n".join([
+        "Draft purchase request awaiting operator review.",
+        *required,
+        f"We recommend {offer['name']} ({offer['vendor']}) at {_rupees(offer['amount'])} "
+        f"with delivery in {days} {'day' if days == 1 else 'days'}.",
+        f"Budget {_rupees(budget)} · {_rupees(budget - offer['amount'])} would remain.",
+        "No order placed or funds reserved.",
+        "",
+        "Is this an approved supplier?",
+        "Do we have a valid quote?",
+        "Has an independent budget check been completed?",
+    ])
+    return {"title": "Draft purchase request for review", "body": body}
 
 
 def assess(request, suppliers):

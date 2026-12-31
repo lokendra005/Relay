@@ -291,6 +291,32 @@ def test_sales_preview_uses_only_the_greeted_prospect_and_original_introduction(
     assert web.post(url, json=action).status_code == 200 and not provider.writes
 
 
+def test_purchase_terms_cannot_change_after_review(tmp_path, actor, web, provider):
+    from workroom.purchasing import proposal
+
+    db = Journal(tmp_path)
+    quote = dict(vendor="V01", name="Buyer Tools", amount=12345678, lead_days=1)
+    key = db.create("procurement", "Private brief", dict(budget=12345679))
+    db.start(key)
+    db.finish(key, "review", dict(winner=quote))
+    db.decide(key, True, "Owner", "Checked")
+    url = API + "/jobs/" + key
+    guarded = client(tmp_path, actor, lambda _: ["PO-45"])
+    action = EMAIL | proposal(db.read(key), ["PO-45"])
+    body = action["body"]
+    assert "₹1,23,456.78" in body and "₹0.01 would remain" in body and "1 day." in body
+    for update in [dict(title="Approved for purchase"), dict(body=body.replace("V01", "V03")),
+                   dict(body=body.replace("456.78", "456.79")), dict(body=body.replace("1 day", "2 days")),
+                   dict(body=body.replace("0.01", "1.01")), dict(body=body + "\nFunds reserved.")]:
+        modified = action | update
+        assert guarded.post(url, json=modified).status_code == 409
+        legacy = web.post(url, json=modified).raise_for_status().json()
+        assert execute(guarded, legacy).status_code == 409
+    assert guarded.post(url, json=action).status_code == 200
+    assert guarded.post(url, json=SLACK | {"body": body}).status_code == 200
+    assert not provider.writes
+
+
 def test_csv_edit_cannot_change_total_in_preview_or_legacy_dispatch(tmp_path, actor, web, provider):
     from workroom.columns import totals
     from workroom.routes import preflight

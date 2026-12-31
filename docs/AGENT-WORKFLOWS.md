@@ -61,6 +61,8 @@ If the selected policy requires verified public information, keep the neutral su
 
 Choose Procurement. Click **Load example** when using the sample supplier register. Check that Aster Tools wins at ₹45,000, Aster Services lacks purchasing permission and Harbor Supply is late. Use **Rehearse in Tryton** if installed. A human decision releases a draft request for export. No budget is reserved and no supplier is contacted.
 
+The procurement notice is for an internal buyer. Review the destination carefully because the notice includes the budget. The subject and message come from the reviewed quote and required wording. To change the terms, revise the quotes and get a fresh approval.
+
 For a private register, keep the exact header `vendor,name,purchasing`. Use unique codes and `yes` or `no`. Keep the register separate from vendor quotes and have an authorized person maintain it. Prices are all-in totals. The ranker chooses the least expensive eligible offer, then earlier delivery, then supplier code.
 
 ## Fix or finish

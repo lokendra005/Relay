@@ -158,25 +158,14 @@ export function delivery({api,action,esc,account,error}){
       <button type="submit">Preview action</button>`
     const f=form.elements
     f.kind.value={sales:'gmail_draft',procurement:'slack'}[job.channel]||'github'
-    const subject={
-      sales:'A question about your team’s workflow',
-      procurement:'Draft purchase request for review',
-      general:'Project update'
-    }[job.channel]
+    const subject=job.proposal?.title||(job.channel==='sales'?'A question about your team’s workflow':'Project update')
     f.title.value=subject
-    const offer=out.winner
-    f.body.value=offer?[
-      'Draft purchase request awaiting operator review.',
-      ...(out.required_text||[]),
-      `We recommend ${offer.name} (${offer.vendor}) at ${rupees(offer.amount)} with delivery in ${offer.lead_days} ${offer.lead_days===1?'day':'days'}.`,
-      `Budget ${rupees(job.inputs.budget)} · ${rupees(out.remaining_paise)} would remain.`,
-      'No order placed or funds reserved.',
-      '',
-      'Is this an approved supplier?',
-      'Do we have a valid quote?',
-      'Has an independent budget check been completed?'
-    ].join('\n'):out.summary||out.drafts?.[0]?.draft||''
-    if(offer)f.body.rows=10
+    f.body.value=job.proposal?.body||out.summary||out.drafts?.[0]?.draft||''
+    if(job.proposal){
+      f.title.readOnly=f.body.readOnly=true
+      f.body.rows=10
+      form.querySelector('p').textContent='For internal buyers. This notice includes the budget. Check the destination before sharing. To change terms, review new quotes.'
+    }
     if(out.drafts?.length>1){
       const label=document.createElement('label')
       label.textContent='Load draft'

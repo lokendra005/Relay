@@ -108,7 +108,10 @@ def routes(root):
 
     @api.get("/jobs/{key}")
     def detail(key: str):
-        return read(key)
+        job = read(key)
+        if job["channel"] == "procurement" and job["status"] == "approved":
+            job["proposal"] = purchasing.proposal(job, job["outcome"].get("required_text", []))
+        return job
 
     @api.post("/jobs", status_code=202)
     def start(request: Request, actor=Depends(principal)):

@@ -25,3 +25,16 @@ def assess(request, suppliers):
             issues.append("Late delivery")
         rows.append(q.model_dump() | {"issues": issues})
     return sorted(rows, key=lambda r: (bool(r["issues"]), r["amount"], r["lead_days"], r["vendor"]))
+
+
+def verify(request, suppliers, winner):
+    """Check the actual recommendation independently, without trusting ranking flags."""
+    candidates = []
+    for q in request.quotes:
+        vendor = suppliers.get(q.vendor.casefold())
+        if (vendor and vendor["purchasing"] and vendor["name"].casefold() == q.name.casefold()
+                and q.amount <= request.budget and q.lead_days <= request.required_days):
+            candidates.append(q)
+    best = min(candidates, key=lambda q: (q.amount, q.lead_days, q.vendor), default=None)
+    if not best or best.model_dump() != winner:
+        raise ValueError("Supplier or pricing changed. Recheck quotes before approving.")

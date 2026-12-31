@@ -25,3 +25,20 @@ def totals(source: str, column: str):
         raise ValueError("Add at least one data row.")
     return {"column": column, "rows": len(values), "sum": str(sum(values)),
             "minimum": str(min(values)), "maximum": str(max(values))}
+
+
+def check_summary(summary, calculation, source):
+    """Flag unsupported currency and omitted totals. Other narrative still needs review."""
+    codes = r"(?:[$€£₹]|\b(?:INR|GBP|USD|EUR)\b)"
+    used = set(re.findall(codes, summary.upper()))
+    allowed = set(re.findall(codes, source.upper()))
+    for symbol, code in zip("$€£₹", ("USD", "EUR", "GBP", "INR")):
+        if code in allowed or symbol in allowed:
+            allowed.update((code, symbol))
+    issues = []
+    if used - allowed:
+        issues.append("The draft adds a currency absent from the source. Specify the currency or revise the handoff.")
+    numbers = re.findall(r"-?\d+(?:\.\d+)?", summary.replace(",", ""))
+    if Decimal(calculation["sum"]) not in map(Decimal, numbers):
+        issues.append("The draft omits the calculated total. Check the original entries.")
+    return issues

@@ -38,3 +38,26 @@ def verify(request, suppliers, winner):
     best = min(candidates, key=lambda q: (q.amount, q.lead_days, q.vendor), default=None)
     if not best or best.model_dump() != winner:
         raise ValueError("Supplier or pricing changed. Recheck quotes before approving.")
+
+
+def run(settings, request, context, record):
+    from . import register
+    from .model import generate
+
+    rows = assess(request, register.read())
+    record("Scout", f"Compared {len(rows)} quotes against the supplier register.", rows)
+    if rows[0]["issues"]:
+        record("Ledger", "No offer meets the purchasing conditions. No draft created.")
+        return "blocked", {"quotes": rows}
+    winner = {k: v for k, v in rows[0].items() if k != "issues"}
+    remaining = request.budget - winner["amount"]
+    record("Ledger", "Verified authority, budget and delivery date.", {"remaining_paise": remaining})
+    notes = generate(settings, "You are a purchasing analyst. Write a short due diligence checklist "
+                     "for the buyer based on this requirement, the policy and the eligible supplier. "
+                     "List at most three questions. Do not change the selected vendor, quote amounts "
+                     "or claim any approval.", dict(requirement=request.brief, supplier=winner["name"],
+                                                  lead_days=winner["lead_days"], policies=context))
+    record("Forge", "Prepared a purchase request and a buyer checklist.", winner)
+    verify(request, register.read(), winner)
+    record("Relay", "Rechecked the selection against the original quotes and current register.")
+    return "review", dict(quotes=rows, winner=winner, remaining_paise=remaining, notes=notes)

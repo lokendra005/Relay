@@ -4,6 +4,8 @@ from fastapi import APIRouter, HTTPException
 import httpx
 from .settings import Settings
 from .teams import Goal, plan
+from typing import Literal
+from . import knuten
 from .engine import Engine, Request
 from .journal import Journal
 
@@ -42,5 +44,12 @@ def routes(root):
             return plan(Settings.load(), goal)
         except (OSError, httpx.HTTPError, ValueError, KeyError):
             raise HTTPException(503, "Planner unavailable. Check the model or assign agents manually.")
+
+    @api.get("/memory/{channel}")
+    def memory(channel: Literal["sales", "procurement", "general"]):
+        try:
+            return knuten.memories(Settings.load(), channel)
+        except (OSError, httpx.HTTPError, ValueError, KeyError):
+            raise HTTPException(503, "Could not read Knuten. Check your local connection.")
 
     return api

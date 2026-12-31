@@ -24,3 +24,9 @@ def test_work_api_is_local_only(client):
 def test_offline_planning_does_not_queue(client):
     assert client.post("/api/work/plan", json={"brief": "Summarize open tickets"}).status_code == 503
     assert not client.get("/api/work/jobs").json()
+
+
+def test_memory_errors_do_not_reveal_settings(client):
+    assert client.get("/api/work/memory/token").status_code == 422
+    r = client.get("/api/work/memory/general")
+    assert r.status_code == 503 and "connections.json" not in r.text

@@ -127,6 +127,7 @@ function general(form){
     <div class="bar"><small>Up to four specialists · Runs locally</small><button class="action" type="submit">Start run →</button></div>`
   attachContext(form)
   repoSource(form)
+  previousWork(form).catch(error)
   templates(form)
   const brief=form.elements.brief, context=form.elements.context
   $('#add').onclick=()=>person()
@@ -570,4 +571,31 @@ function delegateAgain(job){
     button.onclick=()=>{location.hash='general/edit/'+job.id+'/'+agent.agent}
     details[i].append(button)
   })
+}
+
+async function previousWork(form){
+  const jobs=await api('jobs')
+  if(!form.isConnected)return
+  const completed=jobs.filter(j=>j.channel==='general' && j.status==='approved')
+  if(!completed.length)return
+  const label=document.createElement('label')
+  label.textContent='Pass in a previously approved deliverable'
+  const select=document.createElement('select')
+  select.add(new Option('Choose work to append…',''))
+  for(const job of completed)select.add(new Option(job.brief.slice(0,90),job.id))
+  label.append(select)
+  form.elements.context.closest('label').before(label)
+  select.onchange=async()=>{
+    if(!select.value)return
+    const id=select.value
+    select.disabled=true
+    try{
+      const job=await api('jobs/'+id)
+      const field=form.elements.context
+      const value=[field.value,'Approved run '+id+'\n'+job.outcome.summary].filter(Boolean).join('\n\n')
+      if(value.length>field.maxLength)throw Error('The combined context exceeds the handoff limit.')
+      field.value=value
+    }catch(e){error(e)}
+    finally{select.value='';select.disabled=false}
+  }
 }

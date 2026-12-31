@@ -17,3 +17,12 @@ def test_plan_rejects_invalid_model_team(monkeypatch):
     monkeypatch.setattr(teams, "generate", lambda *a, **kw: '{"assignments":[]}')
     with pytest.raises(ValueError):
         teams.plan(None, teams.Goal(brief="Analyze the incident"))
+
+
+def test_handoff_excludes_unselected_memory():
+    from workroom.teams import handoff
+    req = General(channel="general", brief="Prepare a reply", context="The order is delayed.",
+                  assignments=[dict(role="Support", task="Draft a response")], memory_ids=["x"])
+    with pytest.raises(ValueError, match="knowledge"):
+        handoff(req, [{"id": "y"}])
+    assert handoff(req, [{"id": "y"}, {"id": "x"}])["decisions"] == [{"id": "x"}]

@@ -23,3 +23,11 @@ def plan(settings, goal):
                    "actions. Do not assign a manager or final editor. Write in the user's language.",
                    goal.model_dump(), 420, schema=schema)
     return Plan.model_validate_json(raw)
+
+
+def handoff(request, memories):
+    selected = {m["id"]: m for m in memories}
+    if any(key not in selected for key in request.memory_ids):
+        raise ValueError("Selected knowledge is unavailable. Refresh memory and review the brief.")
+    return dict(goal=request.brief, supplied=request.context,
+                decisions=[selected[k] for k in dict.fromkeys(request.memory_ids)])

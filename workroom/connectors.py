@@ -13,7 +13,7 @@ from email.parser import BytesParser
 
 import httpx
 
-from . import oauth
+from . import connected_apps, connected_mail, connected_slack, oauth
 
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
 SLACK = "https://slack.com/api/"
@@ -23,6 +23,10 @@ LIMITS = {"github": "repositories", "gmail": "recipients", "slack": "channels"}
 
 class Rejected(Exception):
     """The service explicitly declined a write."""
+
+
+class SenderDenied(PermissionError):
+    """Gmail source access is distinct from delivery permission."""
 
 
 def settings_for(root, service, target=None):
@@ -59,10 +63,31 @@ def _token(root, client, service, settings):
 
 
 @contextmanager
-def connect(root, kind, target=None):
+def connect(root, kind, target=None, *, sender=None):
     """Identify the actual principal each time, including after rotation."""
     service = kind.split("_")[0]
     settings = settings_for(root, service, target)
+    if sender is not None:
+        senders = settings.get("senders")
+        if service != "gmail" or not isinstance(senders, list) or sender not in senders:
+            raise SenderDenied()
+    if "codex_apps" in settings:
+        limit = LIMITS[service]
+        allowed = {"codex_apps", "account", limit}
+        if service == "gmail":
+            allowed.add("senders")
+        if (settings["codex_apps"] is not True or service not in connected_apps.TOOLS
+                or set(settings) - allowed or not settings.get("account")
+                or not isinstance(settings.get(limit), list)
+                or not all(isinstance(item, str) for item in settings[limit])):
+            raise PermissionError("Invalid signed-in app configuration")
+        with connected_apps.session(service) as client:
+            account = client.identity()
+            if account != settings["account"]:
+                raise PermissionError("Unexpected signed-in account")
+            client.destinations = settings[limit]
+            yield client, account
+        return
     with httpx.Client(timeout=10, trust_env=False, follow_redirects=False) as client:
         token = _token(root, client, service, settings)
         if not token or not isinstance(token, str):
@@ -173,5 +198,8 @@ def _gmail(client, action):
 
 
 def deliver(client, action):
+    if isinstance(client, connected_apps.Apps):
+        adapter = {"gmail": connected_mail, "slack": connected_slack}[client.service]
+        return adapter.deliver(client, action)
     return {"github": _github, "gmail_send": _gmail, "gmail_draft": _gmail, "slack": _slack}[
         action["kind"]](client, action)

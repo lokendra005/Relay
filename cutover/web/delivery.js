@@ -31,6 +31,11 @@ export function delivery({api,action,esc,account,error}){
       const row=document.createElement('div')
       row.className='bar integration'
       row.innerHTML='<b>'+name+'</b><small>'+esc(service.connected?service.account:'Disconnected')+'</small>'
+      if(service.via==='codex_apps'){
+        const limits=document.createElement('small')
+        limits.textContent='Via Codex · '+(service.destinations.length?'Allowed destinations · '+service.destinations.join(', '):'Delivery off')
+        row.append(limits)
+      }
       const disconnect=service.can_disconnect
       if(disconnect || service.can_connect){
         const btn=document.createElement('button')
@@ -88,7 +93,7 @@ export function delivery({api,action,esc,account,error}){
         const title=names[a.kind]
         const sent=a.receipt?.verified && a.status==='verified'
         box.innerHTML=`<div class="bar"><b>${title}</b><strong class="state">${esc(a.status)}</strong></div>
-          <p>From ${esc(a.account)}<br>To <b>${esc(a.target)}</b></p>
+          <p>From ${esc(a.account)}${a.via==='codex_apps'?' via Codex':''}<br>To <b>${esc(a.target)}</b></p>
           <details ${a.status==='preview'?'open':''}><summary>${esc(a.title||'Message')}</summary>
             <pre dir="auto">${esc(a.body)}</pre><small>Fingerprint · ${esc(a.digest)}</small>
           </details>

@@ -6,7 +6,7 @@ The import endpoint returns text to the owner. It does not create a run, call an
 
 ## Configure access
 
-Use the [workspace connection setup](ACTIONS.md). Restrict access with `repositories`, `channels` and `senders` in that workspace’s private `integrations.json`. GitHub and Slack reuse their existing destination lists. If either list is absent, the account can read any supported item it has permission to access. Use an empty list to deny access.
+Use the [workspace connection setup](ACTIONS.md). Restrict access with `repositories`, `channels` and `senders` in that workspace’s private `integrations.json`. GitHub and Slack reuse their existing destination lists. With the native APIs, omitting a list permits any supported item the account can access. Use an empty list to deny access. The [signed-in desktop adapter](ACTIONS.md#use-signed-in-apps-on-a-trusted-mac) always requires explicit lists. Slack imports through that adapter require a parent message timestamp and inline text.
 
 Gmail import requires a separate, explicit `senders` list, even for accounts already authorized for Gmail delivery. Add it inside the existing Gmail object alongside the credentials. For example, this fragment allows reading messages from one sender and disables outbound Gmail actions.
 

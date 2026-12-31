@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from . import connectors
+from . import connected_apps, connected_mail, connected_slack, connectors
 
 
 class Source(BaseModel):
@@ -63,7 +63,7 @@ def _slack(client, item):
 
 
 def _header(part, name):
-    values = [h["value"] for h in part.get("headers", []) if h["name"].lower() == name.lower()]
+    values = [h["value"] for h in (part.get("headers") or []) if h["name"].lower() == name.lower()]
     if len(values) > 1:
         raise ValueError("Ambiguous header")
     return policy.default.header_factory(name, values[0] if values else "")
@@ -72,35 +72,48 @@ def _header(part, name):
 def _plain(part, depth=0):
     if depth > 6 or part.get("filename") or _header(part, "Content-Disposition").content_disposition == "attachment":
         return None
-    kind = part.get("mimeType", "").lower()
-    if kind == "text/plain" and part["body"].get("data") and not part["body"].get("attachmentId"):
+    kind = (part.get("mimeType") or part.get("mime_type") or "").lower()
+    body = part.get("body") or {}
+    if body.get("attachmentId") or body.get("attachment_id"):
+        return None
+    if kind == "text/plain" and isinstance(body.get("content"), str):
+        return body["content"]  # The signed-in Gmail app already decoded text MIME parts.
+    if kind == "text/plain" and body.get("data"):
         charset = _header(part, "Content-Type").params.get("charset", "utf-8").lower()
         if charset not in {"utf-8", "utf8", "us-ascii", "iso-8859-1", "windows-1252"}:
             raise ValueError("Unsupported encoding")
-        return base64.b64decode(part["body"]["data"] + "=" * (-len(part["body"]["data"]) % 4),
+        return base64.b64decode(body["data"] + "=" * (-len(body["data"]) % 4),
                                 altchars=b"-_", validate=True).decode(charset)
     if kind in {"multipart/alternative", "multipart/mixed", "multipart/related"}:
-        for child in part.get("parts", []):
+        for child in part.get("parts") or []:
             text = _plain(child, depth + 1)
             if text and text.strip():
                 return text
     return None
 
 
-def _gmail(client, item):
-    path = f"{connectors.GMAIL}/messages/{item.id}"
-    # Match metadata before asking for content. Check both reads against the exact ID and sender.
-    for query in ({"format": "metadata", "metadataHeaders": "From"}, {"format": "full", "fields": "id,payload"}):
-        message = _get(client, path, params=query)
-        payload = message["payload"]
-        sender = _header(payload, "From")
-        if (message["id"] != item.id or sender.defects or len(sender.addresses) != 1
-                or sender.addresses[0].addr_spec.lower() != item.target.lower()):
-            raise ValueError("Unexpected email")
+def _gmail_payload(item, message):
+    payload = message["payload"]
+    sender = _header(payload, "From")
+    if (message["id"] != item.id or sender.defects or len(sender.addresses) != 1
+            or sender.addresses[0].addr_spec.lower() != item.target.lower()):
+        raise ValueError("Unexpected email")
+    return payload
+
+
+def _gmail_excerpt(item, payload):
     body = _plain(payload)
     if not body or not body.strip():
         raise HTTPException(422, "No inline plain-text message. Paste a reviewed excerpt instead.")
     return f"Gmail · {item.target} · {item.id}", str(_header(payload, "Subject")) or "(no subject)", body
+
+
+def _gmail(client, item):
+    path = f"{connectors.GMAIL}/messages/{item.id}"
+    # Match metadata before asking for content. Check both reads against the exact ID and sender.
+    for query in ({"format": "metadata", "metadataHeaders": "From"}, {"format": "full", "fields": "id,payload"}):
+        payload = _gmail_payload(item, _get(client, path, params=query))
+    return _gmail_excerpt(item, payload)
 
 
 def _clip(text, limit):
@@ -121,19 +134,20 @@ def routes(root, principal):
     def read(item: Source, actor=Depends(principal)):
         if actor.role != "owner":
             raise HTTPException(403, "Only the workspace owner can import work.")
-        target = item.target
+        mail = item.service == "gmail"
         try:
-            if item.service == "gmail":
-                senders = connectors.settings_for(root, "gmail").get("senders")
-                if not isinstance(senders, list) or target not in senders:
-                    raise HTTPException(403, "Enable this address in the workspace Gmail senders list.")
-                target = None  # Outbound recipient permissions do not grant mailbox read access.
-            with connectors.connect(root, item.service, target) as (client, _):
-                fetch = {"github": _github, "slack": _slack, "gmail": _gmail}[item.service]
+            with connectors.connect(root, item.service, None if mail else item.target,
+                                    sender=item.target if mail else None) as (client, _):
+                if isinstance(client, connected_apps.Apps):
+                    fetch = {"slack": connected_slack.source, "gmail": connected_mail.source}[item.service]
+                else:
+                    fetch = {"github": _github, "slack": _slack, "gmail": _gmail}[item.service]
                 source, title, body = fetch(client, item)
             title = _clip(" ".join(title.split()), 200)
             budget = 4000 - len(source) - len(title.encode("utf-16-le")) // 2 - 2
             return {"source": source, "title": title, "body": _clip(body, budget)}
+        except connectors.SenderDenied:
+            raise HTTPException(403, "Enable this address in the workspace Gmail senders list.") from None
         except HTTPException:
             raise
         except Exception:

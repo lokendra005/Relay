@@ -129,3 +129,10 @@ def test_revise_keeps_prior_handoff(client, tmp_path):
     revised = db.read(r.json()["id"])
     assert revised["parent"] == old
     assert db.read(old)["outcome"] == {"missing": ["Volume"]}
+
+
+def test_invalid_agent_fields_identified_without_input_echo(client):
+    result = client.post("/api/work/jobs", json={"channel": "general", "brief": "sensitive content",
+                         "assignments": [{"role": "analyst", "task": "x"}]})
+    assert result.status_code == 422 and "task" in result.json()["error"]
+    assert "sensitive content" not in result.text and "4 MB" not in result.text

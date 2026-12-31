@@ -149,6 +149,11 @@ def create_app(directory=None):
 
     @app.exception_handler(RequestValidationError)
     async def bad_input(request, exc):
+        if request.url.path.startswith("/api/work/"):
+            problem = exc.errors()[0]
+            field = ".".join(map(str, problem["loc"][1:])) or "request"
+            reason = problem["msg"] if problem["type"] != "extra_forbidden" else "Unexpected field"
+            return JSONResponse({"error": f"Check {field}. {reason}"}, 422)
         return JSONResponse({"error": "Check required fields, lengths and the 4 MB file limit."}, 422)
 
     def head(db, key):

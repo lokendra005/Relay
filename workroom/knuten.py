@@ -21,3 +21,10 @@ def memories(settings: Settings, channel: str):
         records = client.get("knowledge", params=params).raise_for_status().json()["data"]
     return [{"id": item["id"], "title": item["title"], "summary": (item.get("summary") or "")[:500]}
             for item in records if item["workspace_id"] == str(settings.workspace)]
+
+
+def remember(settings: Settings, channel: str, title: str, summary: str):
+    data = dict(workspace_id=str(settings.workspace), source_channel_id=str(getattr(settings, channel)),
+                knowledge_type="decision", title=title, summary=summary)
+    with connect(settings) as client:
+        return client.post("knowledge", json=data).raise_for_status().json()["data"]["id"]

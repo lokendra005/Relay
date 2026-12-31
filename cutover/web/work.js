@@ -133,6 +133,7 @@ function compose(channel){
   $('#compose').append(form)
   const collect=render(form)
   memory(form,channel)
+  memoryEditor(channel)
   form.onsubmit=e=>{
     e.preventDefault()
     action($('[type=submit]',form),async()=>{
@@ -323,4 +324,29 @@ async function memory(form,channel){
       (rows.map(m=>'<label>'+(channel==='general'?'<input type="checkbox" name="memory" value="'+esc(m.id)+'">':'')+
         '<span>'+esc(m.title)+'<small>'+esc(m.summary)+'</small></span></label>').join('')||'<small>No decisions in this channel yet.</small>')
   }catch(e){area.textContent=e.message}
+}
+
+function memoryEditor(channel){
+  const editor=document.createElement('details')
+  editor.innerHTML=`<summary>Save a channel decision</summary><form>
+    <label>Title<input required name="title" minlength="2" maxlength="150"></label>
+    <label>Instructions<textarea name="summary" rows="3" required minlength="5" maxlength="500"></textarea></label>
+    <button>Save to Knuten</button><p role="status"></p></form>`
+  $('#compose').after(editor)
+  $('form',editor).onsubmit=e=>{
+    e.preventDefault()
+    const fields=Object.fromEntries(new FormData(e.target))
+    action(e.submitter,async()=>{
+      await api('memory/'+channel,fields)
+      if(!editor.isConnected)return
+      $('p',editor).textContent='Saved to the private '+channel+' channel.'
+      e.target.reset()
+      const form=$('#compose form')
+      const selected=new FormData(form).getAll('memory')
+      $('.knowledge',form).remove()
+      await memory(form,channel)
+      for(const el of form.querySelectorAll('[name=memory]'))el.checked=selected.includes(el.value)
+      $('.knowledge',form).open=true
+    })
+  }
 }

@@ -25,3 +25,13 @@ def test_one_worker_and_immutable_history(tmp_path):
     with pytest.raises(ValueError):
         j.finish(key, "approved", {})
     assert j.read(key)["steps"][0]["detail"]["org"] == "A"
+
+
+def test_stopping_and_restart_do_not_replay_work(tmp_path):
+    j = Journal(tmp_path)
+    a, b, c = [j.create("sales", "Find leads", {}) for _ in range(3)]
+    assert j.start(a) and j.cancel(a)
+    assert not j.finish(a, "review", {})
+    assert j.start(b)
+    j.recover()
+    assert [j.read(i)["status"] for i in (a, b, c)] == ["cancelled", "failed", "failed"]

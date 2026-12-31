@@ -99,9 +99,9 @@ def run(settings, request, context, record):
     summary = generate(settings, "Produce the final deliverable for the user's goal. Use the original "
                        "source as authoritative over the specialist drafts. Resolve disagreements "
                        "and explicitly flag uncertainty. Give the actual requested output, not a "
-                       "description of the work. Never add a currency unless supplied. Include any verified sum exactly. Omit signatures and placeholders. Stay under 220 words. Never claim external actions.",
+                       "description of the work. Never add a currency unless supplied. Include any verified sum exactly. Use a neutral greeting if no name is supplied. Omit signatures and placeholders. Stay under 220 words. Never claim external actions.",
                        packet | {"contributions": results}, 540)
-    issues = re.findall(r"\[(?:your|insert|company|recipient|contact|name)[^\]\n]{0,70}\]", summary, re.I)
+    issues = re.findall(r"\[(?:your|insert|company|recipient|contact|name|customer|client|sender|signature)[^\]\n]{0,70}\]", summary, re.I)
     if calculation:
         from .columns import check_summary
         issues += check_summary(summary, calculation, request.brief + "\n" + request.context)

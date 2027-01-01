@@ -75,7 +75,7 @@ class PipedTask:
             yield b"\n</stdin>"
 
 
-def remember(journal, source, task, *, folder=None, pid=None, stream=""):
+def remember(journal, source, task, *, folder=None, pid=None, stream="", stage=None):
     key = reference(task)
     ident = stream + uuid4().hex[len(stream):]
     session = "launch:" + ident
@@ -84,6 +84,9 @@ def remember(journal, source, task, *, folder=None, pid=None, stream=""):
         db.execute("BEGIN IMMEDIATE")
         if not automatic.enabled(db, CHANNEL):
             raise ValueError("Automatic handoffs are paused.")
+        if stage and not db.execute("SELECT 1 FROM pending_turns WHERE channel=? AND source=? AND session=? AND pid=?",
+                                    (CHANNEL, source, "launch:"+stage, os.getpid())).fetchone():
+            raise ValueError("The partial task was removed. Start it again.")
         if isinstance(task, PipedTask) and task.size <= BLOCK:
             task = b"".join(task.parts()).decode()
         if isinstance(task, PipedTask):
@@ -99,6 +102,11 @@ def remember(journal, source, task, *, folder=None, pid=None, stream=""):
                        (ident, CHANNEL, source, key, task, now(), session))
         db.execute("INSERT INTO pending_turns VALUES(?,?,?,?,?,?,?,?)",
                    (CHANNEL, source, session, "", key, str(folder or Path.cwd()), pid or os.getpid(), ""))
+        if stage:
+            db.execute("DELETE FROM task_starts WHERE id=? AND channel=? AND source=? AND session=?",
+                       (stage, CHANNEL, source, "launch:"+stage))
+            db.execute("DELETE FROM pending_turns WHERE channel=? AND source=? AND session=? AND pid=?",
+                       (CHANNEL, source, "launch:"+stage, os.getpid()))
     return ident, key
 
 

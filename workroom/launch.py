@@ -1,9 +1,9 @@
 """Commit a private recovery copy before replacing this process with a coding client."""
 import os
 import secrets
-import select
+import codecs
 import stat
-import time
+import tempfile
 import sqlite3
 import sys
 from collections import deque
@@ -20,18 +20,54 @@ kt list
 kt show CASE-42  (or use the task ID)
 kt forget TASK_ID"""
 CHANNEL = "engineering"
-TASK_LIMIT = 32000
+BLOCK = 65536
 
 
 def reference(task):
-    if not task.strip() or len(task) > TASK_LIMIT or any(not c.isprintable() and c not in "\n\t\r" for c in task):
-        raise ValueError("Use a nonempty text task up to 32,000 characters.")
-    if automatic.SENSITIVE.search(task):
-        raise ValueError("Remove sensitive text or fenced code before saving a task.")
-    keys = {k.upper() for k in automatic.CASE.findall(task)}
+    """Validate the entire input, including tokens split across read boundaries."""
+    keys = set()
+    seen = False
+    carry = ""
+    chunks = [task] if isinstance(task, str) else codecs.iterdecode(task.parts(), "utf-8")
+    for part in chunks:
+        if any(not c.isprintable() and c not in "\n\t\r" for c in part):
+            raise ValueError("Use printable text for recovery.")
+        seen |= bool(part.strip())
+        text = carry + part
+        if automatic.SENSITIVE.search(text):
+            raise ValueError("Remove sensitive text or fenced code before saving a task.")
+        # Keep the last possible unfinished case until its right boundary is known.
+        for match in automatic.CASE.finditer(text):
+            if match.end() < len(text) and (not carry or match.start()):
+                keys.add(match[0].upper())
+        carry = text[-512:]
+    if not seen:
+        raise ValueError("Use a nonempty text task.")
+    for match in automatic.CASE.finditer(carry):
+        if match.end() == len(carry):
+            keys.add(match[0].upper())
     if len(keys) > 1:
         raise ValueError("Give each case a separate task.")
     return next(iter(keys)) if keys else f"KT-{secrets.randbelow(10**12):012d}"
+
+
+@dataclass
+class PipedTask:
+    prompt: str
+    size: int
+
+    def parts(self):
+        if self.prompt:
+            yield self.prompt.encode() + b"\n\n<stdin>\n"
+        offset = 0
+        while offset < self.size:
+            piece = os.pread(0, min(BLOCK, self.size - offset), offset)
+            if not piece:
+                raise OSError("Incomplete input snapshot.")
+            offset += len(piece)
+            yield piece
+        if self.prompt:
+            yield b"\n</stdin>"
 
 
 def remember(journal, source, task, *, folder=None):
@@ -43,8 +79,19 @@ def remember(journal, source, task, *, folder=None):
         db.execute("BEGIN IMMEDIATE")
         if not automatic.enabled(db, CHANNEL):
             raise ValueError("Automatic handoffs are paused.")
-        db.execute("INSERT INTO task_starts VALUES(?,?,?,?,?,?,?)",
-                   (ident, CHANNEL, source, key, task, now(), session))
+        if isinstance(task, PipedTask) and task.size <= BLOCK:
+            task = b"".join(task.parts()).decode()
+        if isinstance(task, PipedTask):
+            # Store large inputs incrementally in the same transaction as the case marker.
+            size = task.size + (len(task.prompt.encode()) + len(b"\n\n<stdin>\n\n</stdin>") if task.prompt else 0)
+            row = db.execute("INSERT INTO task_starts VALUES(?,?,?,?,zeroblob(?),?,?)",
+                             (ident, CHANNEL, source, key, size, now(), session))
+            with db.blobopen("task_starts", "task", row.lastrowid) as blob:
+                for piece in task.parts():
+                    blob.write(piece)
+        else:
+            db.execute("INSERT INTO task_starts VALUES(?,?,?,?,?,?,?)",
+                       (ident, CHANNEL, source, key, task, now(), session))
         db.execute("INSERT INTO pending_turns VALUES(?,?,?,?,?,?,?,?)",
                    (CHANNEL, source, session, "", key, str(folder or Path.cwd()), os.getpid(), ""))
     return ident, key
@@ -98,12 +145,17 @@ def manage(journal, command, args):
             return
         if command not in ("show","forget") or len(args) != 1:
             raise ValueError(USAGE)
-        rows = db.execute("""SELECT id,task FROM task_starts WHERE channel=? AND
+        rows = db.execute("""SELECT id,rowid,typeof(task) AS storage FROM task_starts WHERE channel=? AND
                           (id=? OR subject=? COLLATE NOCASE)""", (CHANNEL, args[0], args[0])).fetchall()
         if len(rows) != 1:
             raise ValueError("Select one saved task by ID from kt list.")
         if command == "show":
-            print(rows[0]["task"])
+            if rows[0]["storage"] == "blob":
+                with db.blobopen("task_starts", "task", rows[0]["rowid"], readonly=True) as blob:
+                    while piece := blob.read(BLOCK):
+                        sys.stdout.buffer.write(piece)
+            else:
+                print(db.execute("SELECT task FROM task_starts WHERE id=?", (rows[0]["id"],)).fetchone()[0])
         elif args[0] == rows[0]["id"]:
             db.execute("DELETE FROM task_starts WHERE id=?", (args[0],))
             db.execute("DELETE FROM pending_turns WHERE session=?", ("launch:" + args[0],))
@@ -218,65 +270,17 @@ def native_task(args):
     return Invocation(task or "", folder or Path.cwd(), batch)
 
 
-def _restore_pipe(prefix, eof):
-    """Replay the exact bytes to the client, without a named file or argv copy."""
-    if not prefix:
-        return
-    reader, writer = os.pipe()
-    if eof and len(prefix) <= os.fpathconf(writer, "PC_PIPE_BUF"):
-        os.write(writer, prefix)
-    elif not os.fork():
-        # The launcher is single-threaded. Drain long input concurrently with
-        # the CLI, and stop even if the producer stalls after the CLI exits.
-        try:
-            os.close(reader)
-            os.closerange(1, writer)
-            poll = select.poll()
-            poll.register(0, select.POLLIN)
-            poll.register(writer, 0)
-            chunk = memoryview(prefix)
-            while chunk:
-                while chunk:
-                    chunk = chunk[os.write(writer, chunk):]
-                if eof or any(fd == writer for fd, _ in poll.poll()):
-                    break
-                chunk = memoryview(os.read(0, 65536))
-        finally:
-            os._exit(0)
-    os.close(writer)
-    os.dup2(reader, 0)
-    os.close(reader)
-
-
-def stdin_prompt():
-    """Inspect bounded, finite UTF-8 input. Leave streams to the native client."""
-    limit = 4 * TASK_LIMIT + 1
-    mode = os.fstat(0).st_mode
-    if stat.S_ISREG(mode):
-        raw = os.pread(0, limit, os.lseek(0, 0, os.SEEK_CUR))
-    elif stat.S_ISFIFO(mode):
-        raw = bytearray()
-        deadline = time.monotonic() + 2
-        eof = False
-        while len(raw) < limit:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0 or not select.select([0], [], [], remaining)[0]:
-                break
-            data = os.read(0, limit - len(raw))
-            if not data:
-                eof = True
-                break
-            raw.extend(data)
-        _restore_pipe(raw, eof)
-        if not eof:
-            return None
-    else:
-        return ""
-    if len(raw) < limit:
-        try:
-            return raw.decode("utf-8")
-        except UnicodeDecodeError:
-            return None
+def stdin_prompt(prompt=""):
+    """Plain batch clients consume through EOF. Snapshot once, then replay at offset zero."""
+    if not (stat.S_ISREG(os.fstat(0).st_mode) or stat.S_ISFIFO(os.fstat(0).st_mode)):
+        return prompt
+    with tempfile.TemporaryFile() as snapshot:
+        while raw := os.read(0, BLOCK):
+            snapshot.write(raw)
+        size = snapshot.tell()
+        snapshot.seek(0)
+        os.dup2(snapshot.fileno(), 0)
+    return PipedTask(prompt, size) if size else prompt
 
 
 def main():
@@ -322,31 +326,31 @@ def main():
         if not enabled or (ask and not (projects.base()/"desktop/save-tasks").is_file()):
             os.execvp(args[0], args)
     if piped:
-        extra = stdin_prompt()
-        if extra is None:
-            print("KaryaTrail skipped backup for streaming, oversized or non-text input.", file=sys.stderr)
-            os.execvp(args[0], args)
-        if prompt in ("", "-"):
-            prompt = extra
-        elif extra:
-            prompt += "\n\n<stdin>\n" + extra + "\n</stdin>"
+        prompt = stdin_prompt("" if prompt == "-" else prompt)
         if not prompt:
             os.execvp(args[0], args)
     if ask:
         print("First Cursor task (saved locally and passed as an argument, Enter to skip): ",
               end="", file=sys.stderr, flush=True)
-        prompt = sys.stdin.readline(TASK_LIMIT + 2).rstrip("\n")
+        prompt = sys.stdin.readline().rstrip("\n")
         if not prompt.strip():
             os.execvp(args[0], args)
         args.extend(["--", prompt])
     if native:
         task = prompt
     else:
-        task = rest[0] if rest[0] != "-" else sys.stdin.read(TASK_LIMIT + 1)
-    if task.startswith("-") and not piped:
+        task = rest[0] if rest[0] != "-" else stdin_prompt()
+        if rest[0] == "-" and sys.stdin.isatty():
+            task = sys.stdin.read()
+    if isinstance(task, str) and task.startswith("-") and not piped:
         raise ValueError("Start the task with a case number or description.")
     try:
         ident, key = remember(journal, client, task, folder=folder)
+    except UnicodeError:
+        if not native:
+            raise ValueError("Use UTF-8 text for recovery.") from None
+        print("KaryaTrail skipped non-text input.", file=sys.stderr)
+        os.execvp(args[0], args)
     except ValueError as exc:
         if not native or ask:
             raise
@@ -354,7 +358,10 @@ def main():
         os.execvp(args[0], args)
     print(f"KaryaTrail saved {key} locally. Recovery ID {ident}", file=sys.stderr, flush=True)
     if not native:
-        args = [*CLIENTS[client], task if automatic.CASE.search(task) else key+" "+task]
+        if isinstance(task, PipedTask):
+            args = CLIENTS[client]
+        else:
+            args = [*CLIENTS[client], task if automatic.CASE.search(task) else key+" "+task]
     os.environ["KARYATRAIL_LAUNCH_ID"] = ident
     os.execvp(args[0], args)
 

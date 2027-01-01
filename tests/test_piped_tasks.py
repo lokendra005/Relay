@@ -1,6 +1,6 @@
 """Exercise the real fd 0 boundary in a fresh process, independent of the developer shell."""
 import os
-import select
+import time
 import subprocess
 import sys
 from pathlib import Path
@@ -12,25 +12,19 @@ from workroom import launch
 
 READ = """
 import sys
-from workroom.launch import stdin_prompt
+from workroom.launch import stdin_prompt, PipedTask
 result = stdin_prompt()
-assert (result is None) == (sys.argv[1] == 'skip')
 received = sys.stdin.buffer.read()
-if result is not None:
-    assert result.encode() == received
+assert (b"".join(result.parts()) if isinstance(result, PipedTask) else result.encode()) == received
 sys.stdout.buffer.write(received)
 """
 
 
-@pytest.mark.parametrize("payload,expected", [
-    (b"", "capture"), (b"QA-1 test\r\nsecond line\n", "capture"),
-    (("中 🔍 " * 7000).encode(), "capture"), (b"\xff\x00", "skip"),
-    (b"X" * 300000, "skip"),
+@pytest.mark.parametrize("payload", [
+    b"", b"QA-1 test\r\nsecond line\n", ("中 🔍 " * 7000).encode(), b"\xff\x00", b"X" * 300000,
 ])
-def test_replay_exact_stdin(payload, expected):
-    result = subprocess.run([sys.executable, "-c", READ, expected], input=payload,
-                            capture_output=True, timeout=12, check=True)
-    assert result.stdout == payload
+def test_replay_exact_stdin(payload):
+    assert subprocess.check_output([sys.executable, "-c", READ], input=payload, timeout=12) == payload
 
 
 def test_file_redirection_preserves_offset(tmp_path):
@@ -38,17 +32,15 @@ def test_file_redirection_preserves_offset(tmp_path):
     f.write_bytes(b"prefixQA-5 title\n")
     with f.open("rb", buffering=0) as source:
         source.seek(6)
-        assert subprocess.check_output([sys.executable, "-c", READ, "capture"], stdin=source) == b"QA-5 title\n"
+        assert subprocess.check_output([sys.executable, "-c", READ], stdin=source) == b"QA-5 title\n"
 
 
-def test_partial_stream_is_not_truncated():
-    code = READ.replace("received =", "print('ready', file=sys.stderr, flush=True)\nreceived =")
-    with subprocess.Popen([sys.executable, "-c", code, "skip"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+def test_slow_text_pipe_keeps_late_tail():
+    with subprocess.Popen([sys.executable, "-c", READ], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE) as client:
         client.stdin.write(b"first")
         client.stdin.flush()
-        assert select.select([client.stderr], [], [], 6)[0]
-        assert client.stderr.readline().strip() == b"ready"
+        time.sleep(2.2)
         output, error = client.communicate(b"later", timeout=5)
         assert client.returncode == 0 and output == b"firstlater" and not error
 
@@ -82,3 +74,38 @@ def test_pipe_is_saved_before_client_starts(tmp_path, args):
         with launch.Journal(root).db() as db:
             saved, = db.execute("SELECT task FROM task_starts").fetchall()
             assert saved["task"].encode() == data
+
+
+@pytest.mark.parametrize("end", ["QA-987", "QA-987\n", "QA-987 end\r\n"])
+def test_recover_large_input_after_process_exit(tmp_path, end):
+    from workroom.journal import Journal
+    with Journal(tmp_path).db() as db:
+        db.execute("INSERT INTO auto_memory VALUES('engineering')")
+    code = """
+from workroom.launch import Journal, Path, stdin_prompt, remember
+import sys, os
+task = stdin_prompt(sys.argv[2])
+remember(Journal(Path(sys.argv[1])), 'codex', task)
+os._exit(17)
+"""
+    for prefix in ["", "Review the attached report"]:
+        payload = ("a " * (launch.BLOCK * 8 - 1) + "₹ " + end).encode()
+        proc = subprocess.run([sys.executable, "-c", code, str(tmp_path), prefix], input=payload, timeout=10)
+        assert proc.returncode == 17
+        with Journal(tmp_path).db() as db:
+            row = db.execute("SELECT * FROM task_starts ORDER BY rowid DESC").fetchone()
+            assert row["subject"] == "QA-987"
+            expected = prefix.encode()+b"\n\n<stdin>\n"+payload+b"\n</stdin>" if prefix else payload
+            assert row["task"] == expected
+        show = "from workroom.launch import *;manage(Journal(Path(sys.argv[1])), 'show', [sys.argv[2]])"
+        assert subprocess.check_output([sys.executable, "-c", show, str(tmp_path), row["id"]]) == expected
+
+
+@pytest.mark.parametrize("tail", ["private key", "ab@example.org", "-----BEGIN", "token", "QA-34 and OPS-72"])
+def test_boundary_filters_still_apply(tail):
+    class Split:
+        def parts(self):
+            yield b"a " * 30000 + tail[:2].encode()
+            yield tail[2:].encode()
+    with pytest.raises(ValueError):
+        launch.reference(Split())

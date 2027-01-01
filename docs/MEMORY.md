@@ -68,7 +68,7 @@ In a connected project with automatic handoffs on, run one of these commands in 
     kt codex 'QA-42 Check the previous review'
     kt claude 'QA-42 Summarize remaining questions'
 
-The launcher saves a private copy of the task and a case key in the local project database before starting the selected CLI. A missing key gets a generated reference. Use one case per task. The launcher refuses to start on a failed save, suspected credentials, email addresses, fenced code or tasks over 32,000 characters. Use `kt cursor -` to read a task from standard input. The selected CLI receives the task as an argument. Keep sensitive material out of commands and shell history.
+The launcher saves a private copy of the task and a case key in the local project database before starting the selected CLI. A missing key gets a generated reference. Use one case per task. The launcher refuses to start on a failed save, suspected credentials, email addresses or fenced code. Use `kt cursor -` to read a task from standard input. A piped task stays on stdin. Typed arguments remain arguments. Keep sensitive material out of commands and shell history.
 
 After an interruption, run `kt list` in the same project to see saved references and task IDs. Use `kt show QA-42` or `kt show TASK_ID` to inspect the original privately. Use the ID if more than one task has the same key. Nothing retries automatically. Review external receipts before continuing. A successful completion hook removes the temporary task copy. If no completion is confirmed the copy stays on this Mac until `kt forget TASK_ID`. Anyone with access to the local OS account may read it. It is never included in shared memory by this launcher.
 
@@ -92,7 +92,9 @@ In a new interactive zsh terminal, pipe a plain-text task directly into the clie
     claude -p < task.txt
     cat task.txt | agent --mode ask -p
 
-KaryaTrail reads UTF-8 in batch mode only. The client receives the original stdin bytes. An explicit prompt and piped data are saved together under one case. The combined text must pass the usual privacy and 32,000-character checks. The pipe has two seconds to close. Longer streams, binary input and structured input protocols such as Claude stream-json continue without a pre-launch copy. Native submission hooks can still save eligible text. Do not pipe secrets through an agent.
+In batch mode, plain UTF-8 input waits for the writer to close. This includes long pauses. A private temporary file holds the snapshot so the client receives the original bytes, including line endings. Validation covers the full input. Large tasks are copied incrementally into the project database in the same transaction as the case. An explicit prompt and piped data are saved together under one case. The launcher stops on storage failures. Available disk space, SQLite limits and the model’s context window still apply. A saved copy cannot force a provider to read every token.
+
+Use structured mode for interactive protocols that keep stdin open. Non-text, filtered and ambiguous inputs may pass through without a launch backup. Keep credentials out of prompts.
 
 In a noninteractive zsh script, source `~/.relay-cutover/desktop/tasks.zsh` first to use these same functions. Direct calls to an executable path bypass shell capture.
 

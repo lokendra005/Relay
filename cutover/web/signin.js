@@ -18,6 +18,9 @@ function render() {
   for (const input of [form.elements.code, form.elements.name]) {
     input.disabled = input.parentElement.hidden = !join
   }
+  const recovery = document.querySelector('#recovery')
+  recovery.hidden = join
+  recovery.open = false
   password.value = ''
   password.autocomplete = join ? 'new-password' : 'current-password'
   password.minLength = join ? 15 : 1

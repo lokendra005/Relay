@@ -69,6 +69,9 @@
 .signin button {min-height:52px;font-size:17px;margin-top:4px}
 .signin button:hover, #account-panel button:hover {background:#293555}
 .signin button:disabled, #account-panel button:disabled {opacity:.5;cursor:default}
+.signin #recovery {margin-top:16px;font-size:15px}
+.signin #recovery summary {cursor:pointer;color:var(--teal);font-weight:580}
+.signin #recovery p {margin-bottom:0;overflow-wrap:anywhere}
 .signin main .signin-toggle {text-align:center;font-size:15px;margin:24px 0 0}
 .signin .explore {display:flex;gap:6px;align-items:center;justify-content:center;min-height:44px;margin-top:12px;border-top:1px solid var(--rule);padding-top:14px;color:var(--muted-text);font-size:15px}
 .signin .explore:hover {color:var(--teal)}

@@ -103,10 +103,15 @@ def remember(journal, source, task, *, folder=None, pid=None, stream="", stage=N
         db.execute("INSERT INTO pending_turns VALUES(?,?,?,?,?,?,?,?)",
                    (CHANNEL, source, session, "", key, str(folder or Path.cwd()), pid or os.getpid(), ""))
         if stage:
+            db.execute("DELETE FROM partial_key_records WHERE id=?", (stage,))
+            db.execute("INSERT OR IGNORE INTO partial_key_cleanup VALUES(?)", (stage,))
             db.execute("DELETE FROM task_starts WHERE id=? AND channel=? AND source=? AND session=?",
                        (stage, CHANNEL, source, "launch:"+stage))
             db.execute("DELETE FROM pending_turns WHERE channel=? AND source=? AND session=? AND pid=?",
                        (CHANNEL, source, "launch:"+stage, os.getpid()))
+    if stage:
+        from .partial_seal import retire
+        retire(journal, stage)
     return ident, key
 
 
@@ -162,6 +167,15 @@ def on_submit(db, params, task, key):
 def manage(journal, command, args):
     recovery.recover(journal, CHANNEL)
     with journal.db() as db:
+        cleanup = db.execute("SELECT 1 FROM partial_key_cleanup LIMIT 1").fetchone()
+    if cleanup:
+        try:
+            from .partial_seal import drain
+            drain(journal)
+        except ValueError as error:
+            print(f"KaryaTrail could not finish recovery-key cleanup. {error}", file=sys.stderr)
+    forget_key = None
+    with journal.db() as db:
         if command == "list" and not args:
             for row in db.execute("""SELECT t.id,t.subject,t.source,t.created,
                     CASE WHEN p.pid>0 THEN 'active' ELSE 'saved' END FROM task_starts t
@@ -171,12 +185,18 @@ def manage(journal, command, args):
             return
         if command not in ("show","forget") or len(args) != 1:
             raise ValueError(USAGE)
-        rows = db.execute("""SELECT id,rowid,typeof(task) AS storage FROM task_starts WHERE channel=? AND
+        rows = db.execute("""SELECT id,rowid,typeof(task) AS storage,
+                          EXISTS(SELECT 1 FROM partial_key_records k WHERE k.id=task_starts.id) AS sealed
+                          FROM task_starts WHERE channel=? AND
                           (id=? OR subject=? COLLATE NOCASE)""", (CHANNEL, args[0], args[0])).fetchall()
         if len(rows) != 1:
             raise ValueError("Select one saved task by ID from kt list.")
         if command == "show":
-            if rows[0]["storage"] == "blob":
+            if rows[0]["sealed"]:
+                from .partial_seal import decrypt
+                data = db.execute("SELECT task FROM task_starts WHERE id=?", (rows[0]["id"],)).fetchone()[0]
+                sys.stdout.buffer.write(decrypt(rows[0]["id"], data))
+            elif rows[0]["storage"] == "blob":
                 with db.blobopen("task_starts", "task", rows[0]["rowid"], readonly=True) as blob:
                     while piece := blob.read(BLOCK):
                         sys.stdout.buffer.write(piece)
@@ -185,8 +205,15 @@ def manage(journal, command, args):
         elif args[0] == rows[0]["id"]:
             db.execute("DELETE FROM task_starts WHERE id=?", (args[0],))
             db.execute("DELETE FROM pending_turns WHERE session=?", ("launch:" + args[0],))
+            if rows[0]["sealed"]:
+                forget_key = rows[0]["id"]
+                db.execute("DELETE FROM partial_key_records WHERE id=?", (forget_key,))
+                db.execute("INSERT OR IGNORE INTO partial_key_cleanup VALUES(?)", (forget_key,))
         else:
             raise ValueError("Use the complete task ID from kt list.")
+    if forget_key:
+        from .partial_seal import retire
+        retire(journal, forget_key)
 
 
 @dataclass(frozen=True)

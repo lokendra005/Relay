@@ -42,6 +42,8 @@ class Journal:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS task_starts (
               id TEXT PRIMARY KEY, channel TEXT, source TEXT, subject TEXT, task TEXT, created TEXT, session TEXT);
+            CREATE TABLE IF NOT EXISTS partial_key_cleanup (id TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS partial_key_records (id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS pending_turns (
               channel TEXT, source TEXT, session TEXT, turn TEXT, subject TEXT, project TEXT, pid INTEGER, path TEXT,
               PRIMARY KEY(channel,source,session));

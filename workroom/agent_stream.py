@@ -7,7 +7,7 @@ import sys
 import threading
 from uuid import uuid4
 
-from . import automatic, projects, recovery
+from . import automatic, partial_seal, projects, recovery
 from .journal import Journal, now
 from .launch import remember
 
@@ -18,22 +18,38 @@ def plain_lines(journal, client, source):
         data = bytes(item[1])
         if automatic.SENSITIVE.search(data.decode("utf-8", "ignore")):
             with journal.db() as db:
+                db.execute("BEGIN IMMEDIATE")
                 db.execute("DELETE FROM task_starts WHERE id=?", (item[0],))
                 db.execute("DELETE FROM pending_turns WHERE channel='engineering' AND source=? AND session=? AND pid=?",
                            (client, "launch:"+item[0], os.getpid()))
+                if len(item) > 2:
+                    db.execute("DELETE FROM partial_key_records WHERE id=?", (item[0],))
+                    db.execute("INSERT OR IGNORE INTO partial_key_cleanup VALUES(?)", (item[0],))
+            if len(item) > 2:
+                partial_seal.retire(journal, item[0])
             raise ValueError("Remove sensitive text or fenced code before saving a task.")
+        if len(item) == 2:
+            item.append(partial_seal.create(item[0]))
+        encrypted = partial_seal.MAGIC + item[2].encrypt(data)
         with journal.db() as db:
             db.execute("PRAGMA synchronous=FULL")
             db.execute("BEGIN IMMEDIATE")
             if not automatic.enabled(db, "engineering"):
                 raise ValueError("Automatic handoffs are paused.")
             ident = item[0]
+            if len(item) > 3 and not db.execute(
+                    "SELECT 1 FROM pending_turns WHERE channel=? AND source=? AND session=? AND pid=?",
+                    ("engineering", client, "launch:"+ident, os.getpid())).fetchone():
+                raise ValueError("The partial task was removed. Start it again.")
             found = {m.upper() for m in automatic.CASE.findall(data.decode("utf-8", "ignore"))}
             key = next(iter(found)) if len(found) == 1 else "KT-"+str(int(ident[:10], 16)).zfill(12)
+            db.execute("INSERT OR IGNORE INTO partial_key_records VALUES(?)", (ident,))
             db.execute("INSERT OR REPLACE INTO task_starts VALUES(?,?,?,?,?,?,?)",
-                       (ident, "engineering", client, key, data, now(), "launch:"+ident))
+                       (ident, "engineering", client, key, encrypted, now(), "launch:"+ident))
             db.execute("INSERT OR REPLACE INTO pending_turns VALUES(?,?,?,?,?,?,?,?)",
                        ("engineering", client, "launch:"+ident, "", key, os.getcwd(), os.getpid(), ""))
+        if len(item) == 3:
+            item.append(True)
 
     ready = queue.Queue()
 
@@ -68,7 +84,7 @@ def plain_lines(journal, client, source):
                              (item, "launch:"+item)).fetchone()
         if not row:
             raise ValueError("The partial task was removed. Start it again.")
-        yield item, row["task"].decode("utf-8")
+        yield item, partial_seal.decrypt(item, row["task"]).decode("utf-8")
 
 
 def run(client, stdin=sys.stdin, stdout=sys.stdout, *, plain=False):
@@ -79,6 +95,8 @@ def run(client, stdin=sys.stdin, stdout=sys.stdout, *, plain=False):
     if root.is_symlink() or not (root/"workroom.db").is_file() or (root/"workroom.db").is_symlink():
         raise ValueError("Cannot open the connected project.")
     journal = Journal(root)
+    if plain:
+        partial_seal.drain(journal)
     session = None
     if client == "cursor":
         session = subprocess.check_output(["agent", "create-chat"], text=True, stdin=subprocess.DEVNULL).strip()

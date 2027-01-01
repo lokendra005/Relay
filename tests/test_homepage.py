@@ -107,6 +107,13 @@ def test_signed_out_walkthrough(review_server):
         for path in ("/work#sales", "/work.html#sales", "/work/#sales"):
             page.goto(review_server + path)
             page.wait_for_url("**/signin?next=work#sales")
+        page.locator("#recovery summary").click()
+        assert "Reset password.command" in page.inner_text("#recovery p")
+        page.click(".signin-toggle a")
+        page.wait_for_selector("#recovery", state="hidden")
+        page.click(".signin-toggle a")
+        page.wait_for_selector("#recovery summary")
+        assert not page.is_visible("#recovery p")
         run = "e1" * 16
         page.goto(review_server + "/work#run/" + run)
         page.wait_for_url("**/signin?next=work#run/" + run)

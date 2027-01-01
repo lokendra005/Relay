@@ -50,7 +50,7 @@ local write access to the private database.
 
 1. On the host, use the server account, application environment and data
    directory. Check `RELAY_CUTOVER_DIR` if you set a custom directory.
-2. From the checkout, run `python -m workroom.identity reset-password` in a
+2. On a Mac, open **Reset password.command** in the installed app folder. From a terminal, run `python -m workroom.identity reset-password` in a
    private, interactive terminal.
 3. Enter the account email when prompted. Enter a new password twice using
    the hidden prompts. Keep credentials out of commands, environment variables

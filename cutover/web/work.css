@@ -151,3 +151,13 @@ input[type=checkbox]{margin:3px 0;width:18px;height:18px;accent-color:var(--acce
 .receipt small{display:block;margin-top:6px;font:12px/1.5 Jet,monospace}
 .receipt > b span{display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .delivery{margin-bottom:32px}
+#memory-link{display:flex;align-items:center;gap:10px}
+.memory-page{max-width:860px;margin:auto}
+.memory-page .bar{justify-content:space-between}
+.memory-page h2{font-size:24px;margin:32px 0 4px}
+.memory-page article{padding:18px 0;border-bottom:1px solid var(--line)}
+.memory-page pre{margin:7px 0 12px}
+.memory-page article button{font-size:14px;min-height:36px;padding:5px 11px}
+.memory-page .panel,.auto-notice{margin:20px 0;padding:18px;border-radius:14px;background:var(--tint)}
+.memory-page .panel p{margin:8px 0 16px}
+#note-feed{margin:16px 0}

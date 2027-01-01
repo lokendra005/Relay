@@ -26,7 +26,7 @@ def test_cross_client_handoff_and_owner_publication(tmp_path, monkeypatch):
 
     async def propose():
         async with Client(memory_mcp.server(journal, "engineering", "codex")) as c:
-            assert len((await c.list_tools()).tools) == 4
+            assert len((await c.list_tools()).tools) == 5
             assert (await c.call_tool("karyatrail_checkpoint", dict(note, summary="x"*501))).is_error
             result = await c.call_tool("karyatrail_propose", note)
             return json.loads(result.content[0].text)["id"]
@@ -43,6 +43,7 @@ def test_cross_client_handoff_and_owner_publication(tmp_path, monkeypatch):
                                                        password="a disposable test passphrase")).json()
     member.headers["X-Workspace"] = joined["workspace"]
     review = path + "/" + key
+    assert member.post("/api/work/automatic/engineering", json={"enabled": True}).status_code == 403
     assert member.post(review, json={"approve": True}).status_code == 403
     assert owner.post(review, json={"approve": "false"}).status_code == 422
     assert owner.post(review, json={"approve": True}).json()["id"] == "saved"
@@ -94,3 +95,66 @@ def test_stdio_cross_client_resume(tmp_path):
             assert json.loads(result.content[0].text)["items"][0]["summary"] == note["summary"]
 
     asyncio.run(resume())
+
+
+def test_auto_scope_and_draft_withdrawal(tmp_path, monkeypatch):
+    from workroom import automatic
+    from workroom.engine import Engine
+    owner = TestClient(create_app(tmp_path), base_url="http://localhost")
+    login(owner, tmp_path)
+    journal = Journal(tmp_path)
+    rule = dict(id="x", title="QA-88 verification", summary="Required text: green")
+    unrelated = dict(id="y", title="QA-888 review", summary="Keep private")
+    monkeypatch.setattr(Settings, "load", lambda: object())
+    monkeypatch.setattr(knuten, "memories", lambda *_: [rule, unrelated])
+    path = "/api/work/automatic/engineering"
+    assert owner.get(path).json() == {"enabled": False}
+    with journal.db() as db:
+        automatic.capture(db, "engineering", "claude", "QA-88 paused")
+    assert owner.post(path, json={"enabled": True}).status_code == 200
+    with journal.db() as db:
+        for msg in ["QA-88 password = temp", "QA-88 test@example.org", "QA-88 and QA-888", "QA-88 done", "QA-88 done",
+                    "QA-888 other", "QA-88 " + "working " * 100]:
+            automatic.capture(db, "engineering", "codex", msg)
+    packet = owner.post(path+"/preview", json={"brief":"Continue qa-88"}).json()
+    assert packet["decisions"] == [rule]
+    assert len(packet["notes"]) == 2 and packet["notes"][0]["summary"].endswith("[incomplete preview]")
+    assert packet["notes"][1]["summary"] == "QA-88 done"
+    assert not automatic.recall(journal, "support", "QA-88")
+    body = dict(channel="engineering", brief="Resume QA-88", context="Initial facts",
+                assignments=[dict(role="Analyst", task="Write a plan")])
+    captured = []
+    monkeypatch.setattr(Engine, "submit", lambda self, req: captured.append(req) or "submitted")
+    assert owner.post("/api/work/jobs", json=body).status_code == 202
+    assert captured[0].memory_ids == ["x"] and "QA-88 done" in captured[0].context
+    assert "QA-888" not in captured[0].context
+    for state in ["blocked", "failed", "review"]:
+        key = journal.create("engineering", body["brief"], body)
+        journal.start(key)
+        journal.finish(key, state, {"summary": "QA-88 candidate"})
+    result = automatic.recall(journal, "engineering", "QA-88")
+    assert sum(r["source"] == "KaryaTrail" for r in result["notes"]) == 1
+    assert journal.decide(key, False, "reviewer", "")
+    assert not any(r["source"] == "KaryaTrail" for r in automatic.recall(journal, "engineering", "QA-88")["notes"])
+    assert owner.post(path+"/hide/"+packet["notes"][0]["id"], json={}).status_code == 200
+    assert owner.post(path, json={"enabled":False}).status_code == 200
+    assert automatic.recall(journal, "engineering", "QA-88") is None
+
+
+def test_hook_filters_project_and_does_not_save_prompts(tmp_path, monkeypatch, capsys):
+    import io
+    from workroom import automatic
+    with Journal(tmp_path).db() as db:
+        db.execute("INSERT INTO auto_memory VALUES('engineering')")
+    monkeypatch.setattr(Settings, "load", lambda: object())
+    monkeypatch.setattr(knuten, "memories", lambda *_: [])
+
+    def fire(client, **evt):
+        monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(json.dumps(evt).encode())))
+        automatic.hook(tmp_path, "engineering", client, str(tmp_path))
+
+    fire("claude", cwd="/elsewhere", hook_event_name="Stop", last_assistant_message="QA-1 wrong")
+    fire("cursor", workspace_roots=[str(tmp_path)], hook_event_name="afterAgentResponse", text="QA-1 done")
+    fire("codex", cwd=str(tmp_path), hook_event_name="UserPromptSubmit", prompt="QA-1 private question")
+    output = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
+    assert "QA-1 done" in output and "wrong" not in output and "private question" not in output

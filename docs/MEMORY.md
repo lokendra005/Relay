@@ -82,7 +82,7 @@ Choose **Enable backup** when running **Connect agents.command** or run `.venv/b
 
 Look for the saved case and recovery ID on stderr. The shell passes the original command through unchanged. In a connected folder, opening Cursor CLI with just `agent` or `cursor-agent` offers a first task before startup because some Cursor versions skip prompt events. Press Enter to skip. This first task is passed as a CLI argument and may be visible to other local processes.
 
-Setup backs up `~/.zshrc` and adds one source line. Existing aliases and functions take precedence. Remove the line marked `KaryaTrail tasks` to disable shell capture. It supports one quoted prompt, including common print, model and mode options and `codex exec`. Single bare words without a case, unknown options, piped input, unconnected folders, paused projects and filtered prompts can pass through without a launch copy. Use the explicit launcher above if the client must stop on a failed backup.
+Setup backs up `~/.zshrc` and adds one source line. Existing aliases and functions take precedence. Remove the line marked `KaryaTrail tasks` to disable shell capture. It supports a single positional prompt, including print, model, permission, output, and tool options. Codex `-C` or `--cd` and Cursor `--workspace` select the connected destination folder. Option values never become the task. For unfamiliar options use `--option=value` or put `--` before the prompt when supported by the client. Single bare words without a case, ambiguous options, worktree creation, piped input, unconnected folders, paused projects and filtered prompts can pass through without a launch copy. Use the explicit launcher above if the client must stop on a failed backup.
 
 ### Interactive prompts
 

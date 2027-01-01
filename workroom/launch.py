@@ -3,6 +3,8 @@ import os
 import secrets
 import sqlite3
 import sys
+from collections import deque
+from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
@@ -28,7 +30,7 @@ def reference(task):
     return next(iter(keys)) if keys else f"KT-{secrets.randbelow(10**12):012d}"
 
 
-def remember(journal, source, task):
+def remember(journal, source, task, *, folder=None):
     key = reference(task)
     ident = uuid4().hex
     session = "launch:" + ident
@@ -40,7 +42,7 @@ def remember(journal, source, task):
         db.execute("INSERT INTO task_starts VALUES(?,?,?,?,?,?,?)",
                    (ident, CHANNEL, source, key, task, now(), session))
         db.execute("INSERT INTO pending_turns VALUES(?,?,?,?,?,?,?,?)",
-                   (CHANNEL, source, session, "", key, str(Path.cwd()), os.getpid(), ""))
+                   (CHANNEL, source, session, "", key, str(folder or Path.cwd()), os.getpid(), ""))
     return ident, key
 
 
@@ -105,49 +107,107 @@ def manage(journal, command, args):
             raise ValueError("Use the complete task ID from kt list.")
 
 
+@dataclass(frozen=True)
+class Invocation:
+    prompt: str
+    folder: Path
+    batch: bool
+
+
+# Only parse option boundaries. Never put an option value into a recovery record.
+VALUES = {
+    "codex": """-c --config --enable --disable --web-search --approvals-reviewer --service-tier
+                --reasoning-summary --verbosity --effort -i --image -m --model --local-provider
+                -p --profile -s --sandbox -a --ask-for-approval --add-dir --thread-source
+                --output-schema --color -o --output-last-message""".split(),
+    "claude": """--agent --agents --append-system-prompt --autocompact --debug-file --effort
+                --fallback-model --input-format --json-schema --max-budget-usd --model -n --name
+                --output-format --permission-mode --permission-prompts --plugin-dir --session-id
+                --setting-sources --settings --system-prompt --system-prompt-snapshot""".split(),
+    "cursor": "--api-key -H --header --output-format --mode --model --sandbox".split(),
+}
+SWITCHES = {
+    "codex": """--json --ephemeral --no-alt-screen --no-daemon --read-memories --no-read-memories
+                --subagents --no-subagents --strict-config --oss --search --trust --ignore-rules
+                --skip-git-repo-check --ignore-user-config --approve-for-me
+                --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust""".split(),
+    "claude": """--no-session-persistence --verbose --bare --brief --chrome --no-chrome --ide
+                 --disable-slash-commands --strict-mcp-config --include-hook-events --include-partial-messages
+                 --fork-session -c --continue --safe-mode --restricted --dangerously-skip-permissions
+                 --allow-dangerously-skip-permissions""".split(),
+    "cursor": "--plan --continue --stream-partial-output -f --force --approve-mcps".split(),
+}
+DIRECTORY = {"codex": ("--cd", "-C"), "cursor": ("--workspace",), "claude": ()}
+
+
 def native_task(args):
-    """Extract one explicit prompt without changing the client's arguments."""
+    """Return the explicit prompt and effective project, or defer to native hooks."""
     client, *rest = args
+    if client in ("agent", "cursor-agent"):
+        client = "cursor"
     codex = client == "codex"
-    cursor = client in ("agent", "cursor-agent")
     batch = False
-    task = None
-    tokens = iter(rest)
-    for token in tokens:
+    task = folder = None
+    tokens = deque(rest)
+    while tokens:
+        token = tokens.popleft()
         if token == "--":
             if task is not None:
                 return
-            task = next(tokens, None)
-            if next(tokens, None) is not None:
+            task = tokens.popleft() if tokens else None
+            if tokens:
                 return
             break
         if codex and token in ("exec", "e") and task is None and not batch:
             batch = True
         elif not codex and token in ("-p", "--print"):
             batch = True
-        elif (codex and token in ("--ephemeral", "--json", "--no-alt-screen")) or (
-                cursor and token == "--plan") or (client == "claude" and token == "--no-session-persistence"):
+        elif token in SWITCHES[client]:
             continue
-        elif token == "--resume" and not codex:
-            if not recovery.IDENTIFIER.fullmatch(next(tokens, "")):
+        elif token in ("--resume", "-r") and not codex:
+            if not tokens or not recovery.IDENTIFIER.fullmatch(tokens.popleft()):
                 return
-        elif token.startswith("-"):
-            flag, equals, _ = token.partition("=")
-            # Never infer a task from an auth flag, a different workspace or an unknown option.
-            if flag not in ("--model", "-m", "--sandbox", "--mode", "--output-format", "--tools"):
+        elif token.startswith("-") and token != "-":
+            flag, equals, value = token.partition("=")
+            if codex and len(flag)>2 and flag[:2] in ("-C", "-m", "-s", "-c", "-o", "-p", "-a", "-i"):
+                flag, equals, value = token[:2], "=", token[2:]
+            if flag in DIRECTORY[client]:
+                if folder is not None:
+                    return
+                value = value if equals else tokens.popleft() if tokens else None
+                if not value or not Path(value).is_dir():
+                    return
+                folder = Path(value).resolve()
+            elif flag in VALUES[client]:
+                value = value if equals else tokens.popleft() if tokens else None
+                if value is None or (flag == "--input-format" and value != "text"):
+                    return
+            elif client == "claude" and flag in (
+                    "--tools", "--allowedTools", "--allowed-tools", "--disallowedTools",
+                    "--disallowed-tools", "--mcp-config", "--add-dir", "--betas", "--file"):
+                # Variadic options absorb positional words up to the next flag.
+                if not equals:
+                    while tokens and not tokens[0].startswith("-"):
+                        tokens.popleft()
+            elif flag in ("--worktree", "-w", "--remote", "--cloud", "--help", "-h", "--version", "-V"):
                 return
-            if not equals and next(tokens, None) is None:
-                return
+            elif not (equals and flag.startswith("--")):
+                # Unknown option values are never prompts. A separator removes ambiguity.
+                if "--" not in tokens:
+                    return
+                while tokens and not tokens[0].startswith("-"):
+                    tokens.popleft()
         elif task is None:
             task = token
         else:
             return
-    if not task or task.startswith("-"):
+    if task and task.startswith("-") and task != "-":
         return
-    # A single bare word can be a management command (login, update, mcp, ...).
-    if not batch and not automatic.CASE.search(task) and len(task.split()) < 2:
+    if not batch and (not task or (not automatic.CASE.search(task) and len(task.split()) < 2)):
         return
-    return task
+    if codex and batch and task in ("help", "resume", "fork", "review"):
+        return
+    return Invocation(task or "", folder or Path.cwd(), batch)
 
 
 def main():
@@ -167,11 +227,13 @@ def main():
         raise ValueError(USAGE)
     if native and args[0] not in ("agent", "cursor-agent", "claude", "codex"):
         raise ValueError(USAGE)
-    prompt = native_task(args) if native else None
+    invocation = native_task(args) if native else None
+    prompt = invocation.prompt if invocation else None
+    folder = invocation.folder if invocation else Path.cwd()
     ask = native and client == "cursor" and not rest and sys.stdin.isatty() and sys.stderr.isatty()
-    if native and not prompt and not ask:
+    if native and (not prompt or prompt == "-") and not ask:
         os.execvp(args[0], args)
-    target = projects.resolve(Path.cwd()) if (projects.base()/"identity.db").is_file() else None
+    target = projects.resolve(folder) if (projects.base()/"identity.db").is_file() else None
     if not target:
         if native:
             os.execvp(args[0], args)
@@ -202,7 +264,7 @@ def main():
     if task.startswith("-"):
         raise ValueError("Start the task with a case number or description.")
     try:
-        ident, key = remember(journal, client, task)
+        ident, key = remember(journal, client, task, folder=folder)
     except ValueError as exc:
         if not native or ask:
             raise

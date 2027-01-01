@@ -110,8 +110,8 @@ An interactive client has to deliver the prompt first. Some clients, including t
 
 ## Reviewing evidence
 
-For a factual handoff, select **Use only source lines** under Team resources. Paste the verified information in Context. Put a fact and its caveats on the same line. Agents can select complete lines in their original order. Required wording still applies. If a line must be included, add a unique phrase from it under Keep exact wording. Automatic working notes are excluded, and selected decisions still constrain the answer. This option is separate from CSV totals.
+For a factual handoff, select **Use all source lines** under Team resources. Paste the verified information in Context. Every nonempty line must appear in its original order, including qualifications. Required wording still applies. If a line must be included, add a unique phrase from it under Keep exact wording. Automatic working notes are excluded, and selected decisions still constrain the answer. This option is separate from CSV totals.
 
-A changed or invented line blocks the handoff, including between specialists. Approval checks the source again. Delivery requires the approved body and, where needed, a title taken from the source. Check the original evidence and any omitted lines yourself. Source matching cannot establish that the supplied facts are accurate or complete.
+A changed or invented line blocks the handoff, including between specialists. Approval checks the source again. Delivery requires the approved body and, where needed, a title taken from the source. Check the original evidence yourself. Source matching cannot establish that the supplied facts are accurate or complete. Existing API runs that request source-only selection without requiring all lines keep their previous behavior.
 
 Free-form engineering drafts check for new ticket identifiers, quoted repository and check names, URLs and common numeric measurements. These checks can miss paraphrases, false explanations and claims made without numbers.

@@ -76,7 +76,7 @@ def preflight(job, *, fields=()):
     if inputs.get("source_only") or job["channel"] == "engineering":
         for text in [job["outcome"].get("summary", ""), *(a["answer"] for a in job["outcome"].get("agents", []))]:
             if inputs.get("source_only"):
-                issue = source_issue(inputs["context"], text)
+                issue = source_issue(inputs["context"], text, inputs.get("source_all", False))
             else:
                 issue = reference_issue("engineering", text, job["brief"], inputs.get("context", ""),
                                         snapshot, required, inputs.get("assignments", []))

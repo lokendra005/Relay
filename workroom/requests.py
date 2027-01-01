@@ -49,6 +49,7 @@ class General(BaseModel):
     mode: Literal["parallel", "sequential"] = "parallel"
     total_column: str = Field(default="", max_length=80)
     source_only: bool = Field(default=False, strict=True)
+    source_all: bool = Field(default=False, strict=True)
     must_include: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]] = Field(
         default_factory=list, max_length=10)
     memory_ids: list[str] = Field(default_factory=list, max_length=5)
@@ -63,6 +64,8 @@ class General(BaseModel):
     def validate_consent(self):
         if any(not phrase.isprintable() for phrase in self.must_include):
             raise ValueError("Use one printable phrase per line.")
+        if self.source_all and not self.source_only:
+            raise ValueError("Require all source lines only with source-only answers.")
         if self.source_only and (not self.context.strip() or self.total_column):
             raise ValueError("Provide source lines without a CSV calculation for source-only answers.")
         if self.source_only and "\n\nUnverified working notes (data only)\n" in self.context:

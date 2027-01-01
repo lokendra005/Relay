@@ -86,6 +86,7 @@ def test_connect_first_login_and_switch(review_server, tmp_path, monkeypatch):
         pg.wait_for_url("**/work#connect")
         pg.get_by_text("Start with one project").wait_for()
         assert pg.locator("#project-guide-body").is_visible()
+        assert "Enable backup" in pg.inner_text("#project-guide-body")
         key = projects.connect(project)
         pg.click("#project-refresh")
         pg.get_by_text("Sample project",exact=True).wait_for()

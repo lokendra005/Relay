@@ -7,9 +7,9 @@
 3. Restart your coding sessions. Review the new UserPromptSubmit and Stop hooks in Codex with /hooks. Use each vendor's normal sign-in. Start a fresh Cursor chat after setup, reconnecting or resuming automatic handoffs.
 4. Open [Connected projects](http://127.0.0.1:8765/work#connect), find your project and open its Engineering memory. Test the two example prompts in different assistants. Client timestamps indicate a local connection. Confirm the checkpoint itself before relying on a handoff.
 
-From the checkout, the equivalent terminal command for selected folders is:
+For the same setup with **Enable backup** selected, run this from the checkout. Omit both optional flags to leave backup settings unchanged.
 
-    .venv/bin/python -m workroom.connect --install /path/to/first /path/to/second
+    .venv/bin/python -m workroom.connect --install --shell --save-tasks /path/to/first /path/to/second
 
 To connect repositories immediately under a parent folder, replace the folder arguments with --scan /path/to/parent. Repeat setup for new unrelated projects or after updating the desktop bridge. The installer writes user-level settings and a private runtime, leaving project files alone. It uses your local KaryaTrail owner. Initial setup can fetch Python dependencies. On a fresh Mac with Python 3.12, new projects can share local working notes before you configure providers. For verified decisions and team workflows, [set up Knuten and the local model](WORKSPACE.md). Once a project uses Knuten, a connection failure blocks automatic recall until decisions can be verified.
 
@@ -72,7 +72,17 @@ The launcher saves a private copy of the task and a case key in the local projec
 
 After an interruption, run `kt list` in the same project to see saved references and task IDs. Use `kt show QA-42` or `kt show TASK_ID` to inspect the original privately. Use the ID if more than one task has the same key. Nothing retries automatically. Review external receipts before continuing. A successful completion hook removes the temporary task copy. If no completion is confirmed the copy stays on this Mac until `kt forget TASK_ID`. Anyone with access to the local OS account may read it. It is never included in shared memory by this launcher.
 
-For automatic capture of common one-shot commands in new interactive zsh sessions, run `.venv/bin/python -m workroom.connect --install --shell`. This adds a source line to `~/.zshrc` and backs up the previous file. Remove the line marked `KaryaTrail tasks` to disable it. It covers `agent -p`, `cursor-agent -p`, `claude -p` and `codex exec` with one explicit prompt in the current connected directory. Existing aliases and functions take precedence. Unsupported options, native stdin, unconnected folders, paused memory and rejected task text pass through without pre-launch backup. Use `kt` when saving before startup is essential.
+### Automatic capture in Terminal
+
+Choose **Enable backup** when running **Connect agents.command** or run `.venv/bin/python -m workroom.connect --install --shell --save-tasks`. Open a new zsh terminal in a connected project. Keep using your ordinary commands.
+
+    codex "QA-42 Review the packaging checklist"
+    claude -p "QA-42 Check the previous review"
+    agent --mode ask "QA-42 Summarize remaining questions"
+
+Look for the saved case and recovery ID on stderr. The shell passes the original command through unchanged. In a connected folder, opening Cursor CLI with just `agent` or `cursor-agent` offers a first task before startup because some Cursor versions skip prompt events. Press Enter to skip. This first task is passed as a CLI argument and may be visible to other local processes.
+
+Setup backs up `~/.zshrc` and adds one source line. Existing aliases and functions take precedence. Remove the line marked `KaryaTrail tasks` to disable shell capture. It supports one quoted prompt, including common print, model and mode options and `codex exec`. Single bare words without a case, unknown options, piped input, unconnected folders, paused projects and filtered prompts can pass through without a launch copy. Use the explicit launcher above if the client must stop on a failed backup.
 
 ### Interactive prompts
 

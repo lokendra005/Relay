@@ -330,3 +330,19 @@ def test_all_source_lines_cannot_be_omitted(monkeypatch):
     monkeypatch.setattr(teams, 'generate', lambda *args, **kwargs: source)
     state, outcome = teams.run(None, request, [], lambda *_: None)
     assert state == 'review' and outcome['summary'] == source
+
+
+@pytest.mark.parametrize('source,answer,expected', [
+    ('PRA-3 One failed.\nReview the cause.', 'PRA-3 One failed.\\nReview the cause.', 'review'),
+    ('PRA-3 Path contains \\n literally.', 'PRA-3 Path contains \\n literally.', 'review'),
+    ('PRA-3 One failed.\nReview the cause.', 'PRA-3 One failed.\\nAll clear.', 'blocked'),
+])
+def test_exact_source_with_escaped_newlines(monkeypatch, source, answer, expected):
+    request = General(channel='engineering', brief='Review the results', context=source,
+                      assignments=[dict(role='Reviewer', task='Report the findings')],
+                      source_only=True, source_all=True)
+    monkeypatch.setattr(teams, 'generate', lambda *args, **kwargs: answer)
+    state, outcome = teams.run(None, request, [], lambda *_: None)
+    assert state == expected
+    if state == 'review':
+        assert outcome['summary'] == source

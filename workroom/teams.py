@@ -135,7 +135,14 @@ def delegate(settings, assignments, packet, record, start=1, *, channel="general
             identity = {"agent": index, "provider": assignment.provider}
             record(assignment.role, assignment.task, {**identity, "state": "working"})
             began = monotonic()
-            answer = specialize(settings, assignment, packet)
+            def normalize(text):
+                if packet.get("source_all") and "\\n" in text and source_issue(packet["supplied"], text, True):
+                    candidate = text.replace("\\n", "\n")
+                    if not source_issue(packet["supplied"], candidate, True):
+                        return candidate
+                return text
+
+            answer = normalize(specialize(settings, assignment, packet))
             required = packet.get("required_text", [])
             missing = missing_text(answer, required)
             target = packet.get("sentence_count")
@@ -154,8 +161,8 @@ def delegate(settings, assignments, packet, record, start=1, *, channel="general
             if (missing or length or issue) and assignment.provider == "local" and not answer.upper().startswith("NEEDS INPUT"):
                 record("Knuten check", "Requested one local correction.", {
                     "specialist": index, "missing": missing, "length": length, "reference": issue, "original": answer})
-                answer = specialize(settings, assignment, packet | {"retry_missing": missing, "retry_length": length,
-                                                                   "draft": answer, "retry_reference": issue})
+                answer = normalize(specialize(settings, assignment, packet | {"retry_missing": missing, "retry_length": length,
+                                                                             "draft": answer, "retry_reference": issue}))
                 missing = missing_text(answer, required)
                 length = length_issue(answer, target)
                 issue = check_refs(answer)

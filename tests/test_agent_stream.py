@@ -89,3 +89,116 @@ else:
             assert not any(x['type']=='turn_complete' for x in remaining)
             assert proc.wait(timeout=10)!=0
             assert 'saved task remains available' in proc.stderr.read()
+
+
+@pytest.mark.parametrize('client', ['codex', 'cursor'])
+def test_partial_input_survives_kill_before_newline(client, tmp_path, monkeypatch):
+    import sqlite3
+    from workroom.journal import Journal
+    from workroom import recovery
+    monkeypatch.setenv('RELAY_CUTOVER_DIR', str(tmp_path))
+    monkeypatch.setenv('RELAY_HOME', str(tmp_path/'providers'))
+    folder = tmp_path/'project'
+    folder.mkdir()
+    login(TestClient(create_app(tmp_path), base_url='http://localhost'), tmp_path)
+    workspace = projects.connect(folder)
+    binary = tmp_path/'agent'
+    binary.write_text('#!'+sys.executable+'\nprint("12345678-1234-1234-1234-123456789abc")\n')
+    binary.chmod(0o700)
+    env = dict(os.environ, PATH=str(tmp_path)+os.pathsep+os.environ['PATH'], PYTHONPATH=str(Path(__file__).resolve().parents[1]))
+    p = subprocess.Popen([sys.executable, '-m', 'workroom.launch', 'stream', client, '--text'],
+                         cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    journal = Journal(tmp_path/'spaces'/workspace)
+    task = b'PRA-41 partial data \xe2\x82'
+    try:
+        p.stdin.write(task)
+        p.stdin.flush()
+        for _ in range(100):
+            with journal.db() as db:
+                row = db.execute('SELECT id,subject,task FROM task_starts').fetchone()
+            if row and row['task'] == task:
+                break
+            time.sleep(.05)
+        else:
+            pytest.fail('Partial task was not saved while the pipe remained open')
+        assert row['subject'] == 'PRA-41'
+    finally:
+        p.kill()
+        p.wait(timeout=10)
+    recovery.recover(journal, 'engineering')
+    with journal.db() as db:
+        saved, = db.execute('SELECT id,task,session FROM task_starts').fetchall()
+        assert saved['id'] == row['id'] and saved['task'] == task and saved['session'] is None
+        notes = db.execute('SELECT summary FROM handoffs').fetchall()
+        assert len(notes) == 1 and 'partial data' not in notes[0]['summary']
+
+
+def test_partial_next_turn_is_saved_while_agent_is_running(tmp_path, monkeypatch):
+    import signal
+    from workroom.journal import Journal
+    monkeypatch.setenv('RELAY_CUTOVER_DIR', str(tmp_path))
+    monkeypatch.setenv('RELAY_HOME', str(tmp_path/'providers'))
+    folder = tmp_path/'project'
+    folder.mkdir()
+    login(TestClient(create_app(tmp_path), base_url='http://localhost'), tmp_path)
+    workspace = projects.connect(folder)
+    binary = tmp_path/'codex'
+    binary.write_text('#!'+sys.executable+'\nimport sys,time\nsys.stdin.read()\ntime.sleep(30)\n')
+    binary.chmod(0o700)
+    env = dict(os.environ, PATH=str(tmp_path)+os.pathsep+os.environ['PATH'], PYTHONPATH=str(Path(__file__).resolve().parents[1]))
+    p = subprocess.Popen([sys.executable, '-m', 'workroom.launch', 'stream', 'codex', '--text'], cwd=folder,
+                         env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    journal = Journal(tmp_path/'spaces'/workspace)
+    try:
+        p.stdin.write(b'CASE-1 first\n')
+        p.stdin.flush()
+        assert select.select([p.stdout], [], [], 10)[0]
+        assert json.loads(p.stdout.readline())['type'] == 'saved'
+        p.stdin.write(b'CASE-2 unfinished')
+        p.stdin.flush()
+        for _ in range(120):
+            with journal.db() as db:
+                rows = db.execute('SELECT subject,task FROM task_starts').fetchall()
+            if any(r['subject']=='CASE-2' and r['task']==b'CASE-2 unfinished' for r in rows):
+                break
+            time.sleep(.05)
+        else:
+            pytest.fail('The queued partial task was not saved')
+    finally:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait(timeout=10)
+
+
+def test_partial_stage_is_removed_when_sensitive_text_is_detected(tmp_path, monkeypatch):
+    from workroom.journal import Journal
+    monkeypatch.setenv('RELAY_CUTOVER_DIR', str(tmp_path))
+    monkeypatch.setenv('RELAY_HOME', str(tmp_path/'providers'))
+    folder = tmp_path/'project'
+    folder.mkdir()
+    login(TestClient(create_app(tmp_path), base_url='http://localhost'), tmp_path)
+    workspace = projects.connect(folder)
+    env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1]))
+    p = subprocess.Popen([sys.executable, '-m', 'workroom.launch', 'stream', 'codex', '--text'], cwd=folder,
+                         env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    journal = Journal(tmp_path/'spaces'/workspace)
+    try:
+        p.stdin.write(b'PRA-9 example ')
+        p.stdin.flush()
+        for _ in range(100):
+            with journal.db() as db:
+                if db.execute('SELECT 1 FROM task_starts').fetchone():
+                    break
+            time.sleep(.05)
+        else:
+            pytest.fail('Partial task was not saved')
+        p.stdin.write(b'password: private\n')
+        p.stdin.flush()
+        assert p.wait(timeout=10) != 0
+        assert b'private' not in p.stderr.read()
+        with journal.db() as db:
+            assert not db.execute('SELECT 1 FROM task_starts').fetchone()
+            assert not db.execute('SELECT 1 FROM pending_turns').fetchone()
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait(timeout=10)

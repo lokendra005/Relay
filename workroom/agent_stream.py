@@ -1,12 +1,74 @@
 """Run newline-delimited user messages in one resumable native agent session."""
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
+from uuid import uuid4
 
-from . import projects, recovery
-from .journal import Journal
+from . import automatic, projects, recovery
+from .journal import Journal, now
 from .launch import remember
+
+
+def plain_lines(journal, client, source):
+    """Persist every received chunk before waiting for more input or starting a turn."""
+    def save(item):
+        data = bytes(item[1])
+        if automatic.SENSITIVE.search(data.decode("utf-8", "ignore")):
+            with journal.db() as db:
+                db.execute("DELETE FROM task_starts WHERE id=?", (item[0],))
+                db.execute("DELETE FROM pending_turns WHERE channel='engineering' AND source=? AND session=? AND pid=?",
+                           (client, "launch:"+item[0], os.getpid()))
+            raise ValueError("Remove sensitive text or fenced code before saving a task.")
+        with journal.db() as db:
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("BEGIN IMMEDIATE")
+            if not automatic.enabled(db, "engineering"):
+                raise ValueError("Automatic handoffs are paused.")
+            ident = item[0]
+            found = {m.upper() for m in automatic.CASE.findall(data.decode("utf-8", "ignore"))}
+            key = next(iter(found)) if len(found) == 1 else "KT-"+str(int(ident[:10], 16)).zfill(12)
+            db.execute("INSERT OR REPLACE INTO task_starts VALUES(?,?,?,?,?,?,?)",
+                       (ident, "engineering", client, key, data, now(), "launch:"+ident))
+            db.execute("INSERT OR REPLACE INTO pending_turns VALUES(?,?,?,?,?,?,?,?)",
+                       ("engineering", client, "launch:"+ident, "", key, os.getcwd(), os.getpid(), ""))
+
+    ready = queue.Queue()
+
+    def receive():
+        tail = None
+        try:
+            while raw := os.read(source.fileno(), 65536):
+                for part in raw.splitlines(keepends=True):
+                    if tail is None:
+                        tail = [uuid4().hex, bytearray()]
+                    tail[1].extend(part)
+                    save(tail)
+                    if part.endswith(b"\n"):
+                        ready.put(tail[0])
+                        tail = None
+            if tail:
+                ready.put(tail[0])
+        except Exception as error:
+            ready.put(error)
+        finally:
+            ready.put(None)
+
+    threading.Thread(target=receive, daemon=True).start()
+    while True:
+        item = ready.get()
+        if item is None:
+            return
+        if isinstance(item, Exception):
+            raise item
+        with journal.db() as db:
+            row = db.execute("SELECT task FROM task_starts WHERE id=? AND session=?",
+                             (item, "launch:"+item)).fetchone()
+        if not row:
+            raise ValueError("The partial task was removed. Start it again.")
+        yield item, row["task"].decode("utf-8")
 
 
 def run(client, stdin=sys.stdin, stdout=sys.stdout, *, plain=False):
@@ -22,7 +84,8 @@ def run(client, stdin=sys.stdin, stdout=sys.stdout, *, plain=False):
         session = subprocess.check_output(["agent", "create-chat"], text=True, stdin=subprocess.DEVNULL).strip()
         if not recovery.IDENTIFIER.fullmatch(session):
             raise ValueError("Cursor did not return a valid chat ID.")
-    for line in stdin:
+    lines = plain_lines(journal, client, stdin.buffer) if plain else ((None, line) for line in stdin)
+    for stage, line in lines:
         if plain:
             task = line.removesuffix("\n").removesuffix("\r")
             if not task.strip():
@@ -44,7 +107,7 @@ def run(client, stdin=sys.stdin, stdout=sys.stdout, *, plain=False):
         process = subprocess.Popen([sys.executable, "-I", "-c", wrapper, *command],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         try:
-            ident, key = remember(journal, client, task, pid=process.pid)
+            ident, key = remember(journal, client, task, pid=process.pid, stage=stage)
             print(json.dumps({"type": "saved", "case": key, "id": ident}), file=stdout, flush=True)
             process.stdin.write((ident+"\n").encode()+task.encode("utf-8"))
             process.stdin.close()

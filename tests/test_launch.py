@@ -251,3 +251,11 @@ def test_case_saved_to_selected_directory(tmp_path):
     for command in (["codex", "exec", "-C", str(folder)], ["codex", "exec", "-C"+str(folder)],
                     ["agent", "-p", "--workspace="+str(folder)]):
         assert launch.native_task(command + ["QA-11 verify"]).folder == folder.resolve()
+
+
+def test_missing_partial_stage_cannot_start_task(project):
+    with pytest.raises(ValueError, match='partial task was removed'):
+        launch.remember(project, 'codex', 'QA-3 review', stage='a'*32)
+    with project.db() as db:
+        assert not db.execute('SELECT 1 FROM task_starts').fetchone()
+        assert not db.execute('SELECT 1 FROM pending_turns').fetchone()

@@ -113,10 +113,9 @@ def shell(home):
     entry = shlex.quote(str(home/".local/bin/kt"))
     code = []
     for client in ("agent", "cursor-agent", "claude", "codex"):
-        prefix = "exec" if client == "codex" else "(-p|--print)"
         code.append(f"""if (( ! $+functions[{client}] && ! $+aliases[{client}] )); then
   function {client} {{
-    if [[ $# -ge 2 && $1 == {prefix} && -x {entry} ]]; then
+    if [[ -x {entry} ]]; then
       {entry} --native {client} "$@"
     else
       command {client} "$@"
@@ -184,7 +183,7 @@ def main():
     parser.add_argument("folders", nargs="*", type=Path)
     parser.add_argument("--scan", action="append", type=Path, default=[], help="Connect immediate child repositories")
     parser.add_argument("--install", action="store_true", help="Install desktop hooks and MCP clients")
-    parser.add_argument("--shell", action="store_true", help="Save one-shot zsh tasks before CLI startup")
+    parser.add_argument("--shell", action="store_true", help="Save supported interactive and one-shot zsh tasks before CLI startup")
     parser.add_argument("--save-tasks", action=argparse.BooleanOptionalAction, default=None,
                         help="Back up eligible interactive prompts privately at the submit hook")
     args = parser.parse_args()

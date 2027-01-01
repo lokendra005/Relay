@@ -105,23 +105,49 @@ def manage(journal, command, args):
             raise ValueError("Use the complete task ID from kt list.")
 
 
-def supported(args):
-    """Only a single explicit task in the current folder. Never parse auth flags or stdin."""
-    if len(args) < 3 or args[-1].startswith("-"):
-        return False
-    if args[1] not in (("exec",) if args[0] == "codex" else ("-p", "--print")):
-        return False
-    flags = iter(args[2:-1])
-    for flag in flags:
-        if flag in ("--ephemeral", "--json", "--no-session-persistence"):
+def native_task(args):
+    """Extract one explicit prompt without changing the client's arguments."""
+    client, *rest = args
+    codex = client == "codex"
+    cursor = client in ("agent", "cursor-agent")
+    batch = False
+    task = None
+    tokens = iter(rest)
+    for token in tokens:
+        if token == "--":
+            if task is not None:
+                return
+            task = next(tokens, None)
+            if next(tokens, None) is not None:
+                return
+            break
+        if codex and token in ("exec", "e") and task is None and not batch:
+            batch = True
+        elif not codex and token in ("-p", "--print"):
+            batch = True
+        elif (codex and token in ("--ephemeral", "--json", "--no-alt-screen")) or (
+                cursor and token == "--plan") or (client == "claude" and token == "--no-session-persistence"):
             continue
-        if flag == "--":
-            return next(flags, None) is None
-        if flag not in ("--mode", "--model", "-m", "--sandbox", "--output-format", "--tools", "--resume"):
-            return False
-        if next(flags, None) is None:
-            return False
-    return True
+        elif token == "--resume" and not codex:
+            if not recovery.IDENTIFIER.fullmatch(next(tokens, "")):
+                return
+        elif token.startswith("-"):
+            flag, equals, _ = token.partition("=")
+            # Never infer a task from an auth flag, a different workspace or an unknown option.
+            if flag not in ("--model", "-m", "--sandbox", "--mode", "--output-format", "--tools"):
+                return
+            if not equals and next(tokens, None) is None:
+                return
+        elif task is None:
+            task = token
+        else:
+            return
+    if not task or task.startswith("-"):
+        return
+    # A single bare word can be a management command (login, update, mcp, ...).
+    if not batch and not automatic.CASE.search(task) and len(task.split()) < 2:
+        return
+    return task
 
 
 def main():
@@ -141,7 +167,9 @@ def main():
         raise ValueError(USAGE)
     if native and args[0] not in ("agent", "cursor-agent", "claude", "codex"):
         raise ValueError(USAGE)
-    if native and not supported(args):
+    prompt = native_task(args) if native else None
+    ask = native and client == "cursor" and not rest and sys.stdin.isatty() and sys.stderr.isatty()
+    if native and not prompt and not ask:
         os.execvp(args[0], args)
     target = projects.resolve(Path.cwd()) if (projects.base()/"identity.db").is_file() else None
     if not target:
@@ -156,13 +184,27 @@ def main():
         return manage(journal, client, rest)
     if not native and len(rest) != 1:
         raise ValueError(USAGE)
-    task = rest[-1] if native or rest[0] != "-" else sys.stdin.read(32001)
+    if ask:
+        with journal.db() as db:
+            enabled = automatic.enabled(db, CHANNEL)
+        if not enabled or not (projects.base()/"desktop/save-tasks").is_file():
+            os.execvp(args[0], args)
+        print("First Cursor task (saved locally and passed as an argument, Enter to skip): ",
+              end="", file=sys.stderr, flush=True)
+        prompt = sys.stdin.readline(32002).rstrip("\n")
+        if not prompt.strip():
+            os.execvp(args[0], args)
+        args.extend(["--", prompt])
+    if native:
+        task = prompt
+    else:
+        task = rest[0] if rest[0] != "-" else sys.stdin.read(32001)
     if task.startswith("-"):
         raise ValueError("Start the task with a case number or description.")
     try:
         ident, key = remember(journal, client, task)
     except ValueError as exc:
-        if not native:
+        if not native or ask:
             raise
         print(f"KaryaTrail skipped task backup. {exc}", file=sys.stderr)
         os.execvp(args[0], args)

@@ -72,7 +72,17 @@ The launcher saves a private copy of the task and a case key in the local projec
 
 After an interruption, run `kt list` in the same project to see saved references and task IDs. Use `kt show QA-42` or `kt show TASK_ID` to inspect the original privately. Use the ID if more than one task has the same key. Nothing retries automatically. Review external receipts before continuing. A successful completion hook removes the temporary task copy. If no completion is confirmed the copy stays on this Mac until `kt forget TASK_ID`. Anyone with access to the local OS account may read it. It is never included in shared memory by this launcher.
 
-For automatic capture of common one-shot commands in new interactive zsh sessions, run `.venv/bin/python -m workroom.connect --install --shell`. This adds a source line to `~/.zshrc` and backs up the previous file. Remove the line marked `KaryaTrail tasks` to disable it. It covers `agent -p`, `cursor-agent -p`, `claude -p` and `codex exec` with one explicit prompt in the current connected directory. Existing aliases and functions take precedence. Unsupported options, native stdin, unconnected folders, paused memory and rejected task text pass through without pre-launch backup. Use `kt` when saving before startup is essential.
+### Automatic capture in Terminal
+
+Choose **Enable backup** when running **Connect agents.command** or run `.venv/bin/python -m workroom.connect --install --shell --save-tasks`. Open a new zsh terminal in a connected project. Keep using your ordinary commands.
+
+    codex "QA-42 Review the packaging checklist"
+    claude -p "QA-42 Check the previous review"
+    agent --mode ask "QA-42 Summarize remaining questions"
+
+Look for the saved case and recovery ID on stderr. The shell passes the original command through unchanged. In a connected folder, opening Cursor CLI with just `agent` or `cursor-agent` offers a first task before startup because some Cursor versions skip prompt events. Press Enter to skip. This first task is passed as a CLI argument and may be visible to other local processes.
+
+Setup backs up `~/.zshrc` and adds one source line. Existing aliases and functions take precedence. Remove the line marked `KaryaTrail tasks` to disable shell capture. It supports one quoted prompt, including common print, model and mode options and `codex exec`. Single bare words without a case, unknown options, piped input, unconnected folders, paused projects and filtered prompts can pass through without a launch copy. Use the explicit launcher above if the client must stop on a failed backup.
 
 ### Interactive prompts
 

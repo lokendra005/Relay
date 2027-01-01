@@ -86,12 +86,22 @@ def test_sensitive_paused_and_duplicate_cases(project, capsys):
 
 def test_shell_installer_and_native_options(tmp_path, monkeypatch):
     monkeypatch.setenv("RELAY_CUTOVER_DIR", str(tmp_path/"data"))
-    assert launch.supported(["agent","-p","--mode","ask","task"])
-    assert launch.supported(["codex","exec","--sandbox","read-only","task"])
-    assert launch.supported(["claude","-p","--tools","","--","task"])
-    for args in [["codex","login","value"],["agent","-p","--api-key","value"],
+    assert launch.native_task(["agent","-p","--mode","ask","task"])
+    assert launch.native_task(["codex","exec","--sandbox","read-only","task"])
+    assert launch.native_task(["claude","-p","--tools","","--","task"])
+    for command in [
+        ["codex"], ["claude"], ["agent"], ["cursor-agent", "--mode=ask"],
+        ["codex", "--model", "example", "exec"], ["claude", "--model", "example", "-p"],
+        ["agent", "--mode", "ask", "--print"], ["codex", "e", "--json"]
+    ]:
+        assert launch.native_task(command+["QA-99 review this"])=="QA-99 review this"
+    assert launch.native_task(["agent","review the plan","--mode","ask"])=="review the plan"
+    for args in [["codex","login"], ["claude","auth","login"], ["agent","status"],
+                 ["agent","--workspace","path","my task"], ["claude","--model","my model"],
+                 ["codex","exec","--","more","words"], ["claude","-p","--tools","text"],
+                 ["codex","login","value"],["agent","-p","--api-key","value"],
                  ["codex","exec","--cd","other","task"],["claude","-p","-"]]:
-        assert not launch.supported(args)
+        assert not launch.native_task(args)
     path=tmp_path/".zshrc"
     path.write_text("# existing\n")
     connect.shell(tmp_path)
@@ -155,3 +165,52 @@ def test_cursor_end_without_verified_answer_keeps_task(project, tmp_path, monkey
         assert tuple(row) == ("QA-91 private task", None)
         note, = db.execute("SELECT title,summary FROM handoffs").fetchall()
         assert note[0] == key+" · Interrupted" and "private task" not in note[1]
+
+
+def test_cursor_start_receives_only_matching_case_memory(project, tmp_path, monkeypatch, capsys):
+    with project.db() as db:
+        automatic.capture(db, "engineering", "claude", "approved checklist", brief="QA-234")
+        automatic.capture(db, "engineering", "codex", "wrong checklist", brief="QA-235")
+    ident, _ = launch.remember(project, "cursor", "QA-234 private task")
+    monkeypatch.setenv("KARYATRAIL_LAUNCH_ID", ident)
+    monkeypatch.setattr(recovery, "parent", os.getpid)
+    automatic.hook(tmp_path, "engineering", "cursor", tmp_path, dict(
+        hook_event_name="sessionStart", session_id=str(uuid4()), workspace_roots=[str(tmp_path)]))
+    payload = json.loads(capsys.readouterr().out)["additional_context"]
+    assert "approved checklist" in payload
+    assert "wrong checklist" not in payload and "private task" not in payload
+
+
+@pytest.mark.parametrize("line", ["QA-96 review the queue", ""])
+def test_cursor_first_task_in_connected_terminal(tmp_path, monkeypatch, line):
+    import io
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RELAY_CUTOVER_DIR", str(tmp_path))
+    (tmp_path/"identity.db").touch()
+    (tmp_path/"desktop").mkdir()
+    (tmp_path/"desktop/save-tasks").touch()
+    (tmp_path/"spaces"/"test").mkdir(parents=True)
+    journal = Journal(tmp_path/"spaces"/"test")
+    with journal.db() as db:
+        db.execute("INSERT INTO auto_memory VALUES('engineering')")
+    monkeypatch.setattr(launch.projects, "resolve", lambda _: (tmp_path, "test"))
+    monkeypatch.setattr(sys, "argv", ["kt", "--native", "agent"])
+    stdin = io.StringIO(line+"\n")
+    monkeypatch.setattr(stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys, "stdin", stdin)
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+    monkeypatch.setenv("KARYATRAIL_LAUNCH_ID", "")
+
+    def execute(binary, args):
+        assert binary == "agent"
+        assert args == (["agent", "--", line] if line else ["agent"])
+        with journal.db() as db:
+            tasks = [row[0] for row in db.execute("SELECT task FROM task_starts")]
+            assert tasks == ([line] if line else [])
+        raise SystemExit(0)
+
+    monkeypatch.setattr(os, "execvp", execute)
+    with pytest.raises(SystemExit) as exit:
+        launch.main()
+    assert exit.value.code == 0

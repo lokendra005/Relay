@@ -40,11 +40,14 @@ sys.stdout.buffer.write(sys.stdin.buffer.read())
 """
     first = "OPS-1 " + "text " * 31000
     data = (frame(first)+b'{"type":"control_request"}\r\n'+frame("OPS-8 password: example")+
-            frame([dict(type="tool_result",content="not a prompt")])+frame("OPS-2 task").rstrip())
+            frame([dict(type="tool_result",content="not a prompt")])+
+            frame([dict(type="text", text="private mixed input"), dict(type="image")])+frame("OPS-2 task").rstrip())
     env = dict(os.environ, PYTHONPATH=str(Path(launch.__file__).resolve().parents[1]))
     proc = subprocess.run([sys.executable,"-c",code,space],cwd=folder,env=env,input=data,
                           stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=10,check=True)
     assert proc.stdout == data and b"password" not in proc.stderr
+    assert proc.stderr.count(b"could not back up this user message") == 1
+    assert b"private mixed input" not in proc.stderr
     recovery.recover(j, "engineering")
     with j.db() as db:
         assert [r[0] for r in db.execute("SELECT task FROM task_starts ORDER BY rowid")] == [first,"OPS-2 task"]

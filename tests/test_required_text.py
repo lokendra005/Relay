@@ -315,3 +315,18 @@ def test_source_only_excludes_unverified_notes_and_combines_verbatim(monkeypatch
     monkeypatch.setattr(teams, "generate", lambda _,i,e,t: "5 jobs passed." if e["assignment"]["role"]=="Build" else "4 jobs failed.")
     state, outcome = teams.run(None, request, [], lambda *_: None)
     assert state == "review" and outcome["summary"] == request.context
+
+
+def test_all_source_lines_cannot_be_omitted(monkeypatch):
+    from workroom import teams
+    from workroom.requests import General
+    source = 'PRA-6 27 runs succeeded.\nOne run failed.\nThe failed run has not been investigated.'
+    request = General(channel='engineering', brief='Review the results', context=source,
+                      assignments=[dict(role='Reviewer', task='Report the findings')],
+                      source_only=True, source_all=True)
+    monkeypatch.setattr(teams, 'generate', lambda *args, **kwargs: 'PRA-6 27 runs succeeded.\nOne run failed.')
+    state, outcome = teams.run(None, request, [], lambda *_: None)
+    assert state == 'blocked' and 'every complete context line' in str(outcome['missing'])
+    monkeypatch.setattr(teams, 'generate', lambda *args, **kwargs: source)
+    state, outcome = teams.run(None, request, [], lambda *_: None)
+    assert state == 'review' and outcome['summary'] == source

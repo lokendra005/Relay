@@ -126,10 +126,13 @@ _METRIC = re.compile(
     r"(?:jobs?|runs?|checks?|deployments?|workflows?|reviews?|tests?|PRs?|files?))\b)", re.I)
 
 
-def source_issue(context, answer):
+def source_issue(context, answer, require_all=False):
     """Allow exact, complete lines in source order. No generated connective prose."""
-    original = iter(line.strip() for line in context.splitlines() if line.strip())
+    source = [line.strip() for line in context.splitlines() if line.strip()]
+    original = iter(source)
     lines = [line.strip() for line in answer.splitlines() if line.strip()]
+    if require_all and lines != source:
+        return "Include every complete context line in its original order, without additions."
     if not lines or any(line not in original for line in lines):
         return "Copy only complete context lines in their original order, without labels or additions."
 

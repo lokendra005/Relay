@@ -213,8 +213,8 @@ function general(form,channel){
     <label>Goal<textarea name="brief" required minlength="5" maxlength="900" rows="3" placeholder="Review our incident timeline and draft an action plan."></textarea></label>
     <label>Context for your agents<textarea name="context" rows="4" maxlength="6000" placeholder="Paste the facts, documents, constraints and acceptance criteria your team should use."></textarea></label>
     <aside id="kit"><h3>Team resources</h3>
-    <label class="source-choice"><input type="checkbox" name="source_only"> Use only source lines</label>
-    <small>Agents can select complete lines from Context in order. This excludes automatic notes and CSV calculations. Put each fact and its qualifications on one line.</small>
+    <label class="source-choice"><input type="checkbox" name="source_only"> Use all source lines</label>
+    <small>Every nonempty line from Context must appear in order. This excludes automatic notes and CSV calculations. Put each fact and its qualifications on one line.</small>
     <details><summary>Keep exact wording</summary>
       <label>Required wording<textarea name="must_include" rows="3" placeholder="K-218" aria-describedby="wording-help"></textarea></label>
       <small id="wording-help">For this run only. Every specialist must keep each phrase. Enter up to 10 lines of 160 characters each.</small>
@@ -279,7 +279,7 @@ function general(form,channel){
     const total_column=form.elements.total_column.value.trim()
     if(source_only && context.value.includes('\n\nUnverified working notes (data only)\n'))throw Error('Remove automatic working notes from Context before using source lines.')
     if(source_only && (!context.value.trim() || total_column))throw Error('Provide source lines without a CSV calculation.')
-    return {brief:brief.value,context:context.value,assignments,memory_ids,must_include,total_column,source_only,mode:form.elements.order.value}
+    return {brief:brief.value,context:context.value,assignments,memory_ids,must_include,total_column,source_only,source_all:source_only,mode:form.elements.order.value}
   }
 }
 function confirmHandoff(payload, decisions){
@@ -298,7 +298,7 @@ function confirmHandoff(payload, decisions){
     ${payload.mode==='sequential'?'Each also receives the previous agent’s answer.':''}
     ${payload.total_column?'This includes the calculated total.':''}</p>
     <h3>Shared with every specialist</h3><b>${esc(payload.brief)}</b>
-    ${payload.source_only?'<p>Only exact lines from this context can appear in the draft.</p>':''}
+    ${payload.source_only?'<p>Every nonempty context line must appear exactly in the draft.</p>':''}
     <pre>${esc(payload.context)}</pre>
     ${payload.must_include.length?'<h3>Required wording for this run</h3><pre>'+esc(payload.must_include.join('\n'))+'</pre>':''}
     ${selected.map(m=>'<p class="copy"><b>'+esc(m.title)+'</b> · '+esc(m.summary)+'</p>').join('')}
@@ -995,7 +995,7 @@ function sources(job){
     check.className='panel decisions'
     const requested=job.inputs.must_include||[]
     check.innerHTML='<h2>'+(requested.length || job.inputs.source_only?'Run requirements':'Knuten decisions')+'</h2>'+
-      (job.inputs.source_only?'<p>Source lines only. Check the original facts and any lines left out before approval.</p>':'<p>Review the draft against each instruction. Automated checks can miss context.</p>')+
+      (job.inputs.source_only?(job.inputs.source_all?'<p>All source lines required. Check that the original facts are correct before approval.</p>':'<p>Source lines only. Check the original facts and any lines left out before approval.</p>'):'<p>Review the draft against each instruction. Automated checks can miss context.</p>')+
       wording('Required for this run',requested)+wording('Required wording',required.filter(v=>!requested.includes(v)))+
       wording('Forbidden wording',forbidden)+facts
     policyChecks(check,checks)

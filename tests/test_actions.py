@@ -609,3 +609,18 @@ def test_source_only_blocks_changes_before_delivery(tmp_path, actor, provider):
     assert guarded.post(url,json=payload|{"title":"All clear"}).status_code==409
     assert guarded.post(url,json=payload).is_success
     assert not provider.writes
+
+
+def test_all_source_lines_are_rechecked_before_delivery(tmp_path, actor, provider):
+    from workroom.routes import preflight
+    store = Journal(tmp_path)
+    source = 'Build status\n4 jobs failed.\nThe cause is still unknown.'
+    key = store.create('engineering', 'Review the build', {'source_only': True, 'source_all': True, 'context': source})
+    store.start(key)
+    shortened = 'Build status\n4 jobs failed.'
+    store.finish(key, 'review', {'summary': shortened, 'agents': [{'answer': shortened}]})
+    store.decide(key, True, 'Owner', 'Reviewed.')
+    guarded = client(tmp_path, actor, preflight)
+    response = guarded.post(API + '/jobs/' + key, json=ISSUE | {'title': 'Build status', 'body': shortened})
+    assert response.status_code == 409
+    assert not provider.writes

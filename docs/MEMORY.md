@@ -82,7 +82,19 @@ Choose **Enable backup** when running **Connect agents.command** or run `.venv/b
 
 Look for the saved case and recovery ID on stderr. The shell passes the original command through unchanged. In a connected folder, opening Cursor CLI with just `agent` or `cursor-agent` offers a first task before startup because some Cursor versions skip prompt events. Press Enter to skip. This first task is passed as a CLI argument and may be visible to other local processes.
 
-Setup backs up `~/.zshrc` and adds one source line. Existing aliases and functions take precedence. Remove the line marked `KaryaTrail tasks` to disable shell capture. It supports a single positional prompt, including print, model, permission, output, and tool options. Codex `-C` or `--cd` and Cursor `--workspace` select the connected destination folder. Option values never become the task. For unfamiliar options use `--option=value` or put `--` before the prompt when supported by the client. Single bare words without a case, ambiguous options, worktree creation, piped input, unconnected folders, paused projects and filtered prompts can pass through without a launch copy. Use the explicit launcher above if the client must stop on a failed backup.
+Setup backs up `~/.zshrc` and adds one source line. Existing aliases and functions take precedence. Remove the line marked `KaryaTrail tasks` to disable shell capture. It supports a single positional prompt, including print, model, permission, output, and tool options. Codex `-C` or `--cd` and Cursor `--workspace` select the connected destination folder. Option values never become the task. For unfamiliar options use `--option=value` or put `--` before the prompt when supported by the client. Single bare words without a case, ambiguous options, worktree creation, unconnected folders, paused projects and filtered prompts can pass through without a launch copy. Use the explicit launcher above if the client must stop on a failed backup.
+
+### Pipes and redirected files
+
+In a new interactive zsh terminal, pipe a plain-text task directly into the client.
+
+    printf '%s\n' 'QA-42 Check the release notes' | codex exec -
+    claude -p < task.txt
+    cat task.txt | agent --mode ask -p
+
+KaryaTrail reads UTF-8 in batch mode only. The client receives the original stdin bytes. An explicit prompt and piped data are saved together under one case. The combined text must pass the usual privacy and 32,000-character checks. The pipe has two seconds to close. Longer streams, binary input and structured input protocols such as Claude stream-json continue without a pre-launch copy. Native submission hooks can still save eligible text. Do not pipe secrets through an agent.
+
+In a noninteractive zsh script, source `~/.relay-cutover/desktop/tasks.zsh` first to use these same functions. Direct calls to an executable path bypass shell capture.
 
 ### Interactive prompts
 

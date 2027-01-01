@@ -118,6 +118,8 @@ def recover(journal, channel):
                               (row["rowid"], row["session"], row["turn"], row["pid"])).rowcount:
                 continue
             key, source = row["subject"], row["source"]
+            db.execute("UPDATE task_starts SET session=NULL WHERE channel=? AND source=? AND session=?",
+                       (channel, source, row["session"]))
             if expired:
                 db.execute("DELETE FROM cursor_sessions WHERE channel=? AND session=?", (channel, row["session"]))
                 continue

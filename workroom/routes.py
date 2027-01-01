@@ -173,6 +173,7 @@ def routes(root):
     def configure(channel: TeamChannel, enabled: bool = Body(embed=True, strict=True), actor=Depends(owner)):
         with db.db() as conn:
             if not enabled:
+                conn.execute("UPDATE task_starts SET session=NULL WHERE channel=?", (channel,))
                 conn.execute("DELETE FROM pending_turns WHERE channel=?", (channel,))
                 conn.execute("DELETE FROM cursor_sessions WHERE channel=?", (channel,))
                 conn.execute("DELETE FROM active_cases WHERE channel=?", (channel,))

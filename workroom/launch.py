@@ -17,7 +17,7 @@ kt forget TASK_ID"""
 CHANNEL = "engineering"
 
 
-def remember(journal, source, task):
+def reference(task):
     if not task.strip() or len(task) > 32000 or any(not c.isprintable() and c not in "\n\t\r" for c in task):
         raise ValueError("Use a nonempty text task up to 32,000 characters.")
     if automatic.SENSITIVE.search(task):
@@ -25,7 +25,11 @@ def remember(journal, source, task):
     keys = {k.upper() for k in automatic.CASE.findall(task)}
     if len(keys) > 1:
         raise ValueError("Give each case a separate task.")
-    key = next(iter(keys)) if keys else f"KT-{secrets.randbelow(10**12):012d}"
+    return next(iter(keys)) if keys else f"KT-{secrets.randbelow(10**12):012d}"
+
+
+def remember(journal, source, task):
+    key = reference(task)
     ident = uuid4().hex
     session = "launch:" + ident
     with journal.db() as db:
@@ -40,7 +44,7 @@ def remember(journal, source, task):
     return ident, key
 
 
-def bind(db, channel, source, session, kind):
+def bind(db, channel, source, session):
     """Move the pre-launch marker to the native turn in the hook's transaction."""
     ident = os.getenv("KARYATRAIL_LAUNCH_ID")
     if not ident or not session:
@@ -56,9 +60,24 @@ def bind(db, channel, source, session, kind):
         db.execute("UPDATE task_starts SET session=? WHERE id=?", (session, ident))
     elif row["session"] != session:
         return
-    if kind in ("Stop", "afterAgentResponse"):
-        db.execute("DELETE FROM task_starts WHERE id=?", (ident,))
     return row["subject"]
+
+
+def on_submit(db, params, task, key):
+    """Retain one private task per submitted turn, even in an interactive client."""
+    if not recovery.IDENTIFIER.fullmatch(params[2]):
+        return key
+    # Preserve any older draft that never got a completion signal.
+    db.execute("UPDATE task_starts SET session=NULL WHERE channel=? AND source=? AND session=?", params)
+    try:
+        generated = reference(task)
+    except ValueError:
+        return key
+    if key == "Project":
+        key = generated
+    db.execute("INSERT INTO task_starts VALUES(?,?,?,?,?,?,?)",
+               (uuid4().hex, params[0], params[1], key, task, now(), params[2]))
+    return key
 
 
 def manage(journal, command, args):

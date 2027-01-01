@@ -49,6 +49,7 @@ def repository(folder):
 
 def forget_sessions(root, workspace):
     with Journal(root / "spaces" / workspace).db() as journal:
+        journal.execute("UPDATE task_starts SET session=NULL")
         journal.execute("DELETE FROM pending_turns")
         journal.execute("DELETE FROM cursor_sessions")
         journal.execute("DELETE FROM active_cases")
@@ -137,7 +138,8 @@ def dispatch(client, mode):
         db.execute("INSERT OR REPLACE INTO project_clients VALUES(?,?,?)", (workspace, client, now()))
     if event is not None:
         from .automatic import hook
-        return hook(root, "engineering", client, cwd, event)
+        return hook(root, "engineering", client, cwd, event,
+                    save_tasks=(base()/"desktop/save-tasks").is_file())
     from .memory_mcp import server
     def still_connected():
         binding = resolve(cwd)

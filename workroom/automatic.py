@@ -110,7 +110,7 @@ def recall(journal, channel, prompt, settings=None, *, team=False):
     return dict(enabled=True, local_notes=local, topic=key, notes=notes, decisions=rules, more=len(rows) > len(notes))
 
 
-def hook(root, channel, source, project, event=None):
+def hook(root, channel, source, project, event=None, *, save_tasks=False):
     if event is None:
         event = json.load(sys.stdin.buffer)
     kind = event.get("hook_event_name")
@@ -133,23 +133,30 @@ def hook(root, channel, source, project, event=None):
             db.execute("DELETE FROM active_cases WHERE updated<?", (stamp - 86400,))
             params = (channel, source, session)
             previous = db.execute("SELECT subject FROM active_cases WHERE channel=? AND client=? AND session=?", params).fetchone()
-            from .launch import bind
-            launched = bind(db, channel, source, session, kind)
+            from .launch import bind, on_submit
+            launched = bind(db, channel, source, session)
             key = launched or (previous[0] if previous else "")
             if source == "cursor":
                 from .cursor_cli import checkpoint
                 checkpoint(db, channel, project, session, event, stamp, key)
-                if launched and kind == "sessionEnd" and event.get("final_status") == "completed":
+                if kind == "sessionEnd" and event.get("final_status") == "completed" and db.execute(
+                        "SELECT 1 FROM cursor_sessions WHERE channel=? AND session=? AND position>0",
+                        (channel, session)).fetchone():
                     db.execute("DELETE FROM task_starts WHERE channel=? AND source=? AND session=?", params)
             if kind in ("UserPromptSubmit", "beforeSubmitPrompt"):
                 requested = topic(event.get("prompt", ""))
                 if requested != "Project" or not key:
                     key = requested
+                if save_tasks and not launched:
+                    key = on_submit(db, params, event.get("prompt", ""), key)
                 db.execute("INSERT OR REPLACE INTO active_cases VALUES(?,?,?,?,?)", (*params, key, stamp))
             recovery.track(db, channel, source, session, project, event, key)
             if response:
-                capture(db, channel, source, event.get("text" if source == "cursor" else "last_assistant_message"),
-                        brief=key if key != "Project" else "")
+                answer = event.get("text" if source == "cursor" else "last_assistant_message")
+                capture(db, channel, source, answer, brief=key if key != "Project" else "")
+                if isinstance(answer, str) and answer.strip() and not db.execute(
+                        "SELECT 1 FROM pending_turns WHERE channel=? AND source=? AND session=?", params).fetchone():
+                    db.execute("DELETE FROM task_starts WHERE channel=? AND source=? AND session=?", params)
     elif response:
         with journal.db() as db:
             db.execute("BEGIN IMMEDIATE")

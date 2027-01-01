@@ -62,10 +62,12 @@ def runtime():
     python = target / "venv/bin/python"
     if not python.exists():
         subprocess.run([sys.executable, "-m", "venv", str(target / "venv")], check=True)
-    if subprocess.run([python, "-I", "-c", "from mcp import Client; import fastapi, httpx, pydantic"],
+    if subprocess.run([python, "-I", "-c", "from mcp import Client; import fastapi, httpx, pydantic, cryptography, keyring; "
+                      "from importlib.metadata import version; "
+                      "assert int(version('cryptography').split('.')[0]) >= 42 and int(version('keyring').split('.')[0]) == 25"],
                       stderr=subprocess.DEVNULL).returncode:
         subprocess.run([python, "-m", "pip", "install", "mcp>=2.3,<3", "fastapi>=0.110",
-                        "httpx>=0.27", "pydantic>=2.6"], check=True)
+                        "httpx>=0.27", "pydantic>=2.6", "cryptography>=42", "keyring>=25,<26"], check=True)
     repo = Path(__file__).resolve().parents[1]
     for file in [repo/"contracts.py", *(repo/"workroom").glob("*.py")]:
         write(target/file.relative_to(repo), file.read_text())

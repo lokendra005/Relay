@@ -42,7 +42,7 @@ Setting both Codex options disables Codex. This option still sends the
 approved brief to OpenAI and uses the host account's quota.
 
 The text worker requires macOS with `/usr/bin/sandbox-exec`, Codex CLI
-`0.153.4`, ChatGPT login and access to its bundled `gpt-5.6-luna` model.
+`0.180.0-alpha.5.1`, ChatGPT login and access to `gpt-6.3-astra`. The Mac launcher looks in `~/.local/bin` before Homebrew. Confirm the version in that location if the app and terminal disagree.
 It runs in a temporary directory, limits the model's tool catalog to zero,
 blocks global AGENTS.md, disables hooks, plugins, shell, search and delegation,
 and accepts only one completed text answer. The login and installed CLI

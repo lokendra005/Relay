@@ -2,7 +2,7 @@
 set -eu
 cd "${0:A:h}"
 umask 077
-export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 if [[ ! -f "$HOME/.relay-cutover/identity.db" || ! -x .venv/bin/python ]]; then
   echo 'Open Start Relay.command and finish account setup first.'
   exit 1

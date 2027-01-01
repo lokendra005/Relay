@@ -106,6 +106,17 @@ async function api(path, payload) {
   return info
 }
 
+export {api as accountRequest}
+
+export async function openProject(id){
+  if(id!==account.workspace){
+    await api('switch',{workspace:id})
+    channel?.postMessage('changed')
+    history.replaceState(null,'','/work#memory/engineering')
+    location.reload()
+  }else location.hash='memory/engineering'
+}
+
 const active = account.workspaces.find(item => item.id === account.workspace)
 const trigger = document.getElementById('account')
 if (trigger) {

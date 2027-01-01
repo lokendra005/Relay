@@ -1,5 +1,6 @@
 import {delivery,deliverySummary,rupees} from '/delivery.js'
 import {account, scopedFetch} from '/account.js'
+import {projectSetup} from '/projects.js'
 import {teamChannel} from '/work-fragment.js'
 const isOwner = account.role === 'owner'
 const $ = (s, root=document) => root.querySelector(s)
@@ -109,6 +110,12 @@ async function route(){
   $("#monitor").setAttribute("aria-current",String(key==="monitor"))
   $('#memory-link').href='#memory/'+channel
   $('#memory-link').setAttribute('aria-current',String(key==='memory'))
+  $('#connect-link').setAttribute('aria-current',String(key==='connect'))
+  if(key==='connect'){
+    $('#channels [aria-current=true]')?.removeAttribute('aria-current')
+    $('#title').textContent='Connected projects'
+    return projectSetup(page,action,()=>version===view)
+  }
   if(key==='memory'){
     $('#channels [aria-current=true]')?.removeAttribute('aria-current')
     return memoryPage(channel,version)
@@ -151,6 +158,7 @@ function connections(open){
     Promise.all([services(),outbox.connect()]).catch(error)
   }
 }
+$('#setup-agents').onclick=()=>connections(false)
 $('#status').onclick=()=>connections($('#connections').hidden)
 $('#refresh').onclick=e=>action(e.currentTarget,()=>Promise.all([services(),outbox.connect()]))
 const outbox=delivery({api,action,esc,account,error})

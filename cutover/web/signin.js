@@ -49,7 +49,9 @@ form.addEventListener('submit', async event => {
     })
     if (response.ok) {
       if ('BroadcastChannel' in window) new BroadcastChannel('knotshift-account').postMessage('changed')
-      location.replace(destination)
+      const profile=await response.json()
+      const welcome=join && profile.workspace==='personal' && profile.role==='owner' && !next
+      location.replace(welcome?'/work#connect':destination)
       return
     }
     const result = await response.json().catch(() => ({}))

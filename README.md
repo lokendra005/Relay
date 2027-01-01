@@ -4,6 +4,10 @@
 
 ## Agent workspace
 
+[Connect your projects](http://127.0.0.1:8765/work#connect) · [Desktop setup and privacy](docs/MEMORY.md)
+
+On macOS, open **Connect agents.command** after creating your owner account. Choose project folders once, then review the connections in KaryaTrail.
+
 [Try the interactive agent demo](http://127.0.0.1:8765/#demo) to walk through an engineering, sales or procurement approval. The examples run in your browser and never send messages.
 
 KaryaTrail brings Knuten memory into Relay’s supervised agent workflows. Bring in a message or issue, assign specialists across providers, approve an exact action and verify what the destination saved. A change to a selected Knuten decision blocks delivery until you review a new run.

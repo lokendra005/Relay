@@ -142,6 +142,12 @@ class Identity:
                   id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
                   salt BLOB NOT NULL, verifier BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS workspaces (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS project_links (
+                  folder TEXT PRIMARY KEY, stamp TEXT NOT NULL, workspace TEXT UNIQUE REFERENCES workspaces);
+                CREATE TABLE IF NOT EXISTS disconnected_projects (
+                  workspace TEXT PRIMARY KEY REFERENCES workspaces);
+                CREATE TABLE IF NOT EXISTS project_clients (
+                  workspace TEXT REFERENCES workspaces, client TEXT, seen TEXT, PRIMARY KEY(workspace,client));
                 CREATE TABLE IF NOT EXISTS membership (
                   workspace TEXT REFERENCES workspaces, user_id TEXT REFERENCES users,
                   role TEXT NOT NULL CHECK(role IN ('owner','member')), PRIMARY KEY(workspace,user_id));
@@ -346,6 +352,23 @@ class Identity:
             if first:
                 self.setup.unlink(missing_ok=True)
             return profile
+
+        @api.get("/projects")
+        def projects(request: Request):
+            from .projects import connected
+            with self.db() as db:
+                return connected(db, self._actor(db, request).user_id)
+
+        @api.post("/projects/disconnect")
+        def disconnect(request: Request, body: Switch):
+            from .projects import owner
+            with self.db(write=True) as db:
+                actor = self._actor(db, request)
+                if actor.user_id != owner(db):
+                    raise HTTPException(403, "Only the desktop owner can disconnect a project.")
+                db.execute("""INSERT OR IGNORE INTO disconnected_projects
+                              SELECT workspace FROM project_links WHERE workspace=?""", (body.workspace,))
+                return {"disconnected": True}
 
         @api.post("/workspaces")
         def create(request: Request, response: Response, body: Named):

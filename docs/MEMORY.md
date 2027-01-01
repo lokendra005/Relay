@@ -94,7 +94,7 @@ In a new interactive zsh terminal, pipe a plain-text task directly into the clie
 
 In batch mode, plain UTF-8 input waits for the writer to close. This includes long pauses. A private temporary file holds the snapshot so the client receives the original bytes, including line endings. Validation covers the full input. Large tasks are copied incrementally into the project database in the same transaction as the case. An explicit prompt and piped data are saved together under one case. The launcher stops on storage failures. Available disk space, SQLite limits and the model’s context window still apply. A saved copy cannot force a provider to read every token.
 
-Use structured mode for interactive protocols that keep stdin open. Non-text, filtered and ambiguous inputs may pass through without a launch backup. Keep credentials out of prompts.
+For Claude Code use `claude -p --input-format stream-json --output-format stream-json --verbose` when a controller keeps stdin open. A separate reader accepts complete newline-delimited frames, checks for eligible user text, saves it before delivery, and forwards the original bytes. It does not wait for EOF between turns. A controller can initiate a handshake before sending any task. Each queued turn has its own ID. Only the matching prompt can claim that ID at the native hook. Incomplete frames have no recoverable task yet. Tool results, replayed messages, control frames and image blocks are not task copies. Non-text, filtered and ambiguous inputs may pass through without a launch backup. Keep credentials out of prompts.
 
 In a noninteractive zsh script, source `~/.relay-cutover/desktop/tasks.zsh` first to use these same functions. Direct calls to an executable path bypass shell capture.
 

@@ -134,8 +134,9 @@ def hook(root, channel, source, project, event=None, *, save_tasks=False):
             params = (channel, source, session)
             previous = db.execute("SELECT subject FROM active_cases WHERE channel=? AND client=? AND session=?", params).fetchone()
             from .launch import bind, on_submit
-            launched = bind(db, channel, source, session)
-            key = launched or (previous[0] if previous else "")
+            previous_key = previous[0] if previous else ""
+            launched = bind(db, channel, source, session, event.get("prompt"), previous_key)
+            key = launched or previous_key
             if source == "cursor":
                 from .cursor_cli import checkpoint
                 answered = checkpoint(db, channel, project, session, event, stamp, key)

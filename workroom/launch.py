@@ -70,9 +70,9 @@ class PipedTask:
             yield b"\n</stdin>"
 
 
-def remember(journal, source, task, *, folder=None):
+def remember(journal, source, task, *, folder=None, pid=None, stream=""):
     key = reference(task)
-    ident = uuid4().hex
+    ident = stream + uuid4().hex[len(stream):]
     session = "launch:" + ident
     with journal.db() as db:
         db.execute("PRAGMA synchronous=FULL")
@@ -93,13 +93,21 @@ def remember(journal, source, task, *, folder=None):
             db.execute("INSERT INTO task_starts VALUES(?,?,?,?,?,?,?)",
                        (ident, CHANNEL, source, key, task, now(), session))
         db.execute("INSERT INTO pending_turns VALUES(?,?,?,?,?,?,?,?)",
-                   (CHANNEL, source, session, "", key, str(folder or Path.cwd()), os.getpid(), ""))
+                   (CHANNEL, source, session, "", key, str(folder or Path.cwd()), pid or os.getpid(), ""))
     return ident, key
 
 
-def bind(db, channel, source, session):
+def bind(db, channel, source, session, prompt=None, previous=None):
     """Move the pre-launch marker to the native turn in the hook's transaction."""
     ident = os.getenv("KARYATRAIL_LAUNCH_ID")
+    stream = os.getenv("KARYATRAIL_STREAM")
+    if stream and not ident and source == "claude" and isinstance(prompt, str):
+        # Several queued turns can share the same case. Bind only the submitted message.
+        row = db.execute("""SELECT id FROM task_starts WHERE channel=? AND source=?
+                         AND substr(id,1,16)=? AND session='launch:'||id AND task=?
+                         ORDER BY rowid LIMIT 1""", (channel, source, stream, prompt)).fetchone()
+        if row:
+            ident = row[0]
     if not ident or not session:
         return
     row = db.execute("SELECT session,subject FROM task_starts WHERE id=? AND channel=? AND source=?",
@@ -110,6 +118,11 @@ def bind(db, channel, source, session):
         if not db.execute("""DELETE FROM pending_turns WHERE channel=? AND source=? AND session=?
                           AND pid=?""", (channel, source, row["session"], recovery.parent())).rowcount:
             return
+        db.execute("UPDATE task_starts SET session=NULL WHERE channel=? AND source=? AND session=?",
+                   (channel, source, session))
+        if stream and previous and prompt and not automatic.CASE.search(prompt):
+            db.execute("UPDATE task_starts SET session=?,subject=? WHERE id=?", (session, previous, ident))
+            return previous
         db.execute("UPDATE task_starts SET session=? WHERE id=?", (session, ident))
     elif row["session"] != session:
         return
@@ -168,6 +181,7 @@ class Invocation:
     prompt: str
     folder: Path
     batch: bool
+    structured: bool = False
 
 
 # Only parse option boundaries. Never put an option value into a recovery record.
@@ -202,7 +216,7 @@ def native_task(args):
     if client in ("agent", "cursor-agent"):
         client = "cursor"
     codex = client == "codex"
-    batch = False
+    batch = structured = False
     task = folder = None
     tokens = deque(rest)
     while tokens:
@@ -236,8 +250,12 @@ def native_task(args):
                 folder = Path(value).resolve()
             elif flag in VALUES[client]:
                 value = value if equals else tokens.popleft() if tokens else None
-                if value is None or (flag == "--input-format" and value != "text"):
+                if value is None:
                     return
+                if flag == "--input-format":
+                    if value not in ("text", "stream-json"):
+                        return
+                    structured = value == "stream-json"
             elif client == "claude" and flag in (
                     "--tools", "--allowedTools", "--allowed-tools", "--disallowedTools",
                     "--disallowed-tools", "--mcp-config", "--add-dir", "--betas", "--file"):
@@ -267,7 +285,9 @@ def native_task(args):
         return
     if codex and batch and task in ("help", "resume", "fork", "review"):
         return
-    return Invocation(task or "", folder or Path.cwd(), batch)
+    if structured and (task or not batch):
+        return
+    return Invocation(task or "", folder or Path.cwd(), batch, structured)
 
 
 def stdin_prompt(prompt=""):
@@ -325,6 +345,10 @@ def main():
             enabled = automatic.enabled(db, CHANNEL)
         if not enabled or (ask and not (projects.base()/"desktop/save-tasks").is_file()):
             os.execvp(args[0], args)
+    if piped and invocation.structured:
+        from .stream_input import connect
+        connect(target[1])
+        os.execvp(args[0], args)
     if piped:
         prompt = stdin_prompt("" if prompt == "-" else prompt)
         if not prompt:

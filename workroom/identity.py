@@ -361,13 +361,14 @@ class Identity:
 
         @api.post("/projects/disconnect")
         def disconnect(request: Request, body: Switch):
-            from .projects import owner
+            from .projects import forget_sessions, owner
             with self.db(write=True) as db:
                 actor = self._actor(db, request)
                 if actor.user_id != owner(db):
                     raise HTTPException(403, "Only the desktop owner can disconnect a project.")
-                db.execute("""INSERT OR IGNORE INTO disconnected_projects
-                              SELECT workspace FROM project_links WHERE workspace=?""", (body.workspace,))
+                if db.execute("""INSERT OR IGNORE INTO disconnected_projects
+                              SELECT workspace FROM project_links WHERE workspace=?""", (body.workspace,)).rowcount:
+                    forget_sessions(self.path.parent, body.workspace)
                 return {"disconnected": True}
 
         @api.post("/workspaces")

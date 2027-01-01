@@ -47,6 +47,13 @@ def repository(folder):
     return target.parents[2]
 
 
+def forget_sessions(root, workspace):
+    with Journal(root / "spaces" / workspace).db() as journal:
+        journal.execute("DELETE FROM pending_turns")
+        journal.execute("DELETE FROM cursor_sessions")
+        journal.execute("DELETE FROM active_cases")
+
+
 def connect(folder):
     folder = folder.expanduser().resolve(strict=True)
     if not folder.is_dir() or folder in (Path.home(), Path(folder.anchor)):
@@ -62,10 +69,7 @@ def connect(folder):
             if row[1] != stamp:
                 raise ValueError("Project identity changed. Disconnect the old project before reconnecting.")
             if db.execute("DELETE FROM disconnected_projects WHERE workspace=?", (row[0],)).rowcount:
-                with Journal(base() / "spaces" / row[0]).db() as journal:
-                    journal.execute("DELETE FROM pending_turns")
-                    journal.execute("DELETE FROM cursor_sessions")
-                    journal.execute("DELETE FROM active_cases")
+                forget_sessions(base(), row[0])
             return row[0]
         workspace = uuid4().hex
         name = "Project · " + repo.name[:65]

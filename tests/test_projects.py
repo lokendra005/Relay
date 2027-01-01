@@ -40,7 +40,10 @@ def test_project_scope_worktree_and_disconnect(tmp_path, monkeypatch):
     assert len(rows) == 2 and all("folder" not in r for r in rows)
     with Journal(home/"spaces"/key).db() as db:
         assert db.execute("select channel from auto_memory").fetchone()[0] == "engineering"
+        db.execute("INSERT INTO pending_turns VALUES('engineering','cursor','session','', 'GO-12','',1234,'')")
     client.post("/api/account/projects/disconnect", json={"workspace":key}).raise_for_status()
+    with Journal(home/"spaces"/key).db() as db:
+        assert not db.execute("SELECT * FROM pending_turns").fetchall()
     assert projects.resolve(tree) is None
     assert key not in [r["id"] for r in client.get("/api/account/projects").json()]
     assert projects.connect(tree) == key

@@ -60,7 +60,10 @@ def connect(folder):
         if row:
             if row[1] != stamp:
                 raise ValueError("Project identity changed. Disconnect the old project before reconnecting.")
-            db.execute("DELETE FROM disconnected_projects WHERE workspace=?", (row[0],))
+            if db.execute("DELETE FROM disconnected_projects WHERE workspace=?", (row[0],)).rowcount:
+                with Journal(base() / "spaces" / row[0]).db() as journal:
+                    journal.execute("DELETE FROM cursor_sessions")
+                    journal.execute("DELETE FROM active_cases")
             return row[0]
         workspace = uuid4().hex
         name = "Project · " + repo.name[:65]

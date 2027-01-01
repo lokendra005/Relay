@@ -45,7 +45,7 @@ def hooks(config, client, cmd):
     cursor = client == "cursor"
     if cursor:
         config.setdefault("version", 1)
-    events = ("sessionStart", "beforeSubmitPrompt", "afterAgentResponse") if cursor else ("UserPromptSubmit", "Stop")
+    events = ("sessionStart", "beforeSubmitPrompt", "afterAgentResponse", "sessionEnd") if cursor else ("UserPromptSubmit", "Stop")
     for event in events:
         steps = config.setdefault("hooks", {}).setdefault(event, [])
         spec = {"command": cmd} if cursor else {"hooks": [{"type": "command", "command": cmd, "timeout": 20}]}

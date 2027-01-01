@@ -18,7 +18,7 @@ export async function projectSetup(page, action, current){
     '<li><b>Try a handoff</b><p>Start in a connected folder. In one assistant, enter the first prompt. In another assistant in that folder, enter the second.</p>'+
     '<div class="test-lines"><code>For TRY-42 the next step is a packaging review. Confirm the case and next step.</code><code>Continue TRY-42. What is the next step?</code></div>'+
     '<p>Expect “packaging review”. Refresh below and open memory to check the saved notes.</p></li></ol>'+
-    '<p class="privacy">Only connect projects you can share with your model providers. Eligible replies and team drafts are saved automatically. Pause capture under Shared memory. Disconnecting retains saved history.</p></section>'+
+    '<p class="privacy">Only connect projects you can share with your model providers. Eligible replies and team drafts are saved automatically. Cursor CLI may read new turns from the current local chat at session end to save the final answer. Pause capture under Shared memory. Disconnecting retains saved history.</p></section>'+
     '<div class="project-top"><h2 id="project-count"></h2><label>Find a project<input id="project-search" type="search" autocomplete="off" placeholder="Search by name"></label></div>'+
     '<div id="project-list"></div><p id="project-empty" role="status"></p>'+
     '<p class="project-help">Client times show the last connection to the local memory service. Verify a completed handoff in Shared memory.</p>'

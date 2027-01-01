@@ -12,7 +12,7 @@ from . import knuten
 
 CASE = re.compile(r"(?<![\w-])[A-Z][A-Z0-9]{0,14}-\d{1,12}(?![\w-])", re.I)
 SENSITIVE = re.compile(
-    r"\x60{3}|-----BEGIN|https?://\S+[?@]|[\w.+-]+@[\w.-]+|(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)\S+"
+    r"\x60{3}|-----BEGIN|https?://(?:\S+[?@]|\S{480})|(?<![\w.+-])[\w.+-]+@[\w.-]+|(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)\S+"
     r"|\b(?:bearer\s+\S+|password|passwd|api[_ -]?key|authorization|secret|token|private key)\b"
     r"|[A-Za-z0-9+/=_-]{40,}", re.I)
 

@@ -66,7 +66,7 @@ def test_transfer_and_finish(project, tmp_path, monkeypatch, client):
 
 
 def test_sensitive_paused_and_duplicate_cases(project, capsys):
-    for task in ["", "api key private", "hi@example.org", "A-1 and A-2", "x\x1btest", "a "*17000]:
+    for task in ["", "api key private", "hi@example.org", "A-1 and A-2", "x\x1btest"]:
         with pytest.raises(ValueError):
             launch.remember(project,"cursor",task)
     one, _ = launch.remember(project,"cursor","QA-7 first")

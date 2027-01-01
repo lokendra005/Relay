@@ -100,7 +100,7 @@ In a noninteractive zsh script, source `~/.relay-cutover/desktop/tasks.zsh` firs
 
 ### Streaming sessions for Codex and Cursor
 
-In a connected project, run `kt stream codex` or `kt stream cursor`. Send one JSON object per line, for example `{"text":"OPS-42 review the release"}`. Keep the pipe open and send a new line for each follow-up. KaryaTrail runs the turns in one native session and emits JSON lines for the saved task, agent events and completed turns. Codex runs read-only and Cursor runs in ask mode. A provider failure stops the stream and leaves the task for recovery. Input must be text and each line must contain exactly one `text` field. This command is separate from the native clients’ plain-text stdin, which still waits for EOF. Check agent answers against the original evidence.
+In a connected project, run `kt stream codex` or `kt stream cursor`. Send one JSON object per line, for example `{"text":"OPS-42 review the release"}`. Keep the pipe open and send a new line for each follow-up. KaryaTrail runs the turns in one native session and emits JSON lines for the saved task, agent events and completed turns. Codex runs read-only and Cursor runs in ask mode. A provider failure stops the stream and leaves the task for recovery. Input must be text and each line must contain exactly one `text` field. To start the same framed stream through the normal `codex exec -` or `agent -p` command, send `{"type":"karyatrail.stream"}` as the first line, followed by the message objects. This requires the installed zsh integration. Ordinary plain-text stdin still waits for EOF. Check agent answers against the original evidence.
 
 ### Interactive prompts
 

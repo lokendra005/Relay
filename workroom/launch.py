@@ -293,11 +293,12 @@ def native_task(args):
     return Invocation(task or "", folder or Path.cwd(), batch, structured)
 
 
-def stdin_prompt(prompt=""):
+def stdin_prompt(prompt="", prefix=b""):
     """Plain batch clients consume through EOF. Snapshot once, then replay at offset zero."""
     if not (stat.S_ISREG(os.fstat(0).st_mode) or stat.S_ISFIFO(os.fstat(0).st_mode)):
         return prompt
     with tempfile.TemporaryFile() as snapshot:
+        snapshot.write(prefix)
         while raw := os.read(0, BLOCK):
             snapshot.write(raw)
         size = snapshot.tell()
@@ -353,12 +354,26 @@ def main():
             enabled = automatic.enabled(db, CHANNEL)
         if not enabled or (ask and not (projects.base()/"desktop/save-tasks").is_file()):
             os.execvp(args[0], args)
+    # A framed stream announces itself before any messages, preserving ordinary stdin.
+    prefix = b""
+    header = b'{"type":"karyatrail.stream"}\n'
+    supported = (["codex", "exec", "-"], ["codex", "exec"], ["agent", "-p"],
+                 ["agent", "-p", "-"], ["cursor-agent", "-p"], ["cursor-agent", "-p", "-"])
+    if piped and args in supported and (stat.S_ISREG(os.fstat(0).st_mode) or stat.S_ISFIFO(os.fstat(0).st_mode)):
+        while len(prefix) < len(header) and header.startswith(prefix):
+            byte = os.read(0, 1)
+            if not byte:
+                break
+            prefix += byte
+        if prefix == header:
+            from .agent_stream import run
+            return run(client)
     if piped and invocation.structured:
         from .stream_input import connect
         connect(target[1])
         os.execvp(args[0], args)
     if piped:
-        prompt = stdin_prompt("" if prompt == "-" else prompt)
+        prompt = stdin_prompt("" if prompt == "-" else prompt, prefix)
         if not prompt:
             os.execvp(args[0], args)
     if ask:

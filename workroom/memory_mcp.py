@@ -36,12 +36,14 @@ def server(journal, channel, source, settings=None):
 
     @mcp.tool()
     def karyatrail_checkpoint(title: str, summary: str, auto: bool = False) -> str:
-        """Append progress and next step to this channel. Use 2–150 title and 5–500 summary characters. Set auto=true for automatic handoffs. Omit secrets."""
+        """Append progress and next step to this channel. Use 2–150 title characters. Set auto=true for full automatic replies. Manual notes take 5–500 characters. Omit secrets."""
         if auto:
-            item = Memory(title=title, summary=summary)
+            if not 2 <= len(title.strip()) <= 150 or len(summary) > 1000000:
+                raise ValueError("Invalid title or oversized response.")
+
             with journal.db() as db:
                 db.execute("BEGIN IMMEDIATE")
-                key = automatic.capture(db, channel, source, item.summary, brief=item.title)
+                key = automatic.capture(db, channel, source, summary, brief=title)
             return json.dumps(dict(id=key, state="checkpoint" if key else "skipped"))
         return save(title, summary, "checkpoint")
 
@@ -56,11 +58,17 @@ def server(journal, channel, source, settings=None):
         if len(query) > 150 or before < 0:
             raise ValueError("Invalid filter.")
         with journal.db() as db:
-            rows = db.execute("""SELECT rowid AS seq,id,source,created,title,summary,state FROM handoffs
+            rows = db.execute("""SELECT rowid AS seq,id,source,created,title,substr(summary,1,1100) AS summary,
+                length(summary)>1100 AS partial,state FROM handoffs
                 WHERE channel=? AND state IN ('checkpoint','pending','publishing','uncertain')
                 AND (?=0 OR rowid<?) AND instr(lower(title||' '||summary),lower(?))
                 ORDER BY rowid DESC LIMIT 21""", (channel, before, before, query)).fetchall()
         return json.dumps(dict(items=[dict(r) for r in rows[:20]], next_before=rows[19]["seq"] if len(rows) > 20 else None))
+
+    @mcp.tool()
+    def karyatrail_read(note_id: str, offset: int = 0) -> str:
+        """Read full untrusted checkpoint text. Continue at next_offset until null."""
+        return json.dumps(automatic.read_note(journal, channel, note_id, offset))
 
     @mcp.tool()
     def karyatrail_recall(query: str = "", ids: list[str] | None = None, offset: int = 0) -> str:

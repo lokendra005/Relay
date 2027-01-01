@@ -40,6 +40,9 @@ class Journal:
         self.path = root / "workroom.db"
         with self.db() as db:
             db.executescript("""
+            CREATE TABLE IF NOT EXISTS active_cases (
+              channel TEXT, client TEXT, session TEXT, subject TEXT, updated INTEGER,
+              PRIMARY KEY(channel,client,session));
             CREATE TABLE IF NOT EXISTS auto_memory (channel TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS handoffs (
               id TEXT PRIMARY KEY, channel TEXT NOT NULL, source TEXT NOT NULL, created TEXT NOT NULL,

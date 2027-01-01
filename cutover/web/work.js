@@ -593,7 +593,7 @@ async function memoryPage(channel,version,before=0){
     Object.entries(channels).map(([key,name])=>'<option value="'+esc(key)+'">'+esc(name)+'</option>').join('')+
     '</select></label></div><p>Open the same workspace and channel in each client. Only an owner can publish a decision.</p>'+
     (mode?'<section class="panel"><b>Automatic handoffs · '+(mode.enabled?'On':'Off')+'</b>'+
-    '<p>When enabled, configured clients share short replies and team drafts. The latest three notes matching the first case key, such as KT-940, accompany new tasks. Unkeyed work shares a Project thread. Connected clients may pass notes to their model providers.</p>'+
+    '<p>When enabled, configured clients save eligible replies and team drafts. Recent context follows each case key, such as KT-940. Open longer notes below to read the full text. Unkeyed work shares a Project thread. Connected clients may pass notes to their model providers.</p>'+
     (isOwner?'<button id="toggle-auto">'+(mode.enabled?'Pause automatic handoffs':'Enable automatic handoffs')+'</button>':'')+'</section>':'')+
     '<h2>Approved decisions</h2><small>Knuten · Active human decisions</small>'+
     (rows===null?'<p role="alert">Knuten could not verify these decisions. Check Connections and review disputed records.</p>':
@@ -617,6 +617,20 @@ async function memoryPage(channel,version,before=0){
   for(const item of notes.items){
     const row=document.createElement('article')
     row.innerHTML='<small>'+esc(item.source)+' · '+esc(when(item.created))+' · '+esc(item.state)+'</small><p><b>'+esc(item.title)+'</b></p><pre>'+esc(item.summary)+'</pre>'
+    if(item.partial){
+      const more=document.createElement('button')
+      more.textContent='Read full note'
+      let offset=0
+      more.onclick=()=>action(more,async()=>{
+        const part=await api('handoffs/'+channel+'/'+item.id+'?offset='+offset)
+        const body=$('pre',row)
+        body.textContent=(offset?body.textContent:'')+part.summary
+        offset=part.next_offset
+        if(offset===null)more.remove()
+        else more.setAttribute('aria-label','Continue reading')
+      })
+      row.append(more)
+    }
     if(item.state==='checkpoint' && isOwner){
       const b=document.createElement('button')
       b.textContent='Withdraw note'
@@ -673,7 +687,8 @@ function handoffs(channel,form){
     if(!items.length)list.append(' No shared notes yet.')
     for(const item of items){
       list.insertAdjacentHTML('beforeend','<h3>'+esc(item.title)+'</h3><small>'+esc(item.source)+' · '+esc(when(item.created))+' · '+esc(item.state)+'</small><pre>'+esc(item.summary)+'</pre>')
-      if(item.state==='checkpoint' && teamChannel(channel))button('Add to context',()=>{
+      if(item.partial)list.insertAdjacentHTML('beforeend','<a href="#memory/'+channel+'">Read full note in Shared memory</a>')
+      if(!item.partial && item.state==='checkpoint' && teamChannel(channel))button('Add to context',()=>{
         if(form.inert)throw Error('Wait for the handoff to load.')
         const field=form.elements.context
         const text=[field.value,'Unverified note from '+item.source+' · '+item.title+'\n'+item.summary].filter(Boolean).join('\n\n')

@@ -169,6 +169,8 @@ def routes(root):
     @api.post("/automatic/{channel}")
     def configure(channel: TeamChannel, enabled: bool = Body(embed=True, strict=True), actor=Depends(owner)):
         with db.db() as conn:
+            if not enabled:
+                conn.execute("DELETE FROM active_cases WHERE channel=?", (channel,))
             conn.execute("INSERT OR IGNORE INTO auto_memory VALUES(?)" if enabled
                          else "DELETE FROM auto_memory WHERE channel=?", (channel,))
         return {"enabled": enabled}
@@ -187,6 +189,13 @@ def routes(root):
                                   AND state='checkpoint'""", (key, channel)).rowcount:
                 raise HTTPException(409, "Note already unavailable.")
         return {"state": "withdrawn"}
+
+    @api.get("/handoffs/{channel}/{key}")
+    def full_note(channel: Channel, key: str, offset: int = 0):
+        try:
+            return automatic.read_note(db, channel, key, offset)
+        except ValueError:
+            raise HTTPException(404, "Note unavailable.") from None
 
     @api.get("/handoffs/{channel}")
     def handoffs(channel: Channel, before: int = Query(0, ge=0, le=2**63-1)):

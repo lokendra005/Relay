@@ -130,3 +130,18 @@ def test_resume_without_session_start_after_crash(chat, tmp_path, monkeypatch):
         original, partial = notes()
         assert original[1] == "Violet"
         assert partial[0] == "GO-83 · Interrupted" and "Magenta" in partial[1]
+
+
+@pytest.mark.parametrize("answered", [True, False])
+def test_launch_cleanup_requires_final_reply(chat, tmp_path, answered):
+    event, notes, add, _, store = chat
+    journal = Journal(tmp_path)
+    with journal.db() as db:
+        db.execute("INSERT INTO task_starts VALUES(?,?,?,?,?,?,?)",
+                   ("test", "engineering", "cursor", "GO-83", "private", "now", store.parent.name))
+    if not answered:
+        add("assistant", "unfinished", "tool-call")
+    event()
+    with journal.db() as db:
+        assert db.execute("SELECT count(*) FROM task_starts").fetchone()[0] == int(not answered)
+    assert notes()[0][0] == ("GO-83 · Automatic note" if answered else "GO-83 · Interrupted")

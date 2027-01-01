@@ -140,3 +140,18 @@ def test_prompt_backups_opt_in_and_filter(project, tmp_path):
                        save_tasks=save)
     with project.db() as db:
         assert not db.execute("SELECT * FROM task_starts").fetchall()
+
+
+@pytest.mark.parametrize("status", ["error", "aborted", "completed"])
+def test_cursor_end_without_verified_answer_keeps_task(project, tmp_path, monkeypatch, status):
+    ident, key = launch.remember(project, "cursor", "QA-91 private task")
+    monkeypatch.setenv("KARYATRAIL_LAUNCH_ID", ident)
+    monkeypatch.setattr(recovery, "parent", os.getpid)
+    fields = dict(session_id=str(uuid4()), workspace_roots=[str(tmp_path)], final_status=status)
+    for kind in ("sessionStart", "sessionEnd", "sessionEnd"):
+        automatic.hook(tmp_path, "engineering", "cursor", tmp_path, dict(fields, hook_event_name=kind))
+    with project.db() as db:
+        row, = db.execute("SELECT task,session FROM task_starts").fetchall()
+        assert tuple(row) == ("QA-91 private task", None)
+        note, = db.execute("SELECT title,summary FROM handoffs").fetchall()
+        assert note[0] == key+" · Interrupted" and "private task" not in note[1]

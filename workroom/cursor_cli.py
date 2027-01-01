@@ -130,3 +130,5 @@ def checkpoint(db, channel, project, session, event, stamp, key, *, recovering=F
     db.execute("INSERT OR REPLACE INTO pending_turns VALUES(?, 'cursor', ?, ?, ?, ?, 0, '')",
                (channel, session, revision(path), key, str(Path(project).resolve())))
     db.execute("INSERT OR REPLACE INTO active_cases VALUES(?,'cursor',?,?,?)", (channel, session, key, stamp))
+    # An offset alone can represent a prompt or tool call without a final reply.
+    return bool(turns and turns[-1][0] is not None and (turns[-1][1] or "").strip())

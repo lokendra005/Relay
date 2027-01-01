@@ -138,11 +138,15 @@ def hook(root, channel, source, project, event=None, *, save_tasks=False):
             key = launched or (previous[0] if previous else "")
             if source == "cursor":
                 from .cursor_cli import checkpoint
-                checkpoint(db, channel, project, session, event, stamp, key)
-                if kind == "sessionEnd" and event.get("final_status") == "completed" and db.execute(
-                        "SELECT 1 FROM cursor_sessions WHERE channel=? AND session=? AND position>0",
-                        (channel, session)).fetchone():
-                    db.execute("DELETE FROM task_starts WHERE channel=? AND source=? AND session=?", params)
+                answered = checkpoint(db, channel, project, session, event, stamp, key)
+                if kind == "sessionEnd":
+                    if answered:
+                        db.execute("DELETE FROM task_starts WHERE channel=? AND source=? AND session=?", params)
+                    else:
+                        # A provider error can end the session cleanly without a reply.
+                        for row in db.execute("""UPDATE task_starts SET session=NULL
+                                WHERE channel=? AND source=? AND session=? RETURNING subject""", params).fetchall():
+                            interrupted(db, channel, source, row[0], None)
             if kind in ("UserPromptSubmit", "beforeSubmitPrompt"):
                 requested = topic(event.get("prompt", ""))
                 if requested != "Project" or not key:

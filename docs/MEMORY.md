@@ -59,3 +59,17 @@ Open Shared memory or start a new coding session in the same connected folder wi
 - KaryaTrail retains committed run steps and marks an interrupted run failed on restart. Eligible finished specialist answers appear as interrupted notes when automatic memory is enabled. Review the steps before deciding whether to retry.
 
 Pausing automatic handoffs clears pending recovery for the channel. Disconnecting clears pending tracking entries immediately. Some clients do not write transcripts in private or ephemeral sessions. Text that never reached disk, missing hooks, nonstandard transcript locations, unsupported client formats and filtered replies can limit recovery. Start a fresh chat after updating the bridge.
+
+## Save a task before starting a client
+
+In a connected project with automatic handoffs on, run one of these commands in a terminal. Setup installs the launcher in `~/.local/bin/kt`.
+
+    kt cursor 'QA-42 Review the packaging checklist'
+    kt codex 'QA-42 Check the previous review'
+    kt claude 'QA-42 Summarize remaining questions'
+
+The launcher saves a private copy of the task and a case key in the local project database before starting the selected CLI. A missing key gets a generated reference. Use one case per task. The launcher refuses to start on a failed save, suspected credentials, email addresses, fenced code or tasks over 32,000 characters. Use `kt cursor -` to read a task from standard input. The selected CLI receives the task as an argument. Keep sensitive material out of commands and shell history.
+
+After an interruption, run `kt list` in the same project to see saved references and task IDs. Use `kt show QA-42` or `kt show TASK_ID` to inspect the original privately. Use the ID if more than one task has the same key. Nothing retries automatically. Review external receipts before continuing. A successful completion hook removes the temporary task copy. If no completion is confirmed the copy stays on this Mac until `kt forget TASK_ID`. Anyone with access to the local OS account may read it. It is never included in shared memory by this launcher.
+
+For automatic capture of common one-shot commands in new interactive zsh sessions, run `.venv/bin/python -m workroom.connect --install --shell`. This adds a source line to `~/.zshrc` and backs up the previous file. Remove the line marked `KaryaTrail tasks` to disable it. It covers `agent -p`, `cursor-agent -p`, `claude -p` and `codex exec` with one explicit prompt in the current connected directory. Existing aliases and functions take precedence. Unsupported options, native stdin, unconnected folders, paused memory and rejected task text pass through without pre-launch backup. Use `kt` when saving before startup is essential.

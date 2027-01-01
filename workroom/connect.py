@@ -93,9 +93,53 @@ def cursor_permissions(path, server):
         write(path, json.dumps(data, ensure_ascii=False, indent=2)+"\n")
 
 
+def launcher(home, python):
+    target = projects.base() / "desktop"
+    entry = home / ".local/bin/kt"
+    header = "#!/bin/sh\n# KaryaTrail desktop launcher\n"
+    if entry.is_symlink() or (entry.exists() and not entry.read_text().startswith(header)):
+        raise ValueError("Another command already uses ~/.local/bin/kt.")
+    code = f"import sys;sys.path.insert(0,{str(target)!r});from workroom.launch import entry;entry()"
+    write(entry, header + "exec " + shlex.join([python, "-I", "-c", code]) + ' "$@"\n')
+    entry.chmod(0o700)
+
+
+def shell(home):
+    """Optional interactive zsh integration. Never replace binaries or aliases."""
+    path = home/".zshrc"
+    if path.is_symlink():
+        raise ValueError("Use kt directly with a linked .zshrc.")
+    hook = projects.base()/"desktop/tasks.zsh"
+    entry = shlex.quote(str(home/".local/bin/kt"))
+    code = []
+    for client in ("agent", "cursor-agent", "claude", "codex"):
+        prefix = "exec" if client == "codex" else "(-p|--print)"
+        code.append(f"""if (( ! $+functions[{client}] && ! $+aliases[{client}] )); then
+  function {client} {{
+    if [[ $# -ge 2 && $1 == {prefix} && -x {entry} ]]; then
+      {entry} --native {client} "$@"
+    else
+      command {client} "$@"
+    fi
+  }}
+fi
+""")
+    write(hook, "".join(code))
+    quoted = shlex.quote(str(hook))
+    line = f"[[ -r {quoted} ]] && source {quoted} # KaryaTrail tasks"
+    original = path.read_text() if path.exists() else ""
+    if line not in original.splitlines():
+        backup = home/".zshrc.before-karyatrail"
+        if path.exists() and not backup.exists():
+            write(backup, original)
+        with path.open("a") as f:
+            f.write("\n" + line + "\n")
+
+
 def install():
     home = Path.home()
     command = runtime()
+    launcher(home, command[0])
     name = "karyatrail_desktop"
     codex = Path(os.getenv("CODEX_HOME") or home/".codex").expanduser()
     claude = Path(os.getenv("CLAUDE_CONFIG_DIR") or home/".claude").expanduser()
@@ -140,7 +184,10 @@ def main():
     parser.add_argument("folders", nargs="*", type=Path)
     parser.add_argument("--scan", action="append", type=Path, default=[], help="Connect immediate child repositories")
     parser.add_argument("--install", action="store_true", help="Install desktop hooks and MCP clients")
+    parser.add_argument("--shell", action="store_true", help="Save one-shot zsh tasks before CLI startup")
     args = parser.parse_args()
+    if args.shell and not args.install:
+        parser.error("Use --shell with --install.")
     os.umask(0o077)
     if not (projects.base()/"identity.db").exists():
         parser.error("Open KaryaTrail and create your account first.")
@@ -155,6 +202,8 @@ def main():
         parser.error("Select one or more project folders.")
     if args.install:
         install()
+        if args.shell:
+            shell(Path.home())
     registered = set()
     for folder in sorted(folders):
         folder = folder.expanduser().resolve()

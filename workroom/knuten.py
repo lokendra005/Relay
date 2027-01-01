@@ -51,6 +51,8 @@ def _decisions(client, params):
                     or item["generated_by"] != "human" or item["status"] != "active"
                     or item["knowledge_type"] != "decision"):
                 continue
+            if item.get("contested_at"):
+                raise ValueError("Reconfirm contested decisions in Knuten before continuing.")
             summary = item.get("summary")
             if (not isinstance(item.get("title"), str) or not item["title"].strip()
                     or (summary is not None and not isinstance(summary, str))):

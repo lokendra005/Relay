@@ -71,6 +71,7 @@ def test_memory_is_scoped_to_channel_and_workspace(settings, monkeypatch):
     lambda r: r["pagination"].update(page=2),
     lambda r: r["pagination"].update(pages=2),
     lambda r: r["pagination"].update(total=1001, pages=6),
+    lambda r: r["data"][0].update(contested_at="2026-12-01"),
     lambda r: r["data"][0].update(summary=42),
     lambda r: r["data"][0].pop("status"),
     lambda r: r["data"][0].update(title=" "),

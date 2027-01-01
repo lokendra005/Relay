@@ -306,6 +306,7 @@ function compose(channel){
   const edit=teamChannel(channel) ? location.hash.match(/^#[a-z]+\/edit\/([a-f0-9]{32})(?:\/([1-4]))?$/) : null
   memory(form,channel,edit)
   if(isOwner)memoryEditor(channel,form)
+  handoffs(channel,form)
   form.onsubmit=e=>{
     e.preventDefault()
     if(form.inert)return
@@ -569,8 +570,70 @@ function memoryEditor(channel,form){
   }
 }
 
+function handoffs(channel,form){
+  const panel=document.createElement('details')
+  panel.innerHTML='<summary>Agent handoffs</summary><p>Shared notes are unverified. Check the source before using them.</p><div></div>'
+  form.after(panel)
+  const list=$('div',panel)
+  const path='handoffs/'+channel
+  async function load(before=0){
+    const {items,next_before}=await api(path+'?before='+before)
+    if(!panel.isConnected)return
+    list.replaceChildren()
+    function button(label,fn){
+      const b=document.createElement('button')
+      b.type='button'
+      b.textContent=label
+      b.onclick=()=>action(b,fn)
+      list.append(b)
+    }
+    button('Refresh',()=>load())
+    if(!items.length)list.append(' No shared notes yet.')
+    for(const item of items){
+      list.insertAdjacentHTML('beforeend','<h3>'+esc(item.title)+'</h3><small>'+esc(item.source)+' · '+esc(when(item.created))+' · '+esc(item.state)+'</small><pre>'+esc(item.summary)+'</pre>')
+      if(item.state==='checkpoint' && teamChannel(channel))button('Add to context',()=>{
+        if(form.inert)throw Error('Wait for the handoff to load.')
+        const field=form.elements.context
+        const text=[field.value,'Unverified note from '+item.source+' · '+item.title+'\n'+item.summary].filter(Boolean).join('\n\n')
+        if(text.length>6000)throw Error('Shorten the existing context first.')
+        field.value=text
+        field.focus()
+      })
+      if(item.state==='pending' && isOwner){
+        for(const approve of [true,false])button(approve?'Approve for Knuten':'Reject',async()=>{
+          if(form.inert)throw Error('Wait for the handoff to load.')
+          if(approve && !confirm('Save this as a channel decision in Knuten?\n\n'+item.title+'\n'+item.summary))return
+          try{await api(path+'/'+item.id,{approve})}
+          finally{await load()}
+          if(approve && form.isConnected)await memory(form,channel)
+        })
+      }
+      if(['publishing','uncertain'].includes(item.state))list.append(' Check Knuten before taking any further action.')
+    }
+    if(next_before)button('Older notes',()=>load(next_before))
+  }
+  panel.ontoggle=()=>{if(panel.open)load().catch(error)}
+}
+
+function shareCheckpoint(job){
+  const panel=document.createElement('details')
+  panel.innerHTML='<summary>Share a checkpoint with agents</summary><form><p>Connected agents in this channel can read this note. Remove private information first.</p><label>Task<input name="title" minlength="2" maxlength="150" required></label><label>Progress and next step<textarea name="summary" rows="4" minlength="5" maxlength="500" required></textarea></label><button>Share checkpoint</button></form>'
+  const f=$('form',panel)
+  f.elements.title.value=job.channel+' · '+job.id.slice(0,8)
+  if(job.outcome.summary.length<=500)f.elements.summary.value=job.outcome.summary
+  f.onsubmit=e=>{
+    e.preventDefault()
+    action(e.submitter,async()=>{
+      await api('handoffs/'+job.channel,Object.fromEntries(new FormData(f)))
+      panel.textContent='Shared with connected agents in this channel.'
+    })
+  }
+  $('#result').after(panel)
+}
+
 function reuse(job){
   if(!teamChannel(job.channel))return
+  if(isOwner && job.status==='approved' && job.outcome.summary)shareCheckpoint(job)
   const el=document.createElement('button')
   el.textContent='Edit handoff'
   el.onclick=()=>{location.hash=job.channel+'/edit/'+job.id}

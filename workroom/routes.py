@@ -3,10 +3,10 @@ import subprocess
 from contextvars import copy_context
 
 import httpx
-from fastapi import APIRouter, Body, Depends, HTTPException, Request as HTTPRequest
+from fastapi import Query, APIRouter, Body, Depends, HTTPException, Request as HTTPRequest
 
 from contracts import digest
-from . import providers, erp, exports, knuten, policy, purchasing, register
+from . import providers, erp, exports, knuten, memory_mcp, policy, purchasing, register
 from .channels import Channel, STARTERS, TEAM_CHANNELS
 from .columns import release_issues
 from .requests import General
@@ -155,6 +155,36 @@ def routes(root):
             return {"id": knuten.remember(Settings.load(), channel, item.title, item.summary)}
         except (OSError, httpx.HTTPError, ValueError, KeyError):
             raise HTTPException(503, "Could not confirm the entry. Refresh Knuten before retrying.")
+
+    @api.get("/handoffs/{channel}")
+    def handoffs(channel: Channel, before: int = Query(0, ge=0, le=2**63-1)):
+        return memory_mcp.call(db, channel, "resume", {"before": before})
+
+    @api.post("/handoffs/{channel}", status_code=201)
+    def checkpoint(channel: Channel, item: Memory, actor=Depends(owner)):
+        return memory_mcp.call(db, channel, "checkpoint", item.model_dump())
+
+    @api.post("/handoffs/{channel}/{key}")
+    def resolve(channel: Channel, key: str, approve: bool = Body(embed=True, strict=True), actor=Depends(owner)):
+        # Commit the claim before calling Knuten. A lost response must never trigger a second write.
+        with db.db() as conn:
+            row = conn.execute("""UPDATE handoffs SET state=?, reviewer=?
+                WHERE id=? AND channel=? AND state='pending' RETURNING title,summary""",
+                ("publishing" if approve else "rejected", actor.user_id, key, channel)).fetchone()
+        if not row:
+            raise HTTPException(409, "Proposal unavailable or already reviewed.")
+        if not approve:
+            return {"state": "rejected"}
+        decision_id = None
+        try:
+            decision_id = remember(channel, Memory(**dict(row)), actor)["id"]
+            if not decision_id:
+                raise HTTPException(503, "Verify the decision in Knuten.")
+            return {"state": "approved", "id": decision_id}
+        finally:
+            with db.db() as conn:
+                conn.execute("UPDATE handoffs SET state=?, decision_id=? WHERE id=?",
+                             ("approved" if decision_id else "uncertain", decision_id, key))
 
     @api.post("/jobs/{key}/decide")
     def decide(key: str, body: Decision, actor=Depends(owner)):

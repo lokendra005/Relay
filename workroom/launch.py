@@ -28,6 +28,7 @@ def reference(task):
     keys = set()
     seen = False
     carry = ""
+    overlap = 512
     chunks = [task] if isinstance(task, str) else codecs.iterdecode(task.parts(), "utf-8")
     for part in chunks:
         if any(not c.isprintable() and c not in "\n\t\r" for c in part):
@@ -37,10 +38,11 @@ def reference(task):
         if automatic.SENSITIVE.search(text):
             raise ValueError("Remove sensitive text or fenced code before saving a task.")
         # Keep the last possible unfinished case until its right boundary is known.
+        # Only a truncated window can invent a left boundary at position zero.
         for match in automatic.CASE.finditer(text):
-            if match.end() < len(text) and (not carry or match.start()):
+            if match.end() < len(text) and (match.start() or len(carry) < overlap):
                 keys.add(match[0].upper())
-        carry = text[-512:]
+        carry = text[-overlap:]
     if not seen:
         raise ValueError("Use a nonempty text task.")
     for match in automatic.CASE.finditer(carry):

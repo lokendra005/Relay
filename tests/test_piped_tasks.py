@@ -109,3 +109,12 @@ def test_boundary_filters_still_apply(tail):
             yield tail[2:].encode()
     with pytest.raises(ValueError):
         launch.reference(Split())
+
+
+def test_first_case_split_across_short_reads():
+    class Split:
+        def parts(self):
+            yield b"QA-1"
+            yield b"23"
+            yield b" inspect the tail"
+    assert launch.reference(Split()) == "QA-123"

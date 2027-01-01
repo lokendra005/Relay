@@ -118,3 +118,36 @@ def test_long_lived_client_rechecks_binding(tmp_path):
             assert (await c.call_tool("karyatrail_checkpoint", {"title":"Task","summary":"do not save"})).is_error
 
     asyncio.run(check())
+
+
+def test_fresh_desktop_can_share_before_provider_setup(tmp_path, monkeypatch):
+    from workroom import automatic
+
+    home = tmp_path/"app"
+    monkeypatch.setenv("RELAY_CUTOVER_DIR", str(home))
+    monkeypatch.setenv("RELAY_HOME", str(tmp_path/"operator"))
+    client = TestClient(create_app(home), base_url="http://localhost")
+    login(client, home)
+    project = tmp_path/"new"
+    project.mkdir()
+    key = projects.connect(project)
+    journal = Journal(home/"spaces"/key)
+    with journal.db() as db:
+        automatic.capture(db, "engineering", "cursor", "TRY-42 packaging review")
+    packet = automatic.recall(journal, "engineering", "TRY-42")
+    assert packet["local_notes"] and packet["notes"][0]["summary"] == "TRY-42 packaging review"
+    (journal.path.parent/"channels.json").write_text("{}")
+    with pytest.raises(FileNotFoundError):
+        automatic.recall(journal, "engineering", "TRY-42")
+
+
+def test_install_respects_first_run_client_directories(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path/"custom codex"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path/"custom claude"))
+    monkeypatch.setattr(connect, "runtime", lambda: ["python", "my bridge"])
+    monkeypatch.setattr(connect.shutil, "which", lambda _: None)
+    connect.install()
+    for name in ["custom codex/hooks.json", "custom claude/settings.json", ".cursor/hooks.json"]:
+        assert json.loads((tmp_path/name).read_text())["hooks"]
+    assert not (tmp_path/".codex").exists()

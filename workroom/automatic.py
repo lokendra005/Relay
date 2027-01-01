@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .journal import Journal, now
-from .settings import Settings, workspace_scope
+from .settings import Settings, home, workspace_scope
 from . import knuten
 
 CASE = re.compile(r"(?<![\w-])[A-Z][A-Z0-9]{0,14}-\d{1,12}(?![\w-])", re.I)
@@ -61,6 +61,14 @@ def read_note(journal, channel, note_id, offset=0):
                         "next_offset": end if end < len(row["summary"]) else None}
 
 
+def local_notes(journal):
+    # Only projects created before provider setup can start in notes-only mode.
+    # Never silently drop decisions if a configured provider becomes unavailable.
+    root = journal.path.parent
+    return ((root/"local-notes").is_file() and not (root/"channels.json").exists()
+            and not (home()/"connections.json").exists())
+
+
 def recall(journal, channel, prompt, settings=None):
     key = topic(prompt)
     with journal.db() as db:
@@ -69,7 +77,8 @@ def recall(journal, channel, prompt, settings=None):
         rows = db.execute("""SELECT id,source,created,title,summary FROM handoffs
             WHERE channel=? AND state='checkpoint' AND (title=? COLLATE NOCASE OR title LIKE ? OR title LIKE ?)
             ORDER BY rowid DESC LIMIT 21""", (channel, key, key+" %", key+":%")).fetchall()
-    decisions = knuten.memories(settings or Settings.load(), channel)
+    local = settings is None and local_notes(journal)
+    decisions = [] if local else knuten.memories(settings or Settings.load(), channel)
     rules = [d for d in decisions if topic(d["title"]) in ("Project", key)]
     if len(rules) > 5 or sum(len(d["summary"])+len(d["title"]) for d in rules) > 6000:
         raise ValueError("Review channel decisions before using automatic memory.")
@@ -82,7 +91,7 @@ def recall(journal, channel, prompt, settings=None):
         if len(json.dumps([*notes, item], ensure_ascii=False)) > 4500 and notes:
             break
         notes.append(item)
-    return dict(enabled=True, topic=key, notes=notes, decisions=rules, more=len(rows) > len(notes))
+    return dict(enabled=True, local_notes=local, topic=key, notes=notes, decisions=rules, more=len(rows) > len(notes))
 
 
 def hook(root, channel, source, project, event=None):

@@ -164,7 +164,10 @@ def routes(root):
     @api.get("/automatic/{channel}")
     def automatic_status(channel: TeamChannel):
         with db.db() as conn:
-            return {"enabled": automatic.enabled(conn, channel)}
+            status = {"enabled": automatic.enabled(conn, channel)}
+            if automatic.local_notes(db):
+                status["local_notes"] = True
+            return status
 
     @api.post("/automatic/{channel}")
     def configure(channel: TeamChannel, enabled: bool = Body(embed=True, strict=True), actor=Depends(owner)):

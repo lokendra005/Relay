@@ -115,6 +115,28 @@ def missing_text(text, required):
     return [value for value in required if not present(text, value)]
 
 
+_NAMED = re.compile(r"""\b(?:check|repo(?:sitory)?|workflow|branch)(?:\s+(?:named|called))?\s+[`"'“‘]([^`"'“”‘’\n]{1,100})[`"'”’]""", re.I)
+_PR = re.compile(r"(?<!\w)#\d+\b")
+
+
+def reference_issue(channel, answer, brief, context, decisions, required, assignments):
+    """Reject unsupported identifiers before another specialist can repeat them."""
+    if channel != "engineering":
+        return
+    from .automatic import CASE
+    evidence = "\n".join([brief, context, *required,
+                         *(d["title"] + "\n" + d["summary"] for d in decisions),
+                         *(a.get("task", "") + "\n" + a.get("guidance", "") for a in assignments)])
+    if not CASE.search(evidence):
+        return
+    for kind in (CASE, _PR):
+        if set(kind.findall(answer.casefold())) - set(kind.findall(evidence.casefold())):
+            return "Use only ticket and issue references present in the supplied evidence."
+    for name in _NAMED.findall(answer):
+        if not re.search(r"(?<![\w./-])" + re.escape(name) + r"(?![\w/-]|\.\w)", evidence, re.I):
+            return "Use only check, repository, workflow and branch names present in the supplied evidence."
+
+
 def check_outputs(channel, outcome, required):
     if not required:
         return []

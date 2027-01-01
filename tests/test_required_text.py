@@ -249,3 +249,34 @@ def test_queued_parallel_specialists_refresh_only_before_dispatch(monkeypatch, s
             teams.run(None, request, [decision], record)
         assert reads
         assert sorted(calls) == ["Editor", "Writer"]
+
+
+@pytest.mark.parametrize("unsupported", ['check named "check-123"', 'repository "repo1"', 'PR #812', 'OPS-114'])
+def test_engineering_invented_refs_stop_chain_and_approval(monkeypatch, unsupported):
+    from fastapi import HTTPException
+    from workroom.routes import preflight
+    request = General(channel="engineering", brief="CI-42 summarize check failures", must_include=["CI-42"],
+                      context="Five failures in repo10. PR #8129.", mode="sequential",
+                      assignments=[dict(role=role,task="Analyze CI") for role in ("Writer", "Editor")])
+    invented = "CI-42 found " + unsupported
+    calls = []
+    def generate(settings, instruction, evidence, tokens):
+        calls.append(evidence)
+        return invented
+    monkeypatch.setattr(teams, "generate", generate)
+    state, result = teams.run(None, request, [], lambda *_: None)
+    assert state == "blocked" and len(result["agents"]) == 1 and len(calls) == 2
+    assert result["agents"][0]["reference_issue"] and calls[-1]["retry_reference"]
+    with pytest.raises(HTTPException) as exc:
+        preflight(dict(channel="engineering", inputs=request.model_dump(), brief=request.brief, steps=[],
+                       outcome={"agents":[{"answer":invented}], "summary":"CI-42 needs review."}))
+    assert exc.value.status_code == 409 and "supplied evidence" in exc.value.detail
+
+
+def test_engineering_corrected_reference_must_be_in_evidence(monkeypatch):
+    request = General(channel="engineering", brief="CI-42 review PR #34", context="Check name is api-lint.",
+                      assignments=[dict(role="Reviewer",task="Review failures")])
+    answers = iter(['CI-42 check "fake".', 'CI-42 check "api-lint" on PR #34.'])
+    monkeypatch.setattr(teams, "generate", lambda *_: next(answers))
+    status, result = teams.run(None, request, [], lambda *_: None)
+    assert status == "review" and result["agents"][0]["corrected"]

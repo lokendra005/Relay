@@ -8,7 +8,7 @@ from . import knuten, policy, providers
 from .channels import TeamChannel
 from .columns import check_summary, totals
 from .model import generate
-from .requirements import approval_issue, guidance, length_issue, missing_text, required_text, sentence_target
+from .requirements import approval_issue, guidance, length_issue, missing_text, reference_issue, required_text, sentence_target
 from .requests import Assignment, Brief
 
 
@@ -74,7 +74,7 @@ def specialize(settings, assignment, packet):
                "If the requested source information is absent, begin with NEEDS INPUT and say what is missing.")
     instruction = ("Complete only assignment.task for the stated goal in 140 words or fewer. "
                     "Use the selected decision constraints and role guidance. Use original evidence for facts. Previous drafts may be wrong. "
-                    "Check constraints step by step, including eligibility, priority and available quantities. "
+                    "Check only constraints relevant to this task. Never invent names, examples or references. "
                     "Preserve exact numbers and verified totals. Do not add currency or placeholders. "
                     "State uncertainty and separate hypotheses and recommendations from facts. "
                     "Never invent results or claim to have taken an external action. " + missing)
@@ -95,6 +95,8 @@ def specialize(settings, assignment, packet):
                         "Do not mention internal instructions or policies. Count the sentences before returning.")
     if packet.get("retry_length"):
         instruction += " Rewrite the previous answer to correct its sentence count. Keep all required references."
+    if packet.get("retry_reference"):
+        instruction += " Remove unsupported references from your previous answer. " + packet["retry_reference"]
     if packet.get("retry_missing"):
         instruction += " Your last draft omitted required text. Rewrite it, including all retry_missing values."
     evidence = {"assignment": assignment.model_dump(), **packet, "decisions": guidance(packet["decisions"])}
@@ -128,20 +130,29 @@ def delegate(settings, assignments, packet, record, start=1, *, channel="general
             missing = missing_text(answer, required)
             target = packet.get("sentence_count")
             length = length_issue(answer, target)
+
+            def check_refs(text):
+                if channel != "engineering":
+                    return
+                return reference_issue(channel, text, packet["goal"], packet["supplied"],
+                                       packet["decisions"], required, [assignment.model_dump()])
+
+            issue = check_refs(answer)
             corrected = False
-            if (missing or length) and assignment.provider == "local" and not answer.upper().startswith("NEEDS INPUT"):
+            if (missing or length or issue) and assignment.provider == "local" and not answer.upper().startswith("NEEDS INPUT"):
                 record("Knuten check", "Requested one local correction.", {
-                    "specialist": index, "missing": missing, "length": length, "original": answer})
+                    "specialist": index, "missing": missing, "length": length, "reference": issue, "original": answer})
                 answer = specialize(settings, assignment, packet | {"retry_missing": missing, "retry_length": length,
-                                                                   "draft": answer})
+                                                                   "draft": answer, "retry_reference": issue})
                 missing = missing_text(answer, required)
                 length = length_issue(answer, target)
-                corrected = not length and not missing and not answer.upper().startswith("NEEDS INPUT")
+                issue = check_refs(answer)
+                corrected = not issue and not length and not missing and not answer.upper().startswith("NEEDS INPUT")
             arithmetic = []
             if packet.get("verified_calculation") and not answer.upper().startswith("NEEDS INPUT"):
                 arithmetic = check_summary(answer, packet["verified_calculation"], packet["goal"] + "\n" + packet["supplied"])
             authorization = approval_issue(channel, packet.get("supplied", ""), answer)
-            waiting = missing or length or arithmetic or authorization or answer.upper().startswith("NEEDS INPUT")
+            waiting = missing or length or arithmetic or issue or authorization or answer.upper().startswith("NEEDS INPUT")
             checks = [] if waiting else policy.screen(settings, packet.get("decisions", []), answer, assignment.role, channel)
             state = "waiting" if waiting or policy.issues(checks) else "done"
             item = {**identity, "role": assignment.role, "task": assignment.task,
@@ -152,6 +163,8 @@ def delegate(settings, assignments, packet, record, start=1, *, channel="general
                 item["length_issue"] = length
             if arithmetic:
                 item["calculation_issues"] = arithmetic
+            if issue:
+                item["reference_issue"] = issue
             if authorization:
                 item["approval_issue"] = authorization
             if checks:
@@ -205,6 +218,8 @@ def run(settings, request, context, record):
         result["policy_checks"] = checks
     missing = policy.issues(checks)
     for item in results:
+        if item.get("reference_issue"):
+            missing.append(item["role"] + " · " + item["reference_issue"])
         if item.get("approval_issue"):
             missing.append(item["role"] + " · " + item["approval_issue"])
         missing.extend(item["role"] + " · " + issue for issue in item.get("calculation_issues", []))

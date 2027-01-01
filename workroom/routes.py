@@ -17,7 +17,7 @@ from .model import ENDPOINT
 from .requests import Decision, Memory, Purchase
 from .settings import Settings
 from .teams import Goal, plan
-from .requirements import approval_issue, check_outputs, draft_target, forbidden_text, length_issue, required_text, violations
+from .requirements import approval_issue, check_outputs, draft_target, forbidden_text, length_issue, reference_issue, required_text, violations
 
 
 def principal(request: HTTPRequest):
@@ -72,6 +72,13 @@ def preflight(job, *, fields=()):
             raise HTTPException(409, "An export field contains text prohibited by Knuten.")
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
+    if job["channel"] == "engineering":
+        inputs = job["inputs"]
+        for text in [job["outcome"].get("summary", ""), *(a["answer"] for a in job["outcome"].get("agents", []))]:
+            issue = reference_issue("engineering", text, job["brief"], inputs.get("context", ""),
+                                    snapshot, required, inputs.get("assignments", []))
+            if issue:
+                raise HTTPException(409, issue)
     issues = check_outputs(job["channel"], job["outcome"], required)
     if not issues:
         issues = policy.verify(settings, snapshot, job["channel"], job["outcome"], brief=job["brief"])

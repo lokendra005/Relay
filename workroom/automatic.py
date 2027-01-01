@@ -26,7 +26,7 @@ def enabled(db, channel):
     return db.execute("SELECT 1 FROM auto_memory WHERE channel=?", (channel,)).fetchone() is not None
 
 
-def capture(db, channel, source, text, *, job=None, brief=""):
+def capture(db, channel, source, text, *, job=None, brief="", interrupted=False):
     if not isinstance(text, str) or not enabled(db, channel):
         return
     text = text.strip()
@@ -36,7 +36,10 @@ def capture(db, channel, source, text, *, job=None, brief=""):
     if {m.upper() for m in CASE.findall(text)} - {key}:
         key = "Multiple cases"
     summary = text
-    title = key + " · " + ("Team draft" if job else "Automatic note")
+    if interrupted and brief == "Unassigned":
+        key = brief
+    label = "Interrupted" if interrupted else "Team draft" if job else "Automatic note"
+    title = key + " · " + label
     last = db.execute("""SELECT summary FROM handoffs WHERE channel=? AND source=? AND title=?
                          AND state='checkpoint' ORDER BY rowid DESC LIMIT 1""", (channel, source, title)).fetchone()
     if last and last["summary"] == summary and not job:
@@ -46,6 +49,16 @@ def capture(db, channel, source, text, *, job=None, brief=""):
                   VALUES(?,?,?,?,?,?,'checkpoint')""",
                (saved_id, channel, source, now(), title, summary))
     return saved_id
+
+
+def interrupted(db, channel, source, key, text):
+    message = "Interrupted before completion. Verify progress before continuing."
+    if text and not SENSITIVE.search(text):
+        message += "\nUnverified partial reply\n" + text
+    elif not key or key == "Project":
+        key = "Unassigned"
+        message += " No case or eligible reply was available. Reopen the original chat."
+    capture(db, channel, source, message, brief=key if key != "Project" else "", interrupted=True)
 
 
 def read_note(journal, channel, note_id, offset=0):
@@ -69,14 +82,17 @@ def local_notes(journal):
             and not (home()/"connections.json").exists())
 
 
-def recall(journal, channel, prompt, settings=None):
+def recall(journal, channel, prompt, settings=None, *, team=False):
+    from .recovery import recover
+    recover(journal, channel)
     key = topic(prompt)
     with journal.db() as db:
         if not enabled(db, channel):
             return None
         rows = db.execute("""SELECT id,source,created,title,summary FROM handoffs
             WHERE channel=? AND state='checkpoint' AND (title=? COLLATE NOCASE OR title LIKE ? OR title LIKE ?)
-            ORDER BY rowid DESC LIMIT 21""", (channel, key, key+" %", key+":%")).fetchall()
+            AND (?=0 OR title NOT LIKE '% · Interrupted')
+            ORDER BY rowid DESC LIMIT 21""", (channel, key, key+" %", key+":%", team)).fetchall()
     local = settings is None and local_notes(journal)
     decisions = [] if local else knuten.memories(settings or Settings.load(), channel)
     rules = [d for d in decisions if topic(d["title"]) in ("Project", key)]
@@ -102,10 +118,15 @@ def hook(root, channel, source, project, event=None):
     if not roots or len(roots) != 1 or not roots[0] or Path(roots[0]).resolve() != Path(project).resolve():
         return
     journal = Journal(root)
+    from . import recovery
+    if kind in ("UserPromptSubmit", "sessionStart", "beforeSubmitPrompt"):
+        recovery.recover(journal, channel)
     session = event.get("session_id") or event.get("conversation_id")
     key = ""
+    response = kind == ("afterAgentResponse" if source == "cursor" else "Stop")
     if isinstance(session, str) and 0 < len(session) <= 200:
         with journal.db() as db:
+            db.execute("BEGIN IMMEDIATE")
             if not enabled(db, channel):
                 return
             stamp = int(time.time())
@@ -121,12 +142,15 @@ def hook(root, channel, source, project, event=None):
                 if requested != "Project" or not key:
                     key = requested
                 db.execute("INSERT OR REPLACE INTO active_cases VALUES(?,?,?,?,?)", (*params, key, stamp))
-    if kind == ("afterAgentResponse" if source == "cursor" else "Stop"):
+            recovery.track(db, channel, source, session, project, event, key)
+            if response:
+                capture(db, channel, source, event.get("text" if source == "cursor" else "last_assistant_message"),
+                        brief=key if key != "Project" else "")
+    elif response:
         with journal.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            capture(db, channel, source, event.get("text" if source == "cursor" else "last_assistant_message"),
-                    brief=key if key != "Project" else "")
-    elif kind == "UserPromptSubmit" and source != "cursor":
+            capture(db, channel, source, event.get("text" if source == "cursor" else "last_assistant_message"))
+    if kind == "UserPromptSubmit" and source != "cursor":
         with workspace_scope(root, False):
             packet = recall(journal, channel, key or event.get("prompt", ""))
         if packet:

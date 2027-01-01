@@ -40,6 +40,9 @@ class Journal:
         self.path = root / "workroom.db"
         with self.db() as db:
             db.executescript("""
+            CREATE TABLE IF NOT EXISTS pending_turns (
+              channel TEXT, source TEXT, session TEXT, turn TEXT, subject TEXT, project TEXT, pid INTEGER, path TEXT,
+              PRIMARY KEY(channel,source,session));
             CREATE TABLE IF NOT EXISTS cursor_sessions (
               channel TEXT, session TEXT, position INTEGER, updated INTEGER,
               PRIMARY KEY(channel, session));
@@ -166,9 +169,15 @@ class Journal:
     def recover(self):
         """Call once on startup of the single-process desktop app."""
         with self.db() as db:
-            db.execute("""UPDATE jobs SET status='failed', outcome=?
-                          WHERE status IN ('running','queued')""",
-                       (json.dumps({"error": "Relay stopped during this run. Start a new run to retry."}),))
+            from .automatic import interrupted, topic
+            rows = db.execute("""UPDATE jobs SET status='failed', outcome=?
+                          WHERE status IN ('running','queued') RETURNING id,channel,brief""",
+                       (json.dumps({"error": "KaryaTrail stopped during this run. Review saved steps before retrying."}),))
+            for row in rows.fetchall():
+                steps = db.execute("SELECT detail FROM steps WHERE job=? ORDER BY seq", (row["id"],))
+                answers = [item["answer"] for detail, in steps if isinstance(item := json.loads(detail), dict)
+                           and item.get("state") == "done" and isinstance(item.get("answer"), str)]
+                interrupted(db, row["channel"], "KaryaTrail", topic(row["brief"]), "\n".join(answers))
 
     def decide(self, key, approve, reviewer, note):
         reviewer = reviewer.strip()

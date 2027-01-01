@@ -9,7 +9,7 @@ from .journal import Journal
 from .launch import remember
 
 
-def run(client, stdin=sys.stdin, stdout=sys.stdout):
+def run(client, stdin=sys.stdin, stdout=sys.stdout, *, plain=False):
     target = projects.resolve(os.getcwd())
     if not target:
         raise ValueError("Connect this project using Connect agents.command first.")
@@ -23,13 +23,18 @@ def run(client, stdin=sys.stdin, stdout=sys.stdout):
         if not recovery.IDENTIFIER.fullmatch(session):
             raise ValueError("Cursor did not return a valid chat ID.")
     for line in stdin:
-        try:
-            item = json.loads(line)
-            task = item["text"]
-            if not isinstance(task, str) or not task.strip() or set(item) != {"text"}:
-                raise ValueError
-        except (ValueError, TypeError, KeyError):
-            raise ValueError("Each input line must be a JSON object with one nonempty text field.") from None
+        if plain:
+            task = line.removesuffix("\n").removesuffix("\r")
+            if not task.strip():
+                raise ValueError("Each input line must contain a nonempty task.")
+        else:
+            try:
+                item = json.loads(line)
+                task = item["text"]
+                if not isinstance(task, str) or not task.strip() or set(item) != {"text"}:
+                    raise ValueError
+            except (ValueError, TypeError, KeyError):
+                raise ValueError("Each input line must be a JSON object with one nonempty text field.") from None
         if client == "codex":
             command = ["codex", "exec", "--sandbox", "read-only", "--json", "-"] if session is None else ["codex", "exec", "resume", "--json", session, "-"]
         else:

@@ -18,7 +18,7 @@ from .journal import Journal, now
 
 CLIENTS = {"codex": ["codex", "exec"], "claude": ["claude", "-p"], "cursor": ["agent", "-p"]}
 USAGE = """kt {codex|claude|cursor} 'CASE-42 task'   (use - to read a task from stdin)
-kt stream {codex|cursor}  (newline-delimited JSON messages)
+kt stream {codex|cursor} [--text]  (one message per line)
 kt list
 kt show CASE-42  (or use the task ID)
 kt forget TASK_ID"""
@@ -321,16 +321,21 @@ def main():
         raise ValueError(USAGE)
     client, *rest = args
     if not native and client == "stream":
-        if len(rest) != 1 or rest[0] not in ("codex", "cursor"):
+        if len(rest) not in (1, 2) or rest[0] not in ("codex", "cursor") or (len(rest) == 2 and rest[1] != "--text"):
             raise ValueError(USAGE)
         from .agent_stream import run
-        return run(rest[0])
+        return run(rest[0], plain=len(rest) == 2)
     if native and client in ("agent", "cursor-agent"):
         client = "cursor"
     if client not in (*CLIENTS, "list", "show", "forget"):
         raise ValueError(USAGE)
     if native and args[0] not in ("agent", "cursor-agent", "claude", "codex"):
         raise ValueError(USAGE)
+    if native and args in (["codex", "exec", "--karyatrail-text-stream", "-"],
+                           ["agent", "-p", "--karyatrail-text-stream"],
+                           ["cursor-agent", "-p", "--karyatrail-text-stream"]):
+        from .agent_stream import run
+        return run(client, plain=True)
     invocation = native_task(args) if native else None
     prompt = invocation.prompt if invocation else None
     folder = invocation.folder if invocation else Path.cwd()

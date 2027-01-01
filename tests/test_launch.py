@@ -85,23 +85,26 @@ def test_sensitive_paused_and_duplicate_cases(project, capsys):
 
 
 def test_shell_installer_and_native_options(tmp_path, monkeypatch):
+    def task(args):
+        invocation = launch.native_task(args)
+        return invocation.prompt if invocation and invocation.prompt != "-" else None
     monkeypatch.setenv("RELAY_CUTOVER_DIR", str(tmp_path/"data"))
-    assert launch.native_task(["agent","-p","--mode","ask","task"])
-    assert launch.native_task(["codex","exec","--sandbox","read-only","task"])
-    assert launch.native_task(["claude","-p","--tools","","--","task"])
+    assert task(["agent","-p","--mode","ask","task"])
+    assert task(["codex","exec","--sandbox","read-only","task"])
+    assert task(["claude","-p","--tools","","--","task"])
     for command in [
         ["codex"], ["claude"], ["agent"], ["cursor-agent", "--mode=ask"],
         ["codex", "--model", "example", "exec"], ["claude", "--model", "example", "-p"],
         ["agent", "--mode", "ask", "--print"], ["codex", "e", "--json"]
     ]:
-        assert launch.native_task(command+["QA-99 review this"])=="QA-99 review this"
-    assert launch.native_task(["agent","review the plan","--mode","ask"])=="review the plan"
+        assert task(command+["QA-99 review this"])=="QA-99 review this"
+    assert task(["agent","review the plan","--mode","ask"])=="review the plan"
     for args in [["codex","login"], ["claude","auth","login"], ["agent","status"],
                  ["agent","--workspace","path","my task"], ["claude","--model","my model"],
                  ["codex","exec","--","more","words"], ["claude","-p","--tools","text"],
                  ["codex","login","value"],["agent","-p","--api-key","value"],
                  ["codex","exec","--cd","other","task"],["claude","-p","-"]]:
-        assert not launch.native_task(args)
+        assert not task(args)
     path=tmp_path/".zshrc"
     path.write_text("# existing\n")
     connect.shell(tmp_path)
@@ -214,3 +217,37 @@ def test_cursor_first_task_in_connected_terminal(tmp_path, monkeypatch, line):
     with pytest.raises(SystemExit) as exit:
         launch.main()
     assert exit.value.code == 0
+
+
+@pytest.mark.parametrize("args", [
+    ["codex", "exec", "--effort", "low", "--color=never", "-sread-only", "--no-subagents"],
+    ["codex", "-c", 'profile="QA-46"', "exec", "--output-last-message", "out.txt"],
+    ["claude", "--permission-mode", "plan", "--verbose", "-p", "--tools", "Read", "Grep", "--"],
+    ["cursor-agent", "-p", "-H", "X-Trace: QA-47", "--plan", "--stream-partial-output"],
+    ["agent", "--api-key", "do-not-capture", "-p", "--future=value"],
+    ["codex", "exec", "--new-option", "do-not-capture", "--color", "auto", "--"],
+])
+def test_only_positional_prompt_is_backed_up(args):
+    parsed = launch.native_task(args + ["QA-45 review dependencies"])
+    assert parsed == launch.Invocation("QA-45 review dependencies", Path.cwd(), True)
+
+
+@pytest.mark.parametrize("args", [
+    ["codex", "exec", "--unknown", "do-not-capture"],
+    ["agent", "--api-key", "do-not-capture"],
+    ["agent", "login", "--api-key", "do-not-capture"],
+    ["claude", "-p", "--input-format=stream-json", "QA-42 ignored"],
+    ["codex", "exec", "--worktree", "QA-42 ignored"],
+    ["codex", "exec", "--cd", ".", "-C", ".", "QA-42 ignored"],
+    ["codex", "exec", "--help"],
+])
+def test_ambiguous_invocations_are_not_prompts(args):
+    assert launch.native_task(args) is None
+
+
+def test_case_saved_to_selected_directory(tmp_path):
+    folder = tmp_path/"selected project"
+    folder.mkdir()
+    for command in (["codex", "exec", "-C", str(folder)], ["codex", "exec", "-C"+str(folder)],
+                    ["agent", "-p", "--workspace="+str(folder)]):
+        assert launch.native_task(command + ["QA-11 verify"]).folder == folder.resolve()

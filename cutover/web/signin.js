@@ -25,7 +25,7 @@ function render() {
   document.querySelector('h1').textContent = title
   document.title = title + ' · KaryaTrail'
   document.querySelector('#signin-hint').textContent = join
-    ? 'Use your invitation code. For first-time setup, use the code from your server.'
+    ? 'Use your invitation code. On your first Mac setup, open owner-setup.txt in the Finder window shown by Start Relay.command and paste the code.'
     : 'Open your workspace to pick up where you left off.'
   document.querySelector('.signin-toggle span').textContent = join ? 'Already have an account?' : 'Have a code?'
   toggle.textContent = join ? 'Sign in' : 'Join a workspace'

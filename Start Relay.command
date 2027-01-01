@@ -1,6 +1,8 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h}"
+umask 077
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 url=http://127.0.0.1:8765/
 # Optional local launcher provisioned by the operator, never from the checkout.
 launcher="${RELAY_HOME:-$HOME/.relay}/start-knuten"
@@ -10,7 +12,12 @@ fi
 ready() { curl -fsS --max-time 2 "${url}api/reviews/sample/1" 2>/dev/null | grep -q '"id":"sample"'; }
 if ! ready; then
   if [[ ! -x .venv/bin/python ]]; then
-    python3 -m venv .venv
+    python=$(command -v python3.12 || command -v python3 || true)
+    if [[ -z "$python" ]] || ! "$python" -c 'import sys; sys.exit(sys.version_info < (3, 12))'; then
+      echo 'Install Python 3.12 or newer and open Start Relay.command again.'
+      exit 1
+    fi
+    "$python" -m venv .venv
   fi
   if ! .venv/bin/python -c 'from mcp import Client; from mcp.server.mcpserver import MCPServer; import uvicorn, fastapi, httpx' 2>/dev/null; then
     .venv/bin/python -m pip install -r requirements.txt

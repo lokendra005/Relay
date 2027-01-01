@@ -11,7 +11,7 @@ From the checkout, the equivalent terminal command for selected folders is:
 
     .venv/bin/python -m workroom.connect --install /path/to/first /path/to/second
 
-To connect repositories immediately under a parent folder, replace the folder arguments with --scan /path/to/parent. Repeat setup for new unrelated projects or after updating the desktop bridge. The installer writes user-level settings and a private runtime, leaving project files alone. It uses your existing local KaryaTrail owner and requires an operational Knuten installation. Initial setup can fetch Python dependencies.
+To connect repositories immediately under a parent folder, replace the folder arguments with --scan /path/to/parent. Repeat setup for new unrelated projects or after updating the desktop bridge. The installer writes user-level settings and a private runtime, leaving project files alone. It uses your local KaryaTrail owner. Initial setup can fetch Python dependencies. On a fresh Mac with Python 3.12, new projects can share local working notes before you configure providers. For verified decisions and team workflows, [set up Knuten and the local model](WORKSPACE.md). Once a project uses Knuten, a connection failure blocks automatic recall until decisions can be verified.
 
 Each independent repository has a separate workspace. Subdirectories and verified Git worktrees route back to it. Different repositories never share notes based on a matching ticket alone. Use Connected projects to disconnect a folder and its worktrees, or reconnect it by selecting it again. Existing history remains in its workspace. Restart clients after any binding change to clear old chat context.
 

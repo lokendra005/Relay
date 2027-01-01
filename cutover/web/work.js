@@ -604,7 +604,7 @@ async function memoryPage(channel,version,before=0){
     '<p>When enabled, configured clients save eligible replies and team drafts. Recent context follows each case key, such as KT-940. Open longer notes below to read the full text. Unkeyed work shares a Project thread. Connected clients may pass notes to their model providers.</p>'+
     (isOwner?'<button id="toggle-auto">'+(mode.enabled?'Pause automatic handoffs':'Enable automatic handoffs')+'</button>':'')+'</section>':'')+
     '<h2>Approved decisions</h2><small>Knuten · Active human decisions</small>'+
-    (rows===null?'<p role="alert">Knuten could not verify these decisions. Check Connections and review disputed records.</p>':
+    (mode.local_notes?'<p>Working notes are available on this Mac. To add approved decisions, follow the Knuten setup in docs/WORKSPACE.md.</p>':rows===null?'<p role="alert">Knuten could not verify these decisions. Check Connections and review disputed records.</p>':
       rows.map(r=>'<article><b>'+esc(r.title)+'</b><pre>'+esc(r.summary)+'</pre><small>Knuten ID · '+esc(r.id)+'</small></article>').join('')||'<p>No active decisions in this channel.</p>')+
     '<h2>Working notes</h2><small>KaryaTrail · Unverified checkpoints and proposals</small>'+
     '<div id="note-feed"></div><div class="bar"><button id="refresh">Latest notes</button><a href="#'+channel+'">Open channel and review proposals →</a></div>'

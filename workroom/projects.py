@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .journal import Journal, now
+from .settings import home
 
 
 def base():
@@ -71,6 +72,8 @@ def connect(folder):
             name += " " + workspace[:5]
         root = base() / "spaces" / workspace
         root.mkdir(mode=0o700, parents=True)
+        if not (home()/"connections.json").exists():
+            (root/"local-notes").touch(mode=0o600)
         with Journal(root).db() as journal:
             journal.execute("INSERT INTO auto_memory VALUES('engineering')")
         db.execute("INSERT INTO workspaces VALUES(?,?)", (workspace, name))

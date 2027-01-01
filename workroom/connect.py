@@ -97,8 +97,13 @@ def install():
     home = Path.home()
     command = runtime()
     name = "karyatrail_desktop"
-    for client, path in (("codex", ".codex/hooks.json"), ("claude", ".claude/settings.json"),
-                         ("cursor", ".cursor/hooks.json")):
+    codex = Path(os.getenv("CODEX_HOME") or home/".codex").expanduser()
+    claude = Path(os.getenv("CLAUDE_CONFIG_DIR") or home/".claude").expanduser()
+    for client, path in (("codex", codex/"hooks.json"), ("claude", claude/"settings.json"),
+                         ("cursor", home/".cursor/hooks.json")):
+        if not path.is_absolute():
+            raise ValueError("Choose an absolute settings directory for " + client)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         config = {"command": command[0], "args": command[1:]+[client, "mcp"]}
         cmd = shlex.join(command+[client, "hook"])
         if client == "cursor":
@@ -107,7 +112,6 @@ def install():
                 if existing != config:
                     raise ValueError("A different desktop connection already uses this name.")
             update(home/".cursor/mcp.json", edit)
-            cursor_permissions(home/".cursor/cli-config.json", name)
         elif shutil.which(client):
             check = subprocess.run([client, "mcp", "get", name], cwd=home, capture_output=True, text=True)
             if check.returncode:
@@ -116,7 +120,7 @@ def install():
                 subprocess.run([client, "mcp", *args], cwd=home, check=True, stdout=subprocess.DEVNULL)
             elif str(command[0]) not in check.stdout:
                 raise ValueError("Review the existing KaryaTrail entry in " + client)
-        update(home/path, lambda data: hooks(data, client, cmd))
+        update(path, lambda data: hooks(data, client, cmd))
 
 
 def cursor_enable(folder):
@@ -160,7 +164,13 @@ def main():
                 cursor_enable(folder)
             except (OSError, ValueError, subprocess.SubprocessError):
                 print(f"Cursor needs manual server review in {folder.name}.", file=sys.stderr)
-    print(f"Connected {len(folders)} folders across {len(registered)} projects.")
+    # Cursor may create its first CLI config during mcp enable.
+    if args.install:
+        cursor_permissions(Path.home()/".cursor/cli-config.json", "karyatrail_desktop")
+    if folders:
+        print(f"Connected {len(folders)} folder(s) across {len(registered)} project(s).")
+    else:
+        print("Desktop connections updated. Existing project selections are unchanged.")
     print("Open http://127.0.0.1:8765/work#connect to review connections. Review new Codex hooks in /hooks.")
 
 

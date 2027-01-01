@@ -60,6 +60,20 @@ def forward(workspace, pid):
             del pending[:end]
             start = 0
             task = user_text(frame)
+            if not task:
+                try:
+                    obj = json.loads(frame)
+                except (ValueError, RecursionError):
+                    obj = None
+                if (isinstance(obj, dict) and obj.get("type") == "user" and
+                        not obj.get("parent_tool_use_id") and not obj.get("isReplay") and
+                        not obj.get("isSynthetic") and isinstance(obj.get("message"), dict) and
+                        obj["message"].get("role") == "user" and
+                        not (isinstance(obj["message"].get("content"), list) and
+                             all(isinstance(part, dict) and part.get("type") == "tool_result"
+                                 for part in obj["message"]["content"]))):
+                    print("KaryaTrail could not back up this user message. Its non-text or mixed content is still forwarded.",
+                          file=sys.stderr, flush=True)
             if task:
                 target = projects.resolve(Path.cwd())
                 if target and target[1] == workspace:

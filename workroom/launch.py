@@ -1,6 +1,9 @@
 """Commit a private recovery copy before replacing this process with a coding client."""
 import os
 import secrets
+import select
+import stat
+import time
 import sqlite3
 import sys
 from collections import deque
@@ -17,10 +20,11 @@ kt list
 kt show CASE-42  (or use the task ID)
 kt forget TASK_ID"""
 CHANNEL = "engineering"
+TASK_LIMIT = 32000
 
 
 def reference(task):
-    if not task.strip() or len(task) > 32000 or any(not c.isprintable() and c not in "\n\t\r" for c in task):
+    if not task.strip() or len(task) > TASK_LIMIT or any(not c.isprintable() and c not in "\n\t\r" for c in task):
         raise ValueError("Use a nonempty text task up to 32,000 characters.")
     if automatic.SENSITIVE.search(task):
         raise ValueError("Remove sensitive text or fenced code before saving a task.")
@@ -192,11 +196,15 @@ def native_task(args):
             elif flag in ("--worktree", "-w", "--remote", "--cloud", "--help", "-h", "--version", "-V"):
                 return
             elif not (equals and flag.startswith("--")):
-                # Unknown option values are never prompts. A separator removes ambiguity.
-                if "--" not in tokens:
+                # A trailing switch or another flag has no ambiguous positional value.
+                # Otherwise require an explicit boundary before treating anything as a task.
+                if not flag.startswith("--"):
                     return
-                while tokens and not tokens[0].startswith("-"):
-                    tokens.popleft()
+                if tokens and not tokens[0].startswith("-"):
+                    if "--" not in tokens:
+                        return
+                    while tokens and not tokens[0].startswith("-"):
+                        tokens.popleft()
         elif task is None:
             task = token
         else:
@@ -208,6 +216,67 @@ def native_task(args):
     if codex and batch and task in ("help", "resume", "fork", "review"):
         return
     return Invocation(task or "", folder or Path.cwd(), batch)
+
+
+def _restore_pipe(prefix, eof):
+    """Replay the exact bytes to the client, without a named file or argv copy."""
+    if not prefix:
+        return
+    reader, writer = os.pipe()
+    if eof and len(prefix) <= os.fpathconf(writer, "PC_PIPE_BUF"):
+        os.write(writer, prefix)
+    elif not os.fork():
+        # The launcher is single-threaded. Drain long input concurrently with
+        # the CLI, and stop even if the producer stalls after the CLI exits.
+        try:
+            os.close(reader)
+            os.closerange(1, writer)
+            poll = select.poll()
+            poll.register(0, select.POLLIN)
+            poll.register(writer, 0)
+            chunk = memoryview(prefix)
+            while chunk:
+                while chunk:
+                    chunk = chunk[os.write(writer, chunk):]
+                if eof or any(fd == writer for fd, _ in poll.poll()):
+                    break
+                chunk = memoryview(os.read(0, 65536))
+        finally:
+            os._exit(0)
+    os.close(writer)
+    os.dup2(reader, 0)
+    os.close(reader)
+
+
+def stdin_prompt():
+    """Inspect bounded, finite UTF-8 input. Leave streams to the native client."""
+    limit = 4 * TASK_LIMIT + 1
+    mode = os.fstat(0).st_mode
+    if stat.S_ISREG(mode):
+        raw = os.pread(0, limit, os.lseek(0, 0, os.SEEK_CUR))
+    elif stat.S_ISFIFO(mode):
+        raw = bytearray()
+        deadline = time.monotonic() + 2
+        eof = False
+        while len(raw) < limit:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([0], [], [], remaining)[0]:
+                break
+            data = os.read(0, limit - len(raw))
+            if not data:
+                eof = True
+                break
+            raw.extend(data)
+        _restore_pipe(raw, eof)
+        if not eof:
+            return None
+    else:
+        return ""
+    if len(raw) < limit:
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
 
 
 def main():
@@ -231,7 +300,8 @@ def main():
     prompt = invocation.prompt if invocation else None
     folder = invocation.folder if invocation else Path.cwd()
     ask = native and client == "cursor" and not rest and sys.stdin.isatty() and sys.stderr.isatty()
-    if native and (not prompt or prompt == "-") and not ask:
+    piped = invocation and invocation.batch and not sys.stdin.isatty()
+    if native and (not prompt or prompt == "-") and not (ask or piped):
         os.execvp(args[0], args)
     target = projects.resolve(folder) if (projects.base()/"identity.db").is_file() else None
     if not target:
@@ -246,22 +316,34 @@ def main():
         return manage(journal, client, rest)
     if not native and len(rest) != 1:
         raise ValueError(USAGE)
-    if ask:
+    if piped or ask:
         with journal.db() as db:
             enabled = automatic.enabled(db, CHANNEL)
-        if not enabled or not (projects.base()/"desktop/save-tasks").is_file():
+        if not enabled or (ask and not (projects.base()/"desktop/save-tasks").is_file()):
             os.execvp(args[0], args)
+    if piped:
+        extra = stdin_prompt()
+        if extra is None:
+            print("KaryaTrail skipped backup for streaming, oversized or non-text input.", file=sys.stderr)
+            os.execvp(args[0], args)
+        if prompt in ("", "-"):
+            prompt = extra
+        elif extra:
+            prompt += "\n\n<stdin>\n" + extra + "\n</stdin>"
+        if not prompt:
+            os.execvp(args[0], args)
+    if ask:
         print("First Cursor task (saved locally and passed as an argument, Enter to skip): ",
               end="", file=sys.stderr, flush=True)
-        prompt = sys.stdin.readline(32002).rstrip("\n")
+        prompt = sys.stdin.readline(TASK_LIMIT + 2).rstrip("\n")
         if not prompt.strip():
             os.execvp(args[0], args)
         args.extend(["--", prompt])
     if native:
         task = prompt
     else:
-        task = rest[0] if rest[0] != "-" else sys.stdin.read(32001)
-    if task.startswith("-"):
+        task = rest[0] if rest[0] != "-" else sys.stdin.read(TASK_LIMIT + 1)
+    if task.startswith("-") and not piped:
         raise ValueError("Start the task with a case number or description.")
     try:
         ident, key = remember(journal, client, task, folder=folder)

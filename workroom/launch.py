@@ -16,6 +16,7 @@ from .journal import Journal, now
 
 CLIENTS = {"codex": ["codex", "exec"], "claude": ["claude", "-p"], "cursor": ["agent", "-p"]}
 USAGE = """kt {codex|claude|cursor} 'CASE-42 task'   (use - to read a task from stdin)
+kt stream {codex|cursor}  (newline-delimited JSON messages)
 kt list
 kt show CASE-42  (or use the task ID)
 kt forget TASK_ID"""
@@ -316,6 +317,11 @@ def main():
     if not args:
         raise ValueError(USAGE)
     client, *rest = args
+    if not native and client == "stream":
+        if len(rest) != 1 or rest[0] not in ("codex", "cursor"):
+            raise ValueError(USAGE)
+        from .agent_stream import run
+        return run(rest[0])
     if native and client in ("agent", "cursor-agent"):
         client = "cursor"
     if client not in (*CLIENTS, "list", "show", "forget"):

@@ -98,6 +98,10 @@ For Claude Code use `claude -p --input-format stream-json --output-format stream
 
 In a noninteractive zsh script, source `~/.relay-cutover/desktop/tasks.zsh` first to use these same functions. Direct calls to an executable path bypass shell capture.
 
+### Streaming sessions for Codex and Cursor
+
+In a connected project, run `kt stream codex` or `kt stream cursor`. Send one JSON object per line, for example `{"text":"OPS-42 review the release"}`. Keep the pipe open and send a new line for each follow-up. KaryaTrail runs the turns in one native session and emits JSON lines for the saved task, agent events and completed turns. Codex runs read-only and Cursor runs in ask mode. A provider failure stops the stream and leaves the task for recovery. Input must be text and each line must contain exactly one `text` field. This command is separate from the native clients’ plain-text stdin, which still waits for EOF. Check agent answers against the original evidence.
+
 ### Interactive prompts
 
 Run `.venv/bin/python -m workroom.connect --install --save-tasks` to opt into private task copies for connected folders on this desktop. This setting saves eligible text received in a Codex or Claude Code UserPromptSubmit hook or Cursor beforeSubmitPrompt hook before model work. Follow-ups retain the active case key. If there is no case, a new reference is generated. The same local recovery commands and filters apply. Use `--no-save-tasks` with `--install` to turn off this setting. This leaves existing copies available for retrieval and does not disable the launcher or zsh integration.

@@ -1,4 +1,21 @@
-# Share one KaryaTrail channel over MCP
+# Connect your coding projects
+
+## Set up the desktop
+
+1. Start KaryaTrail and sign in as the original desktop owner. On a new installation, Start Relay.command reveals the one-time setup file in Finder. Use its code to create the account.
+2. Open **Connect agents.command** and choose one or more project folders. Installation creates a private runtime under the desktop data directory, adds Codex, Claude Code and Cursor hooks and registers the karyatrail_desktop MCP server. The command requests approval for that named Cursor server in each selected folder. Existing hook arrays are preserved. This setup is intended for a single trusted OS user.
+3. Restart your coding sessions. Review the new UserPromptSubmit and Stop hooks in Codex with /hooks. Use each vendor's normal sign-in. Heads-up for Cursor CLI users — its automatic checkpoint depends on the model following the session instructions.
+4. Open [Connected projects](http://127.0.0.1:8765/work#connect), find your project and open its Engineering memory. Test the two example prompts in different assistants. Client timestamps indicate a local connection. Confirm the checkpoint itself before relying on a handoff.
+
+From the checkout, the equivalent terminal command for selected folders is:
+
+    .venv/bin/python -m workroom.connect --install /path/to/first /path/to/second
+
+To connect repositories immediately under a parent folder, replace the folder arguments with --scan /path/to/parent. Repeat setup for new unrelated projects or after updating the desktop bridge. The installer writes user-level settings and a private runtime, leaving project files alone. It uses your existing local KaryaTrail owner and requires an operational Knuten installation. Initial setup can fetch Python dependencies.
+
+Each independent repository has a separate workspace. Subdirectories and verified Git worktrees route back to it. Different repositories never share notes based on a matching ticket alone. Use Connected projects to disconnect a folder and its worktrees, or reconnect it by selecting it again. Existing history remains in its workspace. Restart clients after any binding change to clear old chat context.
+
+## Manual single-channel setup
 
 Use a dedicated team workspace on a trusted desktop. Open its channel in the web app once to provision Knuten. Look up the team ID in the signed-in account response or under the local journal’s spaces directory. Personal is excluded.
 
@@ -23,10 +40,10 @@ The server never copies complete sessions. It has no tool for approval, executio
 
 ## Automatic memory
 
-In a dedicated project, configure the same workspace and team channel for every client. Open Shared memory in the sidebar and enable automatic handoffs for that channel as the owner. Start each task and reply with a single reference such as QA-88. The first matching case key in the goal selects up to three recent working notes and matching Knuten decisions. Rules whose titles have no case key apply channel-wide. Unkeyed replies share one Project thread, so use a dedicated channel for each project.
+In a dedicated project, configure the same workspace and team channel for every client. Open Shared memory in the sidebar and enable automatic handoffs for that channel as the owner. Start each task and reply with a single reference such as QA-88. The first matching case key in the goal selects recent working notes within the prompt budget and matching Knuten decisions. Rules whose titles have no case key apply channel-wide. Unkeyed replies share one Project thread, so use a dedicated channel for each project.
 
 For project hooks use the same trusted executable and arguments as the MCP server, followed by --hook-project and the absolute project folder. Register UserPromptSubmit and Stop command hooks in .codex/hooks.json and .claude/settings.local.json. Review the commands in Codex /hooks before enabling them. For Cursor, register sessionStart and afterAgentResponse in .cursor/hooks.json with version 1. The working directory or single workspace root must match the project exactly. A CLI without response hooks needs a project rule to call karyatrail_context with the case key at the start, then karyatrail_checkpoint with auto=true and a short keyed title and summary at completion. Tool calls depend on the model following the rule.
 
 New local team runs automatically include matching notes. New external teams preview them before sharing. Retries and edits retain the original context. Numeric CSV calculations omit automatic notes to preserve the input. Sales and procurement retain their dedicated decision workflows. Successful team drafts are unverified notes until reviewed. Rejection withdraws the run note. Pausing stops future automatic capture and injection. Manual MCP access is separate. Withdraw a note to exclude it from future recall. Existing copies and prior model conversations remain.
 
-The hook reads only the event payload. It never opens transcript files. It skips common credential patterns, email addresses, fenced code and ambiguous multi-case replies. Long answers produce a marked preview. These checks cannot detect every secret. Only enable automatic memory for material suitable for every connected client. Keep sensitive work in a separate channel.
+The hook reads only the event payload. It never opens transcript files. It skips common credential patterns, email addresses, fenced code and ambiguous multi-case replies. Eligible replies are saved in full. Long answers produce a marked excerpt in the prompt. Open the full note in Shared memory, or use karyatrail_read with the note ID and next_offset. Page older notes through karyatrail_resume. A session can follow the previous case for 24 hours. Multi-case replies stay in history outside automatic single-case recall. These checks cannot detect every secret. Only enable automatic memory for material suitable for every connected client. Keep sensitive work in a separate channel.

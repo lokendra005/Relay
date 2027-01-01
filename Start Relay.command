@@ -40,4 +40,11 @@ if ! curl -fsS --max-time 3 "${url}" | grep -q 'welcome.js' ||
   exit 1
 fi
 echo "KaryaTrail is running at ${url}"
-open "${url}"
+setup="${RELAY_CUTOVER_DIR:-$HOME/.relay-cutover}/owner-setup.txt"
+if [[ -f "$setup" ]]; then
+  echo "Open the highlighted setup file and paste its one-time code into the account form."
+  open -R "$setup"
+  open "${url}signin#join"
+else
+  open "${url}"
+fi

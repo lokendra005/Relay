@@ -161,3 +161,37 @@ input[type=checkbox]{margin:3px 0;width:18px;height:18px;accent-color:var(--acce
 .memory-page .panel,.auto-notice{margin:20px 0;padding:18px;border-radius:14px;background:var(--tint)}
 .memory-page .panel p{margin:8px 0 16px}
 #note-feed{margin:16px 0}
+#connect-link{display:flex;align-items:center;gap:10px}
+.project-setup{max-width:940px;margin:auto}
+.project-setup h2{font-size:23px;letter-spacing:-.035em}
+.project-setup h1{margin:5px 0}
+.project-setup>.project-top:first-child small{font:500 12px Jet,monospace;letter-spacing:.12em;color:var(--accent)}
+.project-top,.project-status,.project-setup article,.client-times,.project-buttons{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.project-top{margin:25px 0 10px}
+.project-top label{font-size:13px;color:var(--muted);margin:0}
+.project-top input{max-width:100%;font-size:16px;padding:8px 12px}
+.project-status,.project-guide{margin:24px 0;border-radius:16px;padding:22px;border:1px solid var(--line)}
+.project-status{background:var(--tint);border-color:#bcded2}
+.project-status div{flex:1 1 320px}
+.project-status p,.project-guide p,.project-help{font-size:15px;margin-top:5px}
+.project-guide,#project-list{background:white}
+.project-guide li{margin-top:15px;padding-left:5px}
+.project-guide ol{padding-left:20px}
+.test-lines{display:grid;gap:6px;margin-top:10px}
+.test-lines code{padding:10px;background:var(--paper);border-radius:8px;font-size:14px}
+.privacy{border-top:1px solid var(--line);padding-top:16px}
+#project-list:not(:empty){border:1px solid var(--line);border-radius:16px}
+.project-setup article{padding:18px}
+.project-setup article+article{border-top:1px solid var(--line)}
+.project-setup article>div:first-child{min-width:0;flex:1 1 380px}
+.project-setup article b{font-size:18px}
+.client-times{margin-top:8px;justify-content:start;gap:6px 15px}
+.client-times small{font-size:13px}
+.client-times .seen{color:var(--accent)}
+.client-times small:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#b8c2cf;margin-right:6px}
+.client-times .seen:before{background:var(--accent)}
+.project-buttons{justify-content:start;gap:6px}
+.project-buttons button{font-size:14px;padding-inline:11px}
+.project-buttons button+button{border-color:transparent;color:var(--muted)}
+.project-help{margin:16px 0}
+@media(max-width:550px){.project-top label,.project-top input{width:100%}.project-status,.project-guide,.project-setup article{padding:15px}.project-setup h1{font-size:29px}}

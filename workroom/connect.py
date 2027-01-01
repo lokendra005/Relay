@@ -1,0 +1,168 @@
+"""Connect existing projects to local agent clients without editing any repository."""
+import argparse
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+from contextlib import closing
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from . import projects
+from .identity import Identity
+
+
+def write(path, text):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise ValueError("Refusing to replace a linked settings file.")
+    if path.exists() and path.read_text() == text:
+        return
+    with NamedTemporaryFile("w", dir=path.parent, delete=False) as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(f.name, path)
+
+
+def update(path, edit):
+    if path.is_symlink():
+        raise ValueError("Use a regular client settings file.")
+    raw = path.read_text() if path.exists() else "{}"
+    data = json.loads(raw)
+    edit(data)
+    if data != json.loads(raw):
+        if path.exists():
+            backup = path.with_name(path.name + ".before-karyatrail")
+            if not backup.exists():
+                write(backup, raw)
+        write(path, json.dumps(data, ensure_ascii=False, indent=2)+"\n")
+
+
+def hooks(config, client, cmd):
+    cursor = client == "cursor"
+    if cursor:
+        config.setdefault("version", 1)
+    events = ("sessionStart", "beforeSubmitPrompt", "afterAgentResponse") if cursor else ("UserPromptSubmit", "Stop")
+    for event in events:
+        steps = config.setdefault("hooks", {}).setdefault(event, [])
+        spec = {"command": cmd} if cursor else {"hooks": [{"type": "command", "command": cmd, "timeout": 20}]}
+        if spec not in steps:
+            steps.append(spec)
+
+
+def runtime():
+    # Hooks need a private, stable runtime even when a removable checkout is absent.
+    target = projects.base() / "desktop"
+    target.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if target.is_symlink() or target.stat().st_uid != os.getuid() or target.stat().st_mode & 0o077:
+        raise ValueError("Desktop runtime must be a private directory.")
+    python = target / "venv/bin/python"
+    if not python.exists():
+        subprocess.run([sys.executable, "-m", "venv", str(target / "venv")], check=True)
+    if subprocess.run([python, "-I", "-c", "from mcp import Client; import fastapi, httpx, pydantic"],
+                      stderr=subprocess.DEVNULL).returncode:
+        subprocess.run([python, "-m", "pip", "install", "mcp>=2.3,<3", "fastapi>=0.110",
+                        "httpx>=0.27", "pydantic>=2.6"], check=True)
+    repo = Path(__file__).resolve().parents[1]
+    for file in [repo/"contracts.py", *(repo/"workroom").glob("*.py")]:
+        write(target/file.relative_to(repo), file.read_text())
+    code = ("import sys;sys.path.insert(0," + repr(str(target)) +
+            ");from workroom.projects import dispatch;dispatch(*sys.argv[1:])")
+    command = [str(python), "-I", "-c", code]
+    subprocess.run([python, "-I", "-c", code.split(";dispatch(")[0]+";import workroom.memory_mcp"], check=True)
+    return command
+
+
+def cursor_permissions(path, server):
+    # Grant only these named MCP calls. The CLI config may contain credentials, so do not duplicate it.
+    if not path.exists() or path.is_symlink():
+        return
+    raw = path.read_text()
+    data = json.loads(raw)
+    allowed = data.setdefault("permissions", {"deny": [], "allow": []}).setdefault("allow", [])
+    for tool in ("context", "read", "recall", "resume", "checkpoint"):
+        permission = f"Mcp({server}:karyatrail_{tool})"
+        if permission not in allowed:
+            allowed.append(permission)
+    if data != json.loads(raw):
+        if path.read_text() != raw:
+            raise ValueError("Cursor changed its settings. Retry after the current task.")
+        write(path, json.dumps(data, ensure_ascii=False, indent=2)+"\n")
+
+
+def install():
+    home = Path.home()
+    command = runtime()
+    name = "karyatrail_desktop"
+    for client, path in (("codex", ".codex/hooks.json"), ("claude", ".claude/settings.json"),
+                         ("cursor", ".cursor/hooks.json")):
+        config = {"command": command[0], "args": command[1:]+[client, "mcp"]}
+        cmd = shlex.join(command+[client, "hook"])
+        if client == "cursor":
+            def edit(data):
+                existing = data.setdefault("mcpServers", {}).setdefault(name, config)
+                if existing != config:
+                    raise ValueError("A different desktop connection already uses this name.")
+            update(home/".cursor/mcp.json", edit)
+            cursor_permissions(home/".cursor/cli-config.json", name)
+        elif shutil.which(client):
+            check = subprocess.run([client, "mcp", "get", name], cwd=home, capture_output=True, text=True)
+            if check.returncode:
+                args = (["add", name, "--", *command, client, "mcp"] if client == "codex" else
+                        ["add-json", "--scope", "user", name, json.dumps(config)])
+                subprocess.run([client, "mcp", *args], cwd=home, check=True, stdout=subprocess.DEVNULL)
+            elif str(command[0]) not in check.stdout:
+                raise ValueError("Review the existing KaryaTrail entry in " + client)
+        update(home/path, lambda data: hooks(data, client, cmd))
+
+
+def cursor_enable(folder):
+    binary = shutil.which("agent") or shutil.which("cursor-agent")
+    if not binary:
+        return
+    # Do not grant approval to a repository override of the named desktop server.
+    local = folder/".cursor/mcp.json"
+    if local.exists() and "karyatrail_desktop" in json.loads(local.read_text()).get("mcpServers", {}):
+        raise ValueError("Project overrides the desktop server. Review its Cursor settings.")
+    subprocess.run([binary, "mcp", "enable", "karyatrail_desktop"], cwd=folder,
+                   capture_output=True, timeout=30, check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folders", nargs="*", type=Path)
+    parser.add_argument("--scan", action="append", type=Path, default=[], help="Connect immediate child repositories")
+    parser.add_argument("--install", action="store_true", help="Install desktop hooks and MCP clients")
+    args = parser.parse_args()
+    os.umask(0o077)
+    if not (projects.base()/"identity.db").exists():
+        parser.error("Open KaryaTrail and create your account first.")
+    Identity(projects.base())
+    with closing(projects.database()) as db:
+        projects.owner(db)
+    folders = set(args.folders)
+    for parent in args.scan:
+        folders.update(p for p in parent.expanduser().iterdir()
+                       if not p.is_symlink() and not p.name.startswith(".") and (p/".git").exists())
+    if not folders and not args.install:
+        parser.error("Select one or more project folders.")
+    if args.install:
+        install()
+    registered = set()
+    for folder in sorted(folders):
+        folder = folder.expanduser().resolve()
+        registered.add(projects.connect(folder))
+        if args.install:
+            try:
+                cursor_enable(folder)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                print(f"Cursor needs manual server review in {folder.name}.", file=sys.stderr)
+    print(f"Connected {len(folders)} folders across {len(registered)} projects.")
+    print("Open http://127.0.0.1:8765/work#connect to review connections. Review new Codex hooks in /hooks.")
+
+
+if __name__ == "__main__":
+    main()

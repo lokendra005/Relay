@@ -25,4 +25,4 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: >
           python -m pytest -q tests/test_launch.py tests/test_piped_tasks.py
-          tests/test_stream_input.py tests/test_required_text.py tests/test_actions.py
+          tests/test_stream_input.py tests/test_agent_stream.py tests/test_required_text.py tests/test_actions.py

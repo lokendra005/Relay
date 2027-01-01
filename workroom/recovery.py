@@ -121,6 +121,9 @@ def recover(journal, channel):
             if expired:
                 db.execute("DELETE FROM cursor_sessions WHERE channel=? AND session=?", (channel, row["session"]))
                 continue
+            if row["session"].startswith("launch:"):
+                automatic.interrupted(db, channel, source, key, None)
+                continue
             if source == "cursor":
                 cursor_cli.checkpoint(db, channel, row["project"], row["session"], {}, stamp, key, recovering=True)
                 continue

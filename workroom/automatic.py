@@ -133,10 +133,14 @@ def hook(root, channel, source, project, event=None):
             db.execute("DELETE FROM active_cases WHERE updated<?", (stamp - 86400,))
             params = (channel, source, session)
             previous = db.execute("SELECT subject FROM active_cases WHERE channel=? AND client=? AND session=?", params).fetchone()
-            key = previous[0] if previous else ""
+            from .launch import bind
+            launched = bind(db, channel, source, session, kind)
+            key = launched or (previous[0] if previous else "")
             if source == "cursor":
                 from .cursor_cli import checkpoint
                 checkpoint(db, channel, project, session, event, stamp, key)
+                if launched and kind == "sessionEnd" and event.get("final_status") == "completed":
+                    db.execute("DELETE FROM task_starts WHERE channel=? AND source=? AND session=?", params)
             if kind in ("UserPromptSubmit", "beforeSubmitPrompt"):
                 requested = topic(event.get("prompt", ""))
                 if requested != "Project" or not key:

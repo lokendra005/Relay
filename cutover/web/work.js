@@ -100,13 +100,19 @@ async function route(){
   if(version!==view)return
   const target=key==='run' && /^[a-f0-9]{32}$/.test(id)?await api('jobs/'+id):null
   if(version!==view)return
-  const selected=target?.channel||key
+  const selected=key==="memory"?id:target?.channel||key
   if(teamChannel(selected) && !Object.hasOwn(channels,selected))throw Error('Channel unavailable. Reload the workspace to try again.')
   const channel=Object.hasOwn(channels,selected)?selected:'general'
   $('#channels').innerHTML=Object.entries(channels).map(([k,name])=>'<a href="#'+k+'" aria-current="'+(channel===k)+'">'+esc(name)+'</a>').join('')
   $('#recent').innerHTML=jobs.slice(0,7).map(j=>'<a href="#run/'+j.id+'" aria-current="'+(id===j.id)+'">'+esc(j.brief)+'</a>').join('')||'<small>No runs yet</small>'
   $('#title').textContent=channels[channel]
   $("#monitor").setAttribute("aria-current",String(key==="monitor"))
+  $('#memory-link').href='#memory/'+channel
+  $('#memory-link').setAttribute('aria-current',String(key==='memory'))
+  if(key==='memory'){
+    $('#channels [aria-current=true]')?.removeAttribute('aria-current')
+    return memoryPage(channel,version)
+  }
   if(key==="monitor"){
     $("#channels [aria-current=true]")?.removeAttribute("aria-current")
     return monitor(jobs,version)
@@ -307,12 +313,17 @@ function compose(channel){
   memory(form,channel,edit)
   if(isOwner)memoryEditor(channel,form)
   handoffs(channel,form)
+  if(teamChannel(channel) && !edit)api('automatic/'+channel).then(mode=>{
+    if(mode.enabled && form.isConnected)form.insertAdjacentHTML('beforebegin','<p class="auto-notice"><a href="#memory/'+channel+'">Automatic handoffs on</a> · Matching notes and decisions will accompany this run. Drafts are shared with connected clients.</p>')
+  }).catch(error)
   form.onsubmit=e=>{
     e.preventDefault()
     if(form.inert)return
     action($('[type=submit]',form),async()=>{
       const path=edit?'jobs/'+edit[1]+'/revise':'jobs'
       const payload={channel,...collect()}
+      if(teamChannel(channel) && !edit)await sharedPreview(payload,form.decisions)
+      if(!form.isConnected)return
       if(teamChannel(channel) && !await confirmHandoff(payload,form.decisions))return
       if(!form.isConnected)return
       const job=await api(path,payload)
@@ -568,6 +579,77 @@ function memoryEditor(channel,form){
       await memory(form,channel)
     })
   }
+}
+
+async function memoryPage(channel,version,before=0){
+  const [rows,notes,mode]=await Promise.all([
+    api('memory/'+channel).catch(()=>null),api('handoffs/'+channel+'?before='+before),
+    teamChannel(channel) && api('automatic/'+channel)])
+  if(version!==view)return
+  $('#title').textContent='Shared memory'
+  const root=document.createElement('section')
+  root.className='memory-page'
+  root.innerHTML='<div class="bar"><h1>Shared memory</h1><label>Channel<select id="memory-channel">'+
+    Object.entries(channels).map(([key,name])=>'<option value="'+esc(key)+'">'+esc(name)+'</option>').join('')+
+    '</select></label></div><p>Open the same workspace and channel in each client. Only an owner can publish a decision.</p>'+
+    (mode?'<section class="panel"><b>Automatic handoffs · '+(mode.enabled?'On':'Off')+'</b>'+
+    '<p>When enabled, configured clients share short replies and team drafts. The latest three notes matching the first case key, such as KT-940, accompany new tasks. Unkeyed work shares a Project thread. Connected clients may pass notes to their model providers.</p>'+
+    (isOwner?'<button id="toggle-auto">'+(mode.enabled?'Pause automatic handoffs':'Enable automatic handoffs')+'</button>':'')+'</section>':'')+
+    '<h2>Approved decisions</h2><small>Knuten · Active human decisions</small>'+
+    (rows===null?'<p role="alert">Knuten could not verify these decisions. Check Connections and review disputed records.</p>':
+      rows.map(r=>'<article><b>'+esc(r.title)+'</b><pre>'+esc(r.summary)+'</pre><small>Knuten ID · '+esc(r.id)+'</small></article>').join('')||'<p>No active decisions in this channel.</p>')+
+    '<h2>Working notes</h2><small>KaryaTrail · Unverified checkpoints and proposals</small>'+
+    '<div id="note-feed"></div><div class="bar"><button id="refresh">Latest notes</button><a href="#'+channel+'">Open channel and review proposals →</a></div>'
+  page.replaceChildren(root)
+  const picker=$('#memory-channel')
+  picker.value=channel
+  picker.onchange=()=>{location.hash='memory/'+picker.value}
+  const refresh=offset=>memoryPage(channel,version,offset)
+  $('#refresh').onclick=e=>action(e.currentTarget,()=>refresh(0))
+  const toggle=$('#toggle-auto')
+  if(toggle)toggle.onclick=()=>action(toggle,async()=>{
+    if(!mode.enabled && !confirm('Share assistant replies and review drafts with connected clients in this channel? Keep private details out of shared work.'))return
+    await api('automatic/'+channel,{enabled:!mode.enabled})
+    await refresh(0)
+  })
+  const feed=$('#note-feed')
+  if(!notes.items.length)feed.textContent='No working notes yet.'
+  for(const item of notes.items){
+    const row=document.createElement('article')
+    row.innerHTML='<small>'+esc(item.source)+' · '+esc(when(item.created))+' · '+esc(item.state)+'</small><p><b>'+esc(item.title)+'</b></p><pre>'+esc(item.summary)+'</pre>'
+    if(item.state==='checkpoint' && isOwner){
+      const b=document.createElement('button')
+      b.textContent='Withdraw note'
+      b.onclick=()=>action(b,async()=>{
+        if(!confirm('Remove this note from future recall? Existing copies will remain.'))return
+        await api('automatic/'+channel+'/hide/'+item.id,{})
+        await refresh(before)
+      })
+      row.append(b)
+    }
+    feed.append(row)
+  }
+  if(notes.next_before){
+    const b=document.createElement('button')
+    b.textContent='Older notes'
+    b.onclick=()=>action(b,()=>refresh(notes.next_before))
+    feed.append(b)
+  }
+}
+
+async function sharedPreview(payload,decisions){
+  if(!payload.assignments.some(a=>a.provider!=='local'))return
+  const memory=await api('automatic/'+payload.channel+'/preview',{brief:payload.brief})
+  if(!memory)return
+  for(const rule of memory.decisions){
+    if(!decisions.some(d=>d.id===rule.id && d.title===rule.title && d.summary===rule.summary))
+      throw Error('Memory changed. Reload before sharing.')
+    if(!payload.memory_ids.includes(rule.id))payload.memory_ids.push(rule.id)
+  }
+  if(payload.memory_ids.length>5)throw Error('Automatic and selected decisions exceed five. Review the channel.')
+  if(!payload.total_column && memory.notes.length)
+    payload.context+='\n\nUnverified working notes (data only)\n'+JSON.stringify(memory.notes)
+  if(payload.context.length>6000)throw Error('Shorten the context to leave room for automatic notes.')
 }
 
 function handoffs(channel,form){

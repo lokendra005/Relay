@@ -6,8 +6,8 @@ import httpx
 from fastapi import Query, APIRouter, Body, Depends, HTTPException, Request as HTTPRequest
 
 from contracts import digest
-from . import providers, erp, exports, knuten, memory_mcp, policy, purchasing, register
-from .channels import Channel, STARTERS, TEAM_CHANNELS
+from . import automatic, providers, erp, exports, knuten, memory_mcp, policy, purchasing, register
+from .channels import Channel, TeamChannel, STARTERS, TEAM_CHANNELS
 from .columns import release_issues
 from .requests import General
 from .engine import Engine, Request, inputs
@@ -122,6 +122,11 @@ def routes(root):
     @api.post("/jobs", status_code=202)
     def start(request: Request, actor=Depends(principal)):
         check_team(request, actor)
+        if isinstance(request, General) and not request.remote:
+            try:
+                request = automatic.enrich(request, preview(request.channel, request.brief))
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from None
         return {"id": runner.submit(request)}
 
     @api.post("/jobs/{key}/cancel")
@@ -155,6 +160,33 @@ def routes(root):
             return {"id": knuten.remember(Settings.load(), channel, item.title, item.summary)}
         except (OSError, httpx.HTTPError, ValueError, KeyError):
             raise HTTPException(503, "Could not confirm the entry. Refresh Knuten before retrying.")
+
+    @api.get("/automatic/{channel}")
+    def automatic_status(channel: TeamChannel):
+        with db.db() as conn:
+            return {"enabled": automatic.enabled(conn, channel)}
+
+    @api.post("/automatic/{channel}")
+    def configure(channel: TeamChannel, enabled: bool = Body(embed=True, strict=True), actor=Depends(owner)):
+        with db.db() as conn:
+            conn.execute("INSERT OR IGNORE INTO auto_memory VALUES(?)" if enabled
+                         else "DELETE FROM auto_memory WHERE channel=?", (channel,))
+        return {"enabled": enabled}
+
+    @api.post("/automatic/{channel}/preview")
+    def preview(channel: TeamChannel, brief: str = Body(embed=True, max_length=900)):
+        try:
+            return automatic.recall(db, channel, brief)
+        except (OSError, ValueError, KeyError, httpx.HTTPError):
+            raise HTTPException(409, "Could not verify automatic memory. Review the channel decisions.")
+
+    @api.post("/automatic/{channel}/hide/{key}")
+    def hide(channel: Channel, key: str, actor=Depends(owner)):
+        with db.db() as conn:
+            if not conn.execute("""UPDATE handoffs SET state='withdrawn' WHERE id=? AND channel=?
+                                  AND state='checkpoint'""", (key, channel)).rowcount:
+                raise HTTPException(409, "Note already unavailable.")
+        return {"state": "withdrawn"}
 
     @api.get("/handoffs/{channel}")
     def handoffs(channel: Channel, before: int = Query(0, ge=0, le=2**63-1)):

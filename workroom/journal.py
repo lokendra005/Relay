@@ -40,6 +40,7 @@ class Journal:
         self.path = root / "workroom.db"
         with self.db() as db:
             db.executescript("""
+            CREATE TABLE IF NOT EXISTS auto_memory (channel TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS handoffs (
               id TEXT PRIMARY KEY, channel TEXT NOT NULL, source TEXT NOT NULL, created TEXT NOT NULL,
               title TEXT NOT NULL, summary TEXT NOT NULL, state TEXT NOT NULL, decision_id TEXT, reviewer TEXT);
@@ -144,8 +145,12 @@ class Journal:
         if state not in ("review", "blocked", "failed"):
             raise ValueError("Invalid agent outcome.")
         with self.db() as db:
-            return db.execute("UPDATE jobs SET status=?, outcome=? WHERE id=? AND status='running'",
-                              (state, json.dumps(result), key)).rowcount == 1
+            row = db.execute("""UPDATE jobs SET status=?, outcome=? WHERE id=? AND status='running'
+                                RETURNING channel,brief""", (state, json.dumps(result), key)).fetchone()
+            if row and state == "review" and result.get("summary"):
+                from .automatic import capture
+                capture(db, row["channel"], "KaryaTrail", result["summary"], job=key, brief=row["brief"])
+            return row is not None
 
     def cancel(self, key):
         with self.db() as db:
@@ -166,8 +171,11 @@ class Journal:
         state = "approved" if approve else "rejected"
         receipt = json.dumps(dict(reviewer=reviewer, note=note.strip(), at=now(), state=state))
         with self.db() as db:
-            return db.execute("UPDATE jobs SET status=?,decision=? WHERE id=? AND status='review'",
-                              (state, receipt, key)).rowcount == 1
+            saved = db.execute("UPDATE jobs SET status=?,decision=? WHERE id=? AND status='review'",
+                               (state, receipt, key)).rowcount == 1
+            if saved and not approve:
+                db.execute("UPDATE handoffs SET state='withdrawn' WHERE id=? AND source='KaryaTrail'", (key,))
+            return saved
 
     def revise(self, parent, request):
         previous = self.read(parent)

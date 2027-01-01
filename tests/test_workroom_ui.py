@@ -483,3 +483,18 @@ def test_checkpoint_context_and_review(shared_note, page, monkeypatch):
     page.get_by_text("Reject", exact=True).wait_for(state="detached")
     assert saved == [(note["title"], note["summary"])]
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_memory_center(shared_note, page, monkeypatch):
+    monkeypatch.setattr("workroom.knuten.memories", lambda *a: [dict(id="decision", **shared_note)])
+    page.click("#memory-link")
+    page.get_by_text("Knuten ID · decision").wait_for()
+    assert page.locator("#note-feed").get_by_text("Case <em>check</em>").count() == 2
+    page.once("dialog", lambda d: d.accept())
+    page.click("#toggle-auto")
+    page.get_by_text("Pause automatic handoffs").wait_for()
+    page.select_option("#memory-channel", "engineering")
+    page.get_by_text("No working notes yet.").wait_for()
+    page.get_by_text("Enable automatic handoffs").wait_for()
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

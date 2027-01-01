@@ -26,7 +26,7 @@ def test_cross_client_handoff_and_owner_publication(tmp_path, monkeypatch):
 
     async def propose():
         async with Client(memory_mcp.server(journal, "engineering", "codex")) as c:
-            assert len((await c.list_tools()).tools) == 5
+            assert len((await c.list_tools()).tools) == 6
             assert (await c.call_tool("karyatrail_checkpoint", dict(note, summary="x"*501))).is_error
             result = await c.call_tool("karyatrail_propose", note)
             return json.loads(result.content[0].text)["id"]
@@ -118,7 +118,7 @@ def test_auto_scope_and_draft_withdrawal(tmp_path, monkeypatch):
             automatic.capture(db, "engineering", "codex", msg)
     packet = owner.post(path+"/preview", json={"brief":"Continue qa-88"}).json()
     assert packet["decisions"] == [rule]
-    assert len(packet["notes"]) == 2 and packet["notes"][0]["summary"].endswith("[incomplete preview]")
+    assert len(packet["notes"]) == 2 and packet["notes"][0]["summary"] == ("QA-88 " + "working " * 100).strip()
     assert packet["notes"][1]["summary"] == "QA-88 done"
     assert not automatic.recall(journal, "support", "QA-88")
     body = dict(channel="engineering", brief="Resume QA-88", context="Initial facts",
@@ -158,3 +158,48 @@ def test_hook_filters_project_and_does_not_save_prompts(tmp_path, monkeypatch, c
     fire("codex", cwd=str(tmp_path), hook_event_name="UserPromptSubmit", prompt="QA-1 private question")
     output = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
     assert "QA-1 done" in output and "wrong" not in output and "private question" not in output
+
+
+def test_full_checkpoint_pagination_and_withdrawal(tmp_path, monkeypatch):
+    from workroom import automatic
+    j = Journal(tmp_path)
+    text = "QA-21 " + "alpha 🌻\n"*2000 + "ending"
+    with j.db() as db:
+        db.execute("INSERT INTO auto_memory VALUES('engineering')")
+        key = automatic.capture(db, "engineering", "codex", text)
+        other = automatic.capture(db, "engineering", "codex", text.replace("alpha", "bravo"))
+    assert key != other
+    monkeypatch.setattr(knuten, "memories", lambda *_: [])
+    packet = automatic.recall(j, "engineering", "QA-21", object())
+    assert packet["notes"][0]["partial"] and packet["notes"][0]["summary"].endswith("ending")
+    chunks, offset = [], 0
+    while offset is not None:
+        result = memory_mcp.call(j, "engineering", "read", {"note_id": key, "offset": offset})
+        chunks.append(result["summary"])
+        offset = result["next_offset"]
+    assert "".join(chunks) == text
+    import pytest
+    with pytest.raises(ValueError):
+        automatic.read_note(j, "support", key)
+    with j.db() as db:
+        db.execute("UPDATE handoffs SET state='withdrawn' WHERE id=?", (key,))
+    with pytest.raises(ValueError):
+        automatic.read_note(j, "engineering", key)
+
+
+def test_session_follows_case_without_saving_prompt(tmp_path, monkeypatch, capsys):
+    from workroom import automatic
+    j = Journal(tmp_path)
+    with j.db() as db:
+        db.execute("INSERT INTO auto_memory VALUES('engineering')")
+    monkeypatch.setattr(Settings, "load", lambda: object())
+    monkeypatch.setattr(knuten, "memories", lambda *_: [])
+    def event(kind, **data):
+        automatic.hook(tmp_path, "engineering", "codex", tmp_path, dict(
+            hook_event_name=kind, session_id="one", cwd=str(tmp_path), **data))
+    event("UserPromptSubmit", prompt="QA-14 confidential instruction")
+    event("Stop", last_assistant_message="ready for review")
+    event("UserPromptSubmit", prompt="continue")
+    assert "ready for review" in capsys.readouterr().out
+    event("UserPromptSubmit", prompt="QA-141 different issue")
+    assert "ready for review" not in capsys.readouterr().out

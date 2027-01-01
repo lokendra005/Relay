@@ -13,7 +13,7 @@ from contracts import canonical, digest
 from . import connected_apps, connected_slack, connectors, oauth
 from .identity import COOKIE
 from .columns import release_issues
-from .requirements import approval_issue, draft_target, length_issue, missing_text
+from .requirements import approval_issue, draft_target, length_issue, missing_text, reference_issue, source_issue
 from . import policy, purchasing
 from .settings import Settings
 from .journal import Journal, action_history, action_record, now
@@ -117,6 +117,15 @@ def routes(root, principal, preflight=None):
                 if issue:
                     raise HTTPException(409, issue + " Revise the message.")
                 decisions = next((s["detail"] for s in job["steps"] if s["actor"] == "Knuten"), [])
+                inputs = job["inputs"]
+                if inputs.get("source_only"):
+                    if body != job["outcome"]["summary"] or (title and source_issue(inputs["context"], title)):
+                        raise HTTPException(409, "Use the approved source text and an exact source line for the title.")
+                elif job["channel"] == "engineering":
+                    issue = reference_issue("engineering", title + "\n" + body, job["brief"],
+                                            inputs.get("context", ""), decisions, required, inputs.get("assignments", []))
+                    if issue:
+                        raise HTTPException(409, issue)
                 if decisions:
                     settings = Settings.load()
                     context = {}

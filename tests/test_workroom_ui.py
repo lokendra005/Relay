@@ -498,3 +498,19 @@ def test_memory_center(shared_note, page, monkeypatch):
     page.get_by_text("Enable automatic handoffs").wait_for()
     page.set_viewport_size({"width": 375, "height": 812})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_source_only_survives_edit_and_mobile_layout(page):
+    page.set_viewport_size({"width":390,"height":844})
+    page.fill("[name=brief]", "Confirm current status")
+    page.fill("[name=context]", "Awaiting dispatch.")
+    page.check("[name=source_only]")
+    page.click("#add")
+    page.fill(".role", "Support")
+    page.fill(".task", "Report the status")
+    page.click("#compose [type=submit]")
+    page.wait_for_selector("#decision form")
+    page.get_by_text("Edit handoff", exact=True).click()
+    page.wait_for_selector(".person")
+    assert page.is_checked("[name=source_only]")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

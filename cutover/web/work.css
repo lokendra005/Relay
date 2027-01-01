@@ -195,3 +195,5 @@ input[type=checkbox]{margin:3px 0;width:18px;height:18px;accent-color:var(--acce
 .project-buttons button+button{border-color:transparent;color:var(--muted)}
 .project-help{margin:16px 0}
 @media(max-width:550px){.project-top label,.project-top input{width:100%}.project-status,.project-guide,.project-setup article{padding:15px}.project-setup h1{font-size:29px}}
+
+#kit label.source-choice{display:flex;align-items:center;gap:8px;margin:12px 0 4px}

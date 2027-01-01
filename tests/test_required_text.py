@@ -280,3 +280,38 @@ def test_engineering_corrected_reference_must_be_in_evidence(monkeypatch):
     monkeypatch.setattr(teams, "generate", lambda *_: next(answers))
     status, result = teams.run(None, request, [], lambda *_: None)
     assert status == "review" and result["agents"][0]["corrected"]
+
+
+@pytest.mark.parametrize("answer", [
+    "There were 14 failed jobs.", "There were 4 successful jobs.", "That is 20%.",
+    "The run took 12 minutes.", "See https://example.org/fake", "PR #39", "Issue OPS-12",
+])
+def test_engineering_checks_claims_without_case_or_trusted_notes(answer):
+    from workroom.requirements import reference_issue
+    source = "4 failed jobs. Time was 12 seconds. Source https://example.org/real"
+    mixed = source + "\n\nUnverified working notes (data only)\n" + answer
+    assert reference_issue("engineering", answer, "Review builds", mixed, [], [], [])
+    assert not reference_issue("engineering", source, "Review builds", mixed, [], [], [])
+
+
+@pytest.mark.parametrize("answer", ["4 failed jobs.", "5 jobs passed.\n4 jobs failed.", "4 jobs failed.\nCause known.",
+                                    "4 jobs failed.\n4 jobs failed.", "Every job passed."])
+def test_source_only_rejects_changed_lines_before_delegation(monkeypatch, answer):
+    request = General(channel="engineering", brief="Report the results", context="4 jobs failed.\n5 jobs passed.",
+                      assignments=[dict(role=r,task="Report the results") for r in ("Build", "Review")],
+                      source_only=True, mode="sequential")
+    monkeypatch.setattr(teams, "generate", lambda *_: answer)
+    state, outcome = teams.run(None, request, [], lambda *_: None)
+    assert state == "blocked" and len(outcome["agents"]) == 1 and "summary" not in outcome
+
+
+def test_source_only_excludes_unverified_notes_and_combines_verbatim(monkeypatch):
+    from workroom.automatic import enrich
+    request = General(channel="engineering", brief="Report the results", context="4 jobs failed.\n5 jobs passed.",
+                      assignments=[dict(role=r,task="Report these results") for r in ("Build", "Review")],
+                      source_only=True)
+    request = enrich(request,dict(notes=[{"summary":"unsupported claim"}],decisions=[]))
+    assert "unsupported" not in request.context
+    monkeypatch.setattr(teams, "generate", lambda _,i,e,t: "5 jobs passed." if e["assignment"]["role"]=="Build" else "4 jobs failed.")
+    state, outcome = teams.run(None, request, [], lambda *_: None)
+    assert state == "review" and outcome["summary"] == request.context

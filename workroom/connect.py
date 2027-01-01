@@ -185,7 +185,11 @@ def main():
     parser.add_argument("--scan", action="append", type=Path, default=[], help="Connect immediate child repositories")
     parser.add_argument("--install", action="store_true", help="Install desktop hooks and MCP clients")
     parser.add_argument("--shell", action="store_true", help="Save one-shot zsh tasks before CLI startup")
+    parser.add_argument("--save-tasks", action=argparse.BooleanOptionalAction, default=None,
+                        help="Back up eligible interactive prompts privately at the submit hook")
     args = parser.parse_args()
+    if args.save_tasks is not None and not args.install:
+        parser.error("Use --save-tasks or --no-save-tasks with --install.")
     if args.shell and not args.install:
         parser.error("Use --shell with --install.")
     os.umask(0o077)
@@ -204,6 +208,11 @@ def main():
         install()
         if args.shell:
             shell(Path.home())
+        flag = projects.base()/"desktop/save-tasks"
+        if args.save_tasks:
+            write(flag, "Local task recovery enabled.\n")
+        elif args.save_tasks is False:
+            flag.unlink(missing_ok=True)
     registered = set()
     for folder in sorted(folders):
         folder = folder.expanduser().resolve()

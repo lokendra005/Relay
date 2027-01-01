@@ -625,6 +625,11 @@ async function memoryPage(channel,version,before=0){
   for(const item of notes.items){
     const row=document.createElement('article')
     row.innerHTML='<small>'+esc(item.source)+' · '+esc(when(item.created))+' · '+esc(item.state)+'</small><p><b>'+esc(item.title)+'</b></p><pre>'+esc(item.summary)+'</pre>'
+    if(isOwner && item.title.endsWith(' · Interrupted') && ['claude','cursor','codex'].includes(item.source)){
+      const hint=document.createElement('p')
+      hint.textContent='If task backup was enabled, run kt list in the project folder on the original Mac. Use kt show with the saved ID to review the task before continuing.'
+      row.append(hint)
+    }
     if(item.partial){
       const more=document.createElement('button')
       more.textContent='Read full note'

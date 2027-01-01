@@ -98,3 +98,45 @@ def test_shell_installer_and_native_options(tmp_path, monkeypatch):
     connect.shell(tmp_path)
     assert path.read_text().count("# KaryaTrail tasks")==1
     assert (tmp_path/".zshrc.before-karyatrail").read_text()=="# existing\n"
+
+
+@pytest.mark.parametrize("source", ["codex", "claude", "cursor"])
+def test_interactive_turn_saved_privately_until_success(project, source, tmp_path, monkeypatch, capsys):
+    session = str(uuid4())
+    turn = str(uuid4())
+    fields = dict(session_id=session, cwd=str(tmp_path), workspace_roots=[str(tmp_path)],
+                  turn_id=turn, prompt_id=turn)
+
+    def fire(kind, **args):
+        automatic.hook(tmp_path,"engineering",source,tmp_path,dict(fields,hook_event_name=kind,**args),
+                       save_tasks=True)
+
+    submit = "beforeSubmitPrompt" if source == "cursor" else "UserPromptSubmit"
+    if source=="cursor":
+        fire("sessionStart")
+    monkeypatch.setattr(recovery,"parent",os.getpid)
+    fire(submit,prompt="DATA-19 private question")
+    assert "private question" not in capsys.readouterr().out
+    with project.db() as db:
+        assert db.execute("SELECT task FROM task_starts").fetchone()[0]=="DATA-19 private question"
+    def gone(pid, sig):
+        raise ProcessLookupError
+    with monkeypatch.context() as m:
+        m.setattr(recovery.os,"kill",gone)
+        packet = automatic.recall(project,"engineering","DATA-19")
+    assert "private question" not in json.dumps(packet)
+    assert packet["notes"][0]["title"]=="DATA-19 · Interrupted"
+    fields.update(turn_id=str(uuid4()),prompt_id=str(uuid4()))
+    fire(submit,prompt="DATA-20 next task")
+    fire("afterAgentResponse" if source=="cursor" else "Stop",text="done",last_assistant_message="done")
+    with project.db() as db:
+        assert [r[0] for r in db.execute("SELECT task FROM task_starts")]==["DATA-19 private question"]
+
+
+def test_prompt_backups_opt_in_and_filter(project, tmp_path):
+    for save,task in [(False,"H-21 no opt in"),(True,"H-22 password example"),(True,"H-23 and H-24")]:
+        automatic.hook(tmp_path,"engineering","claude",tmp_path,dict(session_id=str(uuid4()),
+                       prompt_id=str(uuid4()),cwd=str(tmp_path),hook_event_name="UserPromptSubmit",prompt=task),
+                       save_tasks=save)
+    with project.db() as db:
+        assert not db.execute("SELECT * FROM task_starts").fetchall()

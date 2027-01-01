@@ -454,3 +454,32 @@ def test_connections_escape_when_click_does_not_focus_button(page):
     page.keyboard.press("Escape")
     assert page.locator("#connections").is_hidden()
     assert page.locator("#status:focus").count() == 1
+
+
+@pytest.fixture
+def shared_note(tmp_path):
+    from workroom.journal import Journal
+    from workroom.memory_mcp import call
+    journal = Journal(tmp_path)
+    note = dict(title="Case <em>check</em>", summary="Required text: QA-88")
+    call(journal, "general", "checkpoint", note)
+    call(journal, "general", "propose", note)
+    return note
+
+
+def test_checkpoint_context_and_review(shared_note, page, monkeypatch):
+    note = shared_note
+    saved = []
+    monkeypatch.setattr("workroom.knuten.remember", lambda *a: saved.append(a[2:]) or "saved")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.fill("[name=context]", "Existing evidence")
+    page.get_by_text("Agent handoffs", exact=True).click()
+    page.get_by_text("Add to context", exact=True).click()
+    assert page.input_value("[name=context]").startswith("Existing evidence\n")
+    assert "Case <em>check</em>" in page.input_value("[name=context]")
+    assert not saved
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_text("Approve for Knuten", exact=True).click()
+    page.get_by_text("Reject", exact=True).wait_for(state="detached")
+    assert saved == [(note["title"], note["summary"])]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

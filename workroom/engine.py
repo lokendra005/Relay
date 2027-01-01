@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 from pydantic import Field, TypeAdapter
 
-from . import knuten, policy, purchasing, sales, teams
+from . import memory_mcp, policy, purchasing, sales, teams
 from .channels import TEAM_CHANNELS
 from .requests import General, Purchase, Sales
 from .settings import Settings
@@ -36,9 +36,9 @@ class Engine:
         try:
             settings = Settings.load()
             request = inputs.validate_python(db.read(key)["inputs"])
-            context = [] if isinstance(request, General) and not request.memory_ids else knuten.memories(settings, request.channel)
-            if isinstance(request, General):
-                context = teams.selected_decisions(request.memory_ids, context)
+            selection = {"ids": request.memory_ids} if isinstance(request, General) else {}
+            context = [] if selection.get("ids") == [] else memory_mcp.call(
+                db, request.channel, "recall", selection, settings)["items"]
             record("Knuten", f"Loaded {len(context)} memory entries.", context)
             required = required_text(context, request.must_include if isinstance(request, General) else ())
             status, outcome = workers[request.channel].run(settings, request, context, record)

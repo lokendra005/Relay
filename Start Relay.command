@@ -11,7 +11,9 @@ ready() { curl -fsS --max-time 2 "${url}api/reviews/sample/1" 2>/dev/null | grep
 if ! ready; then
   if [[ ! -x .venv/bin/python ]]; then
     python3 -m venv .venv
-    .venv/bin/python -m pip install 'fastapi>=0.110' 'uvicorn>=0.29' 'pydantic>=2.6' 'httpx>=0.27'
+  fi
+  if ! .venv/bin/python -c 'from mcp import Client; from mcp.server.mcpserver import MCPServer; import uvicorn, fastapi, httpx' 2>/dev/null; then
+    .venv/bin/python -m pip install -r requirements.txt
   fi
   mkdir -p data
   pid=$(.venv/bin/python - <<'PYTHON'

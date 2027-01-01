@@ -10,7 +10,7 @@ KaryaTrail brings Knuten memory into Relay’s supervised agent workflows. Bring
 
 [Sign-in and workspaces](docs/IDENTITY.md) · [Local, Claude, Codex and OpenAI](docs/PROVIDERS.md) · [Import a source](docs/SOURCES.md) · [GitHub, Gmail and Slack](docs/ACTIONS.md)
 
-[Set up Relay and Knuten](docs/WORKSPACE.md) · [Run your first team](docs/AGENT-WORKFLOWS.md) · [Tryton rehearsal](docs/TRYTON-REHEARSAL.md)
+[Set up Relay and Knuten](docs/WORKSPACE.md) · [Run your first team](docs/AGENT-WORKFLOWS.md) · [Share memory over MCP](docs/MEMORY.md) · [Tryton rehearsal](docs/TRYTON-REHEARSAL.md)
 
 After setup, double-click **Start Relay.command** on macOS or run `python -m cutover` in the configured environment. Use the [one-time owner setup](http://127.0.0.1:8765/signin#join) with the private code in `~/.relay-cutover/owner-setup.txt`. Open the [workspace](http://127.0.0.1:8765/work) or [monitor all runs](http://127.0.0.1:8765/work#monitor).
 
@@ -22,7 +22,7 @@ After setup, double-click **Start Relay.command** on macOS or run `python -m cut
 
 This is a self-hosted, single-process application. Members can run local teams. Only owners can approve work, opt into remote processing and authorize external actions. A run decision alone does not send anything. No arbitrary shell or live ERP writes are exposed to a model. Every workspace member can see that workspace’s evidence and delivery records. Review model output for factual accuracy.
 
-For the automated test suite run `python -m pytest -q`. To exercise configured integrations with a temporary journal and the fictional register, run `python -m workroom.smoke`.
+For the automated test suite run `python -m pytest tests -q`. To exercise configured integrations with a temporary journal and the fictional register, run `python -m workroom.smoke`.
 
 ## Optional workspace tool · Invoice checks
 
@@ -45,7 +45,7 @@ Architecture diagram: `docs/Relay-architecture.drawio` (open in draw.io).
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m pytest -q
+python -m pytest tests -q
 python serve.py
 ```
 
@@ -87,4 +87,4 @@ Python modules stay at the repository root so `python serve.py` and `uvicorn api
 
 ## Tests
 
-`python -m pytest -q` covers the verifier rows (baseline miss, silent omission, equal totals, bad reads, impact, authority, drift, racing applies, end state), the dispatcher, the HTTP contract, and the Time Travel requirements. UI tests skip unless Playwright is installed. Recovery checks read `dest.db` on a separate connection. Fixtures are inputs, never seeded answers.
+`python -m pytest tests -q` covers the verifier rows (baseline miss, silent omission, equal totals, bad reads, impact, authority, drift, racing applies, end state), the dispatcher, the HTTP contract, and the Time Travel requirements. UI tests skip unless Playwright is installed. Recovery checks read `dest.db` on a separate connection. Fixtures are inputs, never seeded answers.

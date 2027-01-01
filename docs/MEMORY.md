@@ -103,3 +103,11 @@ In a noninteractive zsh script, source `~/.relay-cutover/desktop/tasks.zsh` firs
 Run `.venv/bin/python -m workroom.connect --install --save-tasks` to opt into private task copies for connected folders on this desktop. This setting saves eligible text received in a Codex or Claude Code UserPromptSubmit hook or Cursor beforeSubmitPrompt hook before model work. Follow-ups retain the active case key. If there is no case, a new reference is generated. The same local recovery commands and filters apply. Use `--no-save-tasks` with `--install` to turn off this setting. This leaves existing copies available for retrieval and does not disable the launcher or zsh integration.
 
 An interactive client has to deliver the prompt first. Some clients, including the tested Cursor CLI, omit this event. Use `kt` with an initial task for protection before process startup. Native clients can still keep their own transcripts. A model can repeat prompt details in its reply, so check the sharing settings for the whole project.
+
+## Reviewing evidence
+
+For a factual handoff, select **Use only source lines** under Team resources. Paste the verified information in Context. Put a fact and its caveats on the same line. Agents can select complete lines in their original order. Required wording still applies. If a line must be included, add a unique phrase from it under Keep exact wording. Automatic working notes are excluded, and selected decisions still constrain the answer. This option is separate from CSV totals.
+
+A changed or invented line blocks the handoff, including between specialists. Approval checks the source again. Delivery requires the approved body and, where needed, a title taken from the source. Check the original evidence and any omitted lines yourself. Source matching cannot establish that the supplied facts are accurate or complete.
+
+Free-form engineering drafts check for new ticket identifiers, quoted repository and check names, URLs and common numeric measurements. These checks can miss paraphrases, false explanations and claims made without numbers.

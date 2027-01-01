@@ -592,3 +592,20 @@ def test_edited_body_respects_final_sentence_count(tmp_path, actor, provider):
     url = API + "/jobs/" + key
     assert web.post(url, json=EMAIL | {"body": "Only one sentence."}).status_code == 409
     assert web.get(url).json() == [] and not provider.writes
+
+
+def test_source_only_blocks_changes_before_delivery(tmp_path, actor, provider):
+    from workroom.routes import preflight
+    store = Journal(tmp_path)
+    source = "Build status\n4 jobs failed."
+    key = store.create("engineering", "Review the build", {"source_only":True,"context":source})
+    store.start(key)
+    store.finish(key,"review",{"summary":"4 jobs failed.","agents":[{"answer":"4 jobs failed."}]})
+    store.decide(key,True,"Owner","Reviewed.")
+    guarded = client(tmp_path, actor, preflight)
+    payload = ISSUE | {"body":"4 jobs failed.","title":"Build status"}
+    url = API + "/jobs/" + key
+    assert guarded.post(url,json=payload|{"body":"4 jobs passed."}).status_code==409
+    assert guarded.post(url,json=payload|{"title":"All clear"}).status_code==409
+    assert guarded.post(url,json=payload).is_success
+    assert not provider.writes

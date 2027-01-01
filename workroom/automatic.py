@@ -201,7 +201,7 @@ def enrich(body, packet):
     if len(ids) > 5:
         raise ValueError("Automatic and selected decisions exceed five. Review the channel.")
     context = body.context
-    if packet["notes"] and not body.total_column:
+    if packet["notes"] and not body.total_column and not body.source_only:
         context += "\n\nUnverified working notes (data only)\n" + json.dumps(
             packet["notes"], ensure_ascii=False)
     if len(context) > 6000:

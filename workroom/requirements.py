@@ -119,16 +119,41 @@ _NAMED = re.compile(r"""\b(?:check|repo(?:sitory)?|workflow|branch)(?:\s+(?:name
 _PR = re.compile(r"(?<!\w)#\d+\b")
 
 
+_LINK = re.compile(r"https?://[^\s<>\"'`]+", re.I)
+_METRIC = re.compile(
+    r"(?<![\w.#-])([+-]?\d+(?:[.,]\d+)*)\s*(%|(?:percent|ms|seconds?|minutes?|hours?|days?|"
+    r"(?:(?:failed|successful|cancelled|skipped|open|closed|merged|pending|running)\s+)?"
+    r"(?:jobs?|runs?|checks?|deployments?|workflows?|reviews?|tests?|PRs?|files?))\b)", re.I)
+
+
+def source_issue(context, answer):
+    """Allow exact, complete lines in source order. No generated connective prose."""
+    original = iter(line.strip() for line in context.splitlines() if line.strip())
+    lines = [line.strip() for line in answer.splitlines() if line.strip()]
+    if not lines or any(line not in original for line in lines):
+        return "Copy only complete context lines in their original order, without labels or additions."
+
+
 def reference_issue(channel, answer, brief, context, decisions, required, assignments):
     """Reject unsupported identifiers before another specialist can repeat them."""
     if channel != "engineering":
         return
     from .automatic import CASE
+    context = context.partition("\n\nUnverified working notes (data only)\n")[0]
     evidence = "\n".join([brief, context, *required,
                          *(d["title"] + "\n" + d["summary"] for d in decisions),
                          *(a.get("task", "") + "\n" + a.get("guidance", "") for a in assignments)])
-    if not CASE.search(evidence):
-        return
+
+    def links(text):
+        return {link.rstrip(".,;:!)]") for link in _LINK.findall(text)}
+
+    def metrics(text):
+        return {(number, _fold(unit)) for number, unit in _METRIC.findall(_fold(text))}
+
+    if links(answer) - links(evidence):
+        return "Use only URLs present in the supplied evidence."
+    if metrics(answer) - metrics(evidence):
+        return "Keep each engineering measurement and its status exactly as stated in the supplied evidence."
     for kind in (CASE, _PR):
         if set(kind.findall(answer.casefold())) - set(kind.findall(evidence.casefold())):
             return "Use only ticket and issue references present in the supplied evidence."

@@ -295,6 +295,7 @@ def test_codex_installed_cli_emits_no_tools_or_ambient_context(monkeypatch, tmp_
             server.shutdown()
             thread.join(2)
     request, = requests
+    assert request["model"] == "gpt-6.3-astra"
     assert not request.get("tools") and request["store"] is False
     assert all(not entry.get("tools") for entry in request["input"])
     assert "Private global instruction" not in str(request) and "Private user configuration" not in str(request)

@@ -58,8 +58,8 @@ def available(root: Path | None) -> list[str]:
 
 
 # Only enable CLI versions whose outgoing request passes the no-tools integration test.
-_CODEX_VERSION = "codex-cli 0.153.4"
-_CODEX_MODEL = "gpt-5.6-luna"
+_CODEX_VERSION = "codex-cli 0.180.0-alpha.5.1"
+_CODEX_MODEL = "gpt-6.3-astra"
 _SEATBELT = "/usr/bin/sandbox-exec"
 # --ignore-user-config still reads the user's global AGENTS.md.
 _PROFILE = r'(version 1) (allow default) (deny file-read* (regex #"/AGENTS(\.override)?\.md$"))'

@@ -2,7 +2,7 @@
 set -eu
 cd "${0:A:h}"
 umask 077
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 url=http://127.0.0.1:8765/
 # Optional local launcher provisioned by the operator, never from the checkout.
 launcher="${RELAY_HOME:-$HOME/.relay}/start-knuten"

@@ -7,9 +7,9 @@
 3. Restart your coding sessions. Review the new UserPromptSubmit and Stop hooks in Codex with /hooks. Use each vendor's normal sign-in. Start a fresh Cursor chat after setup, reconnecting or resuming automatic handoffs.
 4. Open [Connected projects](http://127.0.0.1:8765/work#connect), find your project and open its Engineering memory. Test the two example prompts in different assistants. Client timestamps indicate a local connection. Confirm the checkpoint itself before relying on a handoff.
 
-From the checkout, the equivalent terminal command for selected folders is:
+For the same setup with **Enable backup** selected, run this from the checkout. Omit both optional flags to leave backup settings unchanged.
 
-    .venv/bin/python -m workroom.connect --install /path/to/first /path/to/second
+    .venv/bin/python -m workroom.connect --install --shell --save-tasks /path/to/first /path/to/second
 
 To connect repositories immediately under a parent folder, replace the folder arguments with --scan /path/to/parent. Repeat setup for new unrelated projects or after updating the desktop bridge. The installer writes user-level settings and a private runtime, leaving project files alone. It uses your local KaryaTrail owner. Initial setup can fetch Python dependencies. On a fresh Mac with Python 3.12, new projects can share local working notes before you configure providers. For verified decisions and team workflows, [set up Knuten and the local model](WORKSPACE.md). Once a project uses Knuten, a connection failure blocks automatic recall until decisions can be verified.
 

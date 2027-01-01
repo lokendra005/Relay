@@ -601,7 +601,7 @@ async function memoryPage(channel,version,before=0){
     Object.entries(channels).map(([key,name])=>'<option value="'+esc(key)+'">'+esc(name)+'</option>').join('')+
     '</select></label></div><p>Open the same workspace and channel in each client. Only an owner can publish a decision.</p>'+
     (mode?'<section class="panel"><b>Automatic handoffs · '+(mode.enabled?'On':'Off')+'</b>'+
-    '<p>When enabled, configured clients save eligible replies and team drafts. Recent context follows each case key, such as KT-940. Open longer notes below to read the full text. Unkeyed work shares a Project thread. Connected clients may pass notes to their model providers.</p>'+
+    '<p>When enabled, configured clients save eligible replies and team drafts. Recent context follows each case key, such as KT-940. Interrupted notes are unverified and excluded from automatic team runs. Open longer notes below to read the full text. Unkeyed work shares a Project thread. Connected clients may pass notes to their model providers.</p>'+
     (isOwner?'<button id="toggle-auto">'+(mode.enabled?'Pause automatic handoffs':'Enable automatic handoffs')+'</button>':'')+'</section>':'')+
     '<h2>Approved decisions</h2><small>Knuten · Active human decisions</small>'+
     (mode.local_notes?'<p>Working notes are available on this Mac. To add approved decisions, follow the Knuten setup in docs/WORKSPACE.md.</p>':rows===null?'<p role="alert">Knuten could not verify these decisions. Check Connections and review disputed records.</p>':

@@ -89,3 +89,44 @@ def test_cursor_no_import_or_replay(chat, issue):
         event("afterAgentResponse", text="GO-83 native answer")
     event()
     assert notes() == ([("GO-83 · Automatic note", "GO-83 native answer")] if issue=="native" else [])
+
+
+def test_cursor_missing_end_is_recovered_as_partial(chat, tmp_path, monkeypatch):
+    from workroom import recovery
+    _, notes, _, _, _ = chat
+    def gone(*_):
+        raise ProcessLookupError
+    monkeypatch.setattr(recovery.os,"kill",gone)
+    for _ in range(2):
+        recovery.recover(Journal(tmp_path), "engineering")
+        (title, text), = notes()
+        assert title == "GO-83 · Interrupted" and "Violet" in text and "private" not in text
+
+
+def test_cursor_missing_store_does_not_guess_case(chat, tmp_path, monkeypatch):
+    from workroom import recovery
+    _, notes, _, _, store = chat
+    store.unlink()
+    def gone(*_):
+        raise ProcessLookupError
+    monkeypatch.setattr(recovery.os, "kill", gone)
+    recovery.recover(Journal(tmp_path), "engineering")
+    assert notes()[0][0] == "Unassigned · Interrupted"
+
+
+def test_resume_without_session_start_after_crash(chat, tmp_path, monkeypatch):
+    from workroom import cursor_cli, recovery
+    event, notes, add, _, _ = chat
+    event()
+    add("user", "<user_query>Continue</user_query>")
+    add("assistant", "Magenta")
+    journal = Journal(tmp_path)
+    monkeypatch.setattr(cursor_cli, "resumed", lambda _: False)
+    recovery.recover(journal, "engineering")
+    assert len(notes()) == 1
+    monkeypatch.setattr(cursor_cli, "resumed", lambda _: True)
+    for _ in range(2):
+        recovery.recover(journal, "engineering")
+        original, partial = notes()
+        assert original[1] == "Violet"
+        assert partial[0] == "GO-83 · Interrupted" and "Magenta" in partial[1]

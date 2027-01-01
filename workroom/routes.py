@@ -173,6 +173,7 @@ def routes(root):
     def configure(channel: TeamChannel, enabled: bool = Body(embed=True, strict=True), actor=Depends(owner)):
         with db.db() as conn:
             if not enabled:
+                conn.execute("DELETE FROM pending_turns WHERE channel=?", (channel,))
                 conn.execute("DELETE FROM cursor_sessions WHERE channel=?", (channel,))
                 conn.execute("DELETE FROM active_cases WHERE channel=?", (channel,))
             conn.execute("INSERT OR IGNORE INTO auto_memory VALUES(?)" if enabled
@@ -182,7 +183,7 @@ def routes(root):
     @api.post("/automatic/{channel}/preview")
     def preview(channel: TeamChannel, brief: str = Body(embed=True, max_length=900)):
         try:
-            return automatic.recall(db, channel, brief)
+            return automatic.recall(db, channel, brief, team=True)
         except (OSError, ValueError, KeyError, httpx.HTTPError):
             raise HTTPException(409, "Could not verify automatic memory. Review the channel decisions.")
 

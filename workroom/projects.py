@@ -63,6 +63,7 @@ def connect(folder):
                 raise ValueError("Project identity changed. Disconnect the old project before reconnecting.")
             if db.execute("DELETE FROM disconnected_projects WHERE workspace=?", (row[0],)).rowcount:
                 with Journal(base() / "spaces" / row[0]).db() as journal:
+                    journal.execute("DELETE FROM pending_turns")
                     journal.execute("DELETE FROM cursor_sessions")
                     journal.execute("DELETE FROM active_cases")
             return row[0]

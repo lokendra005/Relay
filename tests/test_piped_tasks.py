@@ -46,11 +46,12 @@ def test_slow_text_pipe_keeps_late_tail():
 
 
 @pytest.mark.parametrize("args", [
-    ["codex", "exec", "--ephemeral", "-"], ["claude", "--print", "--input-format=text"],
+    ["codex", "exec", "-"], ["agent", "-p"], ["codex", "exec", "--ephemeral", "-"], ["claude", "--print", "--input-format=text"],
     ["cursor-agent", "--mode", "ask", "-p"], ["agent", "-p", "--plan"],
     ["codex", "exec", "--future-switch", "-"], ["claude", "--future-switch", "-p"],
 ])
-def test_pipe_is_saved_before_client_starts(tmp_path, args):
+@pytest.mark.parametrize("data", [b"PIPE-7 review changes\n", b'{"request":"PIPE-7 review"}\nsecond line\n'])
+def test_pipe_is_saved_before_client_starts(tmp_path, args, data):
     from fastapi.testclient import TestClient
     from cutover.app import create_app
     from workroom import projects
@@ -66,7 +67,6 @@ def test_pipe_is_saved_before_client_starts(tmp_path, args):
         env = dict(os.environ, PYTHONPATH=str(Path(launch.__file__).resolve().parents[1]), PATH=str(tmp_path))
         # No client executable exists. A failed exec must still leave the exact task in the project.
         command = [sys.executable, "-m", "workroom.launch", "--native", *args]
-        data = b"PIPE-7 review changes\n"
         r = subprocess.run(command, input=data, cwd=folder, env=env, capture_output=True, timeout=10)
         assert r.returncode and b"saved PIPE-7" in r.stderr and data not in r.stderr
         r = subprocess.run(command, input=b"PIPE-9 password: private\n", cwd=folder, env=env, capture_output=True, timeout=10)

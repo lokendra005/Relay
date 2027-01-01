@@ -2,6 +2,8 @@
 import os
 import secrets
 import codecs
+import json
+from itertools import chain
 import stat
 import tempfile
 import sqlite3
@@ -299,7 +301,7 @@ def stdin_prompt(prompt="", prefix=b""):
         return prompt
     with tempfile.TemporaryFile() as snapshot:
         snapshot.write(prefix)
-        while raw := os.read(0, BLOCK):
+        while raw := sys.stdin.buffer.read(BLOCK):
             snapshot.write(raw)
         size = snapshot.tell()
         snapshot.seek(0)
@@ -354,20 +356,26 @@ def main():
             enabled = automatic.enabled(db, CHANNEL)
         if not enabled or (ask and not (projects.base()/"desktop/save-tasks").is_file()):
             os.execvp(args[0], args)
-    # A framed stream announces itself before any messages, preserving ordinary stdin.
+    # An initial JSON text message identifies the framed protocol.
     prefix = b""
     header = b'{"type":"karyatrail.stream"}\n'
     supported = (["codex", "exec", "-"], ["codex", "exec"], ["agent", "-p"],
                  ["agent", "-p", "-"], ["cursor-agent", "-p"], ["cursor-agent", "-p", "-"])
     if piped and args in supported and (stat.S_ISREG(os.fstat(0).st_mode) or stat.S_ISFIFO(os.fstat(0).st_mode)):
-        while len(prefix) < len(header) and header.startswith(prefix):
-            byte = os.read(0, 1)
-            if not byte:
-                break
-            prefix += byte
-        if prefix == header:
-            from .agent_stream import run
-            return run(client)
+        prefix = sys.stdin.buffer.read(1)
+        if prefix == b"{":
+            prefix += sys.stdin.buffer.readline()
+            if prefix == header:
+                from .agent_stream import run
+                return run(client)
+            try:
+                first = json.loads(prefix)
+            except (ValueError, UnicodeDecodeError, RecursionError):
+                first = None
+            if (prefix.endswith(b"\n") and isinstance(first, dict) and set(first) == {"text"}
+                    and isinstance(first["text"], str) and first["text"].strip()):
+                from .agent_stream import run
+                return run(client, stdin=chain((prefix.decode("utf-8"),), sys.stdin))
     if piped and invocation.structured:
         from .stream_input import connect
         connect(target[1])
